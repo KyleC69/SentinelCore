@@ -2,13 +2,6 @@
 
 ## Related Constraint Documentation
 
-[../instructions/drift-prevention.instructions.md](../instructions/drift-prevention.instructions.md) - Overview of the architecture of Sentinel Core and its components.
-
-[../instructions/ProjectTerminology.instructions.md](../instructions/ProjectTerminology.instructions.md) - Overview of the terminology used in Sentinel Core and its components.
-
-[../../architecture/pattern-lock.md](../../architecture/pattern-lock.md) - Single source of truth for the patterns used in Sentinel Core and its components. Used to prevent architectural drift.
-
-
 
 **IMPORTANT NOTE:** Agent Framework (MAF) repo has been taken down due to cyber attack on MS repositories. This message will change when it is back up. Until then , use the fork of the original repo at [https://github.com/kylec69/agent-framework](https://github.com/kylec69/agent-framework).
 
@@ -73,15 +66,6 @@ Some components in this repository are intended to be optional or add-ons to the
 - They must be clearly documented as optional components.
 - While working in this repository, you may encounter optional components that are *NOT* implemented according to this mandate, you should take steps to correct any issues you find. If you are unsure, alert the user and explain your findings so a decision can be made. 
 
-## Optional Components (Deluxe Edition)
-
-	Satelite anomaly detectors: Specialty anomaly detectors that can be installed to servers running particular workloads. They are optional and system can run with or without them.
-		For example firewalls, SQL Servers, propriatary software, etc. These detectors are not part of the core system and are not required for the system to function. They are designed to provide additional functionality and insights for specific workloads.
-		Signals are sent back to the core system for analysis and correlation with other signals. They are designed to be modular and can be added or removed as needed without affecting the core system's functionality.
-
-	RAG Engine: Maintains a vector database and provides retrieval augmented generation capabilities. It is optional and system can run with or without it.
-
-	Workflow expansion pack: Provides additional workflow capabilities and integrations. It allows for more complex and customizable workflows to be created and managed within the system. It is optional and system can run with or without it.
 
 ## Unit Testing 
 
