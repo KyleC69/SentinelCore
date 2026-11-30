@@ -42,8 +42,19 @@ public abstract class WorkflowBase
     /// <summary>Upper bound for the classifier agent call that produces the investigation objective.</summary>
     protected static readonly TimeSpan ClassificationTimeout = TimeSpan.FromMinutes(10);
 
-    /// <summary>Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.</summary>
-    protected static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(45);
+    /// <summary>
+    ///     Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.
+    ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
+    /// </summary>
+    public static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    ///     Upper bound for a single agent invocation inside an executor so a hung model call surfaces as a
+    ///     reported, named timeout instead of silently consuming the whole run budget. Generous enough for
+    ///     legitimate multi-turn tool-using calls; the run-wide <see cref="ExecutionTimeout" /> still bounds
+    ///     the run as a whole.
+    /// </summary>
+    public static readonly TimeSpan AgentCallTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
     protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);

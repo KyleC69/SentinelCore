@@ -37,6 +37,7 @@
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="14.0.1-beta2" />
     <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="System.Diagnostics.PerformanceCounter" Version="10.0.15" />
     <PackageVersion Include="System.DirectoryServices" Version="10.0.15" />
     <PackageVersion Include="System.DirectoryServices.AccountManagement" Version="10.0.15" />

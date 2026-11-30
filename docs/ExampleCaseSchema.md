@@ -1,6 +1,6 @@
 # Example Incident Flow
 
-> Status: Illustrative example. This walkthrough describes an intended end-to-end safety and investigation design. It is not a transcript of the current `TheCoreWorkflow`, and not all branches shown here are wired in the codebase. Use [workflowDiagram.md](./workflowDiagram.md) for the active graph.
+> Status: Illustrative example. This walkthrough describes an intended end-to-end safety and investigation design. It is not a transcript of the current `TheCoreWorkflow`, and not all branches shown here are wired in the codebase. The active graph is documented in [OrchestrationComponent.md](./OrchestrationComponent.md).
 
 ## Change Table
 

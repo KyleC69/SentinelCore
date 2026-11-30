@@ -6,6 +6,8 @@
 
 
 
+using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
@@ -14,7 +16,6 @@ using SentinelCore.Contracts.Mcp;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Agents.Middleware;
-using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 
 
 
@@ -121,6 +122,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="presetName">The preset that supplies the agent's role, instructions and default tool groups.</param>
     /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, CancellationToken cancellationToken = default)
     {
         // 2‑parameter overload forwards to the 3‑parameter overload with no task instructions.
@@ -141,6 +143,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string? taskInstructions, CancellationToken cancellationToken = default)
     {
         // 3‑parameter overload forwards to the 4‑parameter overload with no JSON schema.
@@ -163,6 +166,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="forJsonSchema">The JSON response format to enforce; may be <c>null</c> for free-form text.</param>
     /// <param name="token">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string? taskInstructions, ChatResponseFormatJson? forJsonSchema, CancellationToken token)
     {
         // Resolve the preset definition from the enum
@@ -187,6 +191,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, string taskInstructions)
     {
         // Resolve the preset definition from the enum
@@ -213,6 +218,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="agentName">The display name to give the agent instance, overriding the preset default.</param>
     /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription)
     {
         AgentPresetDefinition presetDefinition = AgentPresetDefinition.FromName(presetName);
@@ -236,6 +242,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
     /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, AgentToolSelection toolSelection, CancellationToken cancellationToken = default)
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
@@ -260,6 +267,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="forJsonSchema">The JSON response format to enforce; may be <c>null</c> for free-form text.</param>
     /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, AgentToolSelection toolSelection, string? taskInstructions, ChatResponseFormat? forJsonSchema = null, CancellationToken cancellationToken = default)
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
@@ -282,6 +290,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
     /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, AgentToolSelection toolSelection)
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
@@ -307,6 +316,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, string? taskInstructions, AgentToolSelection toolSelection)
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
@@ -353,7 +363,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="preset">The preset that determines which optional context providers apply.</param>
     /// <param name="contextProviders">The context-provider collection for the agent being constructed.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is <c>null</c>.</exception>
-    private void AddPresetContextProviders(AgentPresetDefinition preset, List<AIContextProvider?> contextProviders)
+    private void AddPresetContextProviders(AgentPresetDefinition preset, List<AIContextProvider?>? contextProviders)
     {
         ArgumentNullException.ThrowIfNull(preset);
         contextProviders ??= [];
@@ -405,38 +415,46 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         ChatOptions chatOptions = new()
         {
-                ConversationId = Guid.NewGuid().ToString("N"),
-                Instructions = instructions,
-                Temperature = preset.ModelProfile?.Temperature,
-                MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
-                TopP = preset.ModelProfile?.TopP ?? .10f,
-                TopK = preset.ModelProfile?.TopK ?? 30,
-                Seed = 69,
-                ModelId = preset.ModelProfile?.ModelId,
-                AllowMultipleToolCalls = true,
-                ToolMode = ChatToolMode.Auto,
-                Tools = [.. tools],
-                ResponseFormat = chatResponseFormat
+            ConversationId = Guid.NewGuid().ToString("N"),
+            Instructions = instructions,
+            Temperature = preset.ModelProfile?.Temperature,
+            MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
+            TopP = preset.ModelProfile?.TopP ?? .10f,
+            TopK = preset.ModelProfile?.TopK ?? 30,
+            Seed = 69,
+            ModelId = preset.ModelProfile?.ModelId,
+            AllowMultipleToolCalls = true,
+            ToolMode = ChatToolMode.Auto,
+            Tools = [.. tools],
+            ResponseFormat = chatResponseFormat,
+
+
         };
+
+
+        // Preset-declared diagnostic provider (e.g. the inert Magentic sub-workflow context probe, see
+        // ContextProbeProvider.All). Presets without a ChatProvider keep the no-provider wiring so the probe
+        // cannot change framework behavior.
+        List<AIContextProvider?>? effectiveContextProviders = preset.ChatProvider is null ? null : [preset.ChatProvider];
+
 
 
         return new(chatClient, new ChatClientAgentOptions
         {
-                Id = preset.AgentId,
-                Name = preset.AgentName,
-                Description = preset.Description,
-                ChatOptions = chatOptions,
-                AIContextProviders = preset.UseContextEnrichers ? contextProviders : null,
-                UseProvidedChatClientAsIs = false,
-                AllowConcurrentInvocation = false,
-                ClearOnChatHistoryProviderConflict = false,
-                WarnOnChatHistoryProviderConflict = false,
-                ThrowOnChatHistoryProviderConflict = false,
-                RequirePerServiceCallChatHistoryPersistence = false,
-                EnableMessageInjection = false,
-                DisableApprovalNotRequiredFunctionBypassing = false,
-                DisableApprovalResponseBinding = false,
-                ChatHistoryProvider = null
+            Id = preset.AgentId,
+            Name = preset.AgentName,
+            Description = preset.Description,
+            ChatOptions = chatOptions,
+            AIContextProviders = effectiveContextProviders,
+            UseProvidedChatClientAsIs = false,
+            AllowConcurrentInvocation = false,
+            ClearOnChatHistoryProviderConflict = false,
+            WarnOnChatHistoryProviderConflict = false,
+            ThrowOnChatHistoryProviderConflict = false,
+            RequirePerServiceCallChatHistoryPersistence = false,
+            EnableMessageInjection = false,
+            DisableApprovalNotRequiredFunctionBypassing = false,
+            DisableApprovalResponseBinding = false,
         });
     }
 
@@ -502,6 +520,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="forJsonSchema">The JSON response format to enforce, or <c>null</c> for free-form text.</param>
     /// <param name="token">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    [Experimental("MAAI001")]
     private async Task<AIAgent> CreateAgentCoreAsync(AgentPreset presetKind, AgentPresetDefinition preset, string? taskInstructions, AgentToolSelection? toolSelection, ChatResponseFormat? forJsonSchema, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(preset);
@@ -546,7 +565,8 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         if (_enableOpenTelemetryTracing)
         {
-            builtAgent = builtAgent.AsBuilder().UseOpenTelemetry(SentinelCoreDiagnostics.ActivitySourceName, cfg => cfg.EnableSensitiveData = SentinelCoreDiagnostics.IsSensitiveDataCaptureEnabled).Build();
+            builtAgent = builtAgent.AsBuilder().UseOpenTelemetry().Build();
+
         }
 
 
@@ -825,11 +845,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return toolSelection.Kind switch
         {
-                AgentToolSelectionKind.None => [],
-                AgentToolSelectionKind.All => ResolveAllTools(),
-                AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
-                AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
-                _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
+            AgentToolSelectionKind.None => [],
+            AgentToolSelectionKind.All => ResolveAllTools(),
+            AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
+            AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
+            _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
         };
     }
 }

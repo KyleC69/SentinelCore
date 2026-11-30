@@ -1,6 +1,6 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Security
-// File:         SentinelProvenanceService.cs
+// File:         SentinelSecurityService.cs
 // Author: Kyle L. Crowder
 // Build Num:  112518
 
@@ -40,7 +40,7 @@ namespace SentinelCore.Security;
 ///     invalid signatures, and replayed nonces all produce a failed result that callers
 ///     must quarantine.
 /// </remarks>
-public sealed class SentinelProvenanceService : ISentinelProvenanceService
+public sealed class SentinelSecurityService : ISentinelSecurityService
 {
 
     // Consumed nonces mapped to the stamp timestamp of first validation. Entries are
@@ -70,7 +70,7 @@ public sealed class SentinelProvenanceService : ISentinelProvenanceService
     /// <param name="timeProvider">Optional clock; the system clock is used when <c>null</c>. Injected for testability.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="keyProvider" /> is <c>null</c>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the options violate the module invariants (non-positive timestamp tolerance, replay cache size below one).</exception>
-    public SentinelProvenanceService(ISentinelKeyProvider keyProvider, SentinelSecurityOptions? options = null, TimeProvider? timeProvider = null)
+    public SentinelSecurityService(ISentinelKeyProvider keyProvider, SentinelSecurityOptions? options = null, TimeProvider? timeProvider = null)
     {
         _keyProvider = keyProvider ?? throw new ArgumentNullException(nameof(keyProvider));
         _timeProvider = timeProvider ?? TimeProvider.System;

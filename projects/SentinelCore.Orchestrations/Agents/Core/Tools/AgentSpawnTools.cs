@@ -91,7 +91,7 @@ public sealed class AgentSpawnTools
     ///     <see cref="ToolResult" /> as mandated by the tooling contract.
     /// </remarks>
     [Description("Spawns a one-shot utility agent with the requested tool groups, runs the supplied task and returns the agent's answer. Group names must be registered Sentinel Core tool group names.")]
-    public async Task<ToolResult> SpawnAgent([Description("The task for the spawned agent to perform")] string task, [Description("The tool group names the spawned agent may use")] string[] groups, CancellationToken cancellationToken)
+    public async Task<ToolResult> SpawnAgent([Description("The task for the spawned agent to perform")] string task, [Description("The tool group names the spawned agent may use")] string[]? groups, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(task))
         {

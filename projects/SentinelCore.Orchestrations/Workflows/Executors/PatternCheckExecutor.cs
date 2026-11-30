@@ -85,13 +85,16 @@ public sealed partial class PatternCheckExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The message, passed through unchanged (pattern check, not transformation).</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage> HandleChatMessageAsync(DetectionBoolResult decision, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(DetectionBoolResult).Name} ");
 
         // --- Null validation ---
-        if (decision is null)
+        if (message.Text is null)
         {
             ChatMessage ret = new(ChatRole.Assistant, $"[{Name}] Input decision was null. Returning fallback {nameof(ChatMessage)}.");
             _reporter.ReportError($"[{Name}] Input decision was null. Returning fallback {nameof(ChatMessage)}.");
@@ -99,7 +102,7 @@ public sealed partial class PatternCheckExecutor : Executor
             return ret;
         }
 
-        ChatMessage prompt = decision.Prompt;
+        ChatMessage prompt = message;
 
 
 
@@ -108,7 +111,7 @@ public sealed partial class PatternCheckExecutor : Executor
         try
         {
             // --- Status: Begin processing ---
-            _reporter.ReportInfo($"[{Name}] Processing message...");
+            _reporter.ReportInfo($"[{Name}] Processing message prompt in Pattern Checker...");
 
             ChatMessage result = await ProcessMessageAsync(prompt, context, cancellationToken).ConfigureAwait(false);
 
@@ -157,13 +160,11 @@ public sealed partial class PatternCheckExecutor : Executor
     private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
         _reporter.ReportInfo("Starting pattern check executor");
-        _reporter.ReportInfo("Saving initial message to context");
 
 
 
-        // Intentionally pass the message through to the next executor — this is a
-        // check, not a transformation. No output is yielded: pattern matching is not
-        // implemented yet and a placeholder yield would leak fake data into the chat.
+
+        //Intentionally passing the message through — This will be implemented when the pattern memory tables have valid data to search through. For now, we just yield the message as is.
         return message;
     }
 }

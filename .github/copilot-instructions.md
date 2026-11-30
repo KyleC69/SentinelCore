@@ -9,6 +9,11 @@
 [../../architecture/pattern-lock.md](../../architecture/pattern-lock.md) - Single source of truth for the patterns used in Sentinel Core and its components. Used to prevent architectural drift.
 
 
+
+**IMPORTANT NOTE:** Agent Framework (MAF) repo has been taken down due to cyber attack on MS repositories. This message will change when it is back up. Until then , use the fork of the original repo at [https://github.com/kylec69/agent-framework](https://github.com/kylec69/agent-framework).
+
+
+
 Instructions for AI coding agents working in the Sentinel Core Platform Repository
 
 ## Sentinel Core is rooted in MAF and the types contained in

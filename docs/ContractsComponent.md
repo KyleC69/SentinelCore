@@ -2,8 +2,8 @@
 title: "Contracts & Abstractions Component"
 status: Active
 component: Contracts
-last_updated: 2026-07-19
-version: v1.0
+last_updated: 2026-11-29
+version: v1.1
 ---
 
 # SentinelCore Contracts and Abstractions Component
@@ -13,10 +13,10 @@ This document describes the shared contract boundary and marks model description
 ## Current Implementation
 
 - `SentinelCore.Contracts` has no project references to other solution projects and targets `net10.0`.
-- Current namespaces include `Abstractions`, `CaseFlow`, `Cfe`, `Contracts`, `DependencyInjection`, `Events`, and `Mcp`.
+- Current namespaces are `SentinelCore.Contracts.Abstractions`, `SentinelCore.Contracts.CaseFlow`, `SentinelCore.Contracts.Cfe`, `SentinelCore.Contracts.Contracts`, `SentinelCore.Contracts.Events`, and `SentinelCore.Contracts.Mcp` — every namespace carries the project prefix.
 - `SentinelCoreSettings` exposes `TierModels`, RAG, safety, tracing, and optional SQL configuration.
 - Agent presets, orchestration interfaces, and safety rules are implemented in `SentinelCore.Orchestrations`, not in Contracts.
-- Persistence-facing contracts remain in the Contracts project, but some methods expose concrete EF entity types from the CaseFlowEngine implementation boundary in the current code.
+- The `Cfe` namespace owns `CaseStatus` (11 lifecycle states). `CaseFlow` owns the case aggregates (`Case`, `Signal`, `Evidence`, `InvestigationObjective`, `InvestigationOutcome`, `PatternMemory`, `Remediation`).
 
 Use this document when identifying shared abstractions or checking that a proposed dependency does not point upward from Contracts.
 
@@ -691,33 +691,18 @@ public enum SafetyVerdict
 | Rule | Status | Notes |
 | ------ | -------- | ------- |
 | Zero dependencies on other SentinelCore projects | ✅ | Pure abstractions/DTOs |
-| All repository abstractions defined | ✅ | 4 interfaces |
-| All case flow DTOs defined | ✅ | 8 record types |
-| All enums defined | ✅ | CaseStatus, InvestigationSurface, AgentRole, OrchestrationType, SafetyVerdict |
+| Repository/store abstractions defined | ✅ | `IEvidenceStore`, `ISignalRepository`, `IPatternMemoryStore`, plus `ISystemReporter` |
+| Case flow DTOs defined | ✅ | `Case`, `Signal`, `Evidence`, `InvestigationObjective`, `InvestigationOutcome`, `PatternMemory`, `Remediation` |
+| Enums defined | ✅ | `CaseStatus`, `ChatType`, `ModelTier`, `OrchestrationType`, `ActivityType`, plus MCP transport/status enums |
 | Settings class with all config | ✅ | SentinelCoreSettings |
-| Events interface for host | ✅ | ISentinelCoreEvents (7 channels) |
-| Safety abstractions complete | ✅ | Middleware, Rule, Context, Result, Verdict |
-| Records are immutable | ✅ | All DTOs are `sealed record` |
-| XML docs on all public types | ✅ | Comprehensive documentation |
+| Events interface for host | ✅ | ISentinelCoreEvents ( unified output, orchestration, workflow, and error channels) |
 
 ## Change Table
 
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Added current contract-boundary guidance and classified obsolete agent, safety, and model examples as historical. |
-
----
-
-## 7. Open Items / TODOs
-
-| Item | Location | Status |
-| ------ | ---------- | -------- |
-| `IEmbeddingService` abstraction | Abstractions | ❌ Not defined |
-| `IContentSafetyClient` abstraction | SafetyEngine | ❌ Not defined |
-| Safety rule configuration in Settings | SentinelCoreSettings | ❌ Not added |
-| CaseStatus transition validation | CaseFlowEngine | ⚠️ Enforced in engine, not in contract |
-| PatternMemory embedding dimension constant | CaseFlow | ⚠️ Hardcoded 1536 in multiple places |
-| Event payload serialization contract | Events | ⚠️ Implicit JSON |
+| 2.1.0 | unknown | Kyle Crowder | Aligned the current-implementation summary and compliance table with source: corrected the namespace list to the `SentinelCore.Contracts.*` pattern, the Cfe/CaseFlow type ownership, current enums, and removed the stale open-item block superseded by the CaseFlowEngine and MemoryLayer documents. |
 
 ---
 
@@ -725,12 +710,12 @@ public enum SafetyVerdict
 
 | Document | Description |
 | ---------- | ------------- |
-| `CaseFlowEngineComponent.md` | CaseFlowEngine implementation of repositories |
+| `CaseFlowEngineComponent.md` | CaseFlowEngine implementation of case operations |
 | `PersistenceComponent.md` | EF Core entities implementing these abstractions |
-| `DynamicAgentsComponent.md` | AgentSpec, AgentRole, AgentPersona usage |
+| `DynamicAgentsComponent.md` | Preset-based agent construction (AgentSpec and AgentRole are historical) |
 | `OrchestrationComponent.md` | OrchestrationType, ISentinelCoreEvents usage |
-| `SafetyRailsComponent.md` | Safety middleware implementation |
-| `MemoryLayerComponent.md` | IPatternMemoryStore, PatternMemory usage |
+| `MemoryLayerComponent.md` | IPatternMemoryStore, PatternMemoryResult usage |
+| `SecurityComponent.md` | Message-provenance contracts consumed through Orchestrations |
 
 ---
 

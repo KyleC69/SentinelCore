@@ -2,8 +2,8 @@
 title: "Tooling Component"
 status: Active
 component: Tooling
-last_updated: 2026-11-19
-version: v4.1
+last_updated: 2026-11-29
+version: v4.2
 ---
 
 # SentinelCore Tooling Component
@@ -229,11 +229,15 @@ and receives the results from the spawned agent. This simplifies the main workfl
 
 ## 6. Preset assignments
 
-Every assignment is the preset default. Any preset can be overridden by the tool selection
-parameter of `CreateAgentAsync` (section 3), which replaces the preset's `ToolGroups` with the
-specified groups or tool names; spawned utility agents do exactly that. `UtilityAgent` carries
-only `Utilities`, so platform-interrogation groups reach it only through an explicit call-site
-selection.
+Every assignment is the preset default. The preset set is enumerated in `AgentPreset`:
+`CoreAgent`, `ManagerAgent`, `SafetyAgent`, `UtilityAgent`, `ClassifierAgent`, `WorkerAgent`,
+`AggregatorAgent`, `ReportWriterAgent`, `AdversarialAgent`, and `EvidenceCollectorRole`.
+`AdversarialAgent` and `EvidenceCollectorRole` resolve to the Worker group set today; a call
+site can still distinguish them by name and instructions. Any preset can be overridden by the
+tool selection parameter of `CreateAgentAsync` (section 3), which replaces the preset's
+`ToolGroups` with the specified groups or tool names; spawned utility agents do exactly that.
+`UtilityAgent` carries only `Utilities`, so platform-interrogation groups reach it only through
+an explicit call-site selection.
 
 | Preset | `ToolGroups` | Rationale |
 | --- | --- | --- |
@@ -241,10 +245,12 @@ selection.
 | `ManagerAgent` | *(none)* | PL-3 forbids tools on the Manager. Enforced both by the preset and by a factory guard. |
 | `WorkerAgent` | `Forensics`, `Persistence`, `Execution`, `MemoryInspection`, `Identity`, `NetworkAccess`, `Cryptography`, `Utilities` | The investigating agent. |
 | `SafetyAgent` | `Hardening`, `Identity`, `Configuration`, `Utilities` | Policy, posture and account review. |
-| `AggregatorAgent` | `Internal`, `Utilities` | Needs the internal tools for evidence verification while generating the report. |
+| `AggregatorAgent` | `Internal`, `Utilities` | Utility agent that collects and collates information and supports core workflow operations with the internal tools. |
 | `ClassifierAgent` | `Utilities` | Returns structured JSON; it has nothing platform-specific to call. |
 | `UtilityAgent` | `Utilities` | Shell and formatting helpers. Spawned agents override this selection. |
-| `ReportExtractorAgent` | `Internal`, `Utilities` | Internal and formatting tools. |
+| `ReportWriterAgent` | `Internal`, `Utilities` | Compiles data and generates reports with the internal evidence-persistence tools. |
+| `AdversarialAgent` | `Forensics`, `Persistence`, `Execution`, `MemoryInspection`, `Identity`, `NetworkAccess`, `Cryptography`, `Utilities` | Attacks the leading theory; resolves to the Worker group set. |
+| `EvidenceCollectorRole` | `Forensics`, `Persistence`, `Execution`, `MemoryInspection`, `Identity`, `NetworkAccess`, `Cryptography`, `Utilities` | Gathers evidence in the Magentic sub-workflow; resolves to the Worker group set. |
 
 ---
 
@@ -416,3 +422,4 @@ that is the defect the prefix scheme (ADR-006) removes.
 | v3.1 | 2026-11-18 | Kyle | Removed the superseded-shape snippets that reproduced deleted code, and replaced the deleted domain docs with this document as the single tooling reference. |
 | v4.0 | 2026-11-18 | Kyle | Rewritten after the tooling refactor: derived prefixes with single-segment validation, 15th `Knowledge` group (ADR-007), suspect-tool classification and unreachability, non-throwing name resolution, spawn tool, manifest logging, updated preset matrix, All selection restricted to claimed tools. |
 | v4.1 | 2026-11-19 | Copilot | Reorganized into the standard component format: removed the review commentary and folded it into Purpose, resolution and preset assignments, numbered the spawn-tool section, added Pattern-Lock Compliance, Open Items / TODOs and Related Documentation, and corrected stale section cross-references and the ADR-007 link. |
+| v4.2 | unknown | Kyle Crowder | Aligned the preset matrix with `AgentPresetDefinition`: ten presets (`ReportWriterAgent`, `AdversarialAgent`, `EvidenceCollectorRole` added; `ReportExtractorAgent` removed) with the group sets resolved from source. |

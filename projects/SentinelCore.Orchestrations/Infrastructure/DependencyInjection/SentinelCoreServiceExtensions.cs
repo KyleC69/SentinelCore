@@ -23,8 +23,10 @@ using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.Core.Tools;
 using SentinelCore.Orchestrations.Agents.Middleware;
 using SentinelCore.Orchestrations.Application;
+using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
+using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows;
 using SentinelCore.Security.Infrastructure.DependencyInjection;
 
@@ -127,7 +129,11 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<IModelResolver, ModelResolver>();
         // AgentProfileBuilder is obsolete – no longer registered.
         services.AddSingleton<ISystemReporter, SystemReporter>();
+        services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
         services.AddSingleton<TheCoreWorkflow>();
+        // Start the span bridge at boot so SentinelCore activities are recorded (and in-flight spans are
+        // tracked for stall snapshots) even before the first run and regardless of OTel export.
+        WorkflowActivityBridge.EnsureStarted();
         services.AddSingleton<CaseEngineTools>();
         RegisterLocalAgentTools(services);
         // Register factory with model resolver dependency

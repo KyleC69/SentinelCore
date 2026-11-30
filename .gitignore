@@ -35,6 +35,13 @@ bld/
 [Ll]og/
 [Ll]ogs/
 [Aa]rchived/
+
+# Internal docs and artifacts
+[Aa]rchitecture/
+[Ss]nippets/
+[Dd]iagrams/
+
+
 # Visual Studio 2015/2017 cache/options directory
 .vs/
 # Uncomment if you have tasks that create the project's static files in wwwroot
@@ -42,10 +49,10 @@ bld/
 
 
 #sql migrations
-[Mm]igrations
+[Mm]igrations/
 migration.sql
 # Visual Studio 2017 auto generated files
-Generated\ Files/
+
 
 # MSTest test Results
 [Tt]est[Rr]esult*/

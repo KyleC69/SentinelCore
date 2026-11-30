@@ -16,13 +16,13 @@ namespace SentinelCore.CaseFlowEngine.DBEntities;
 [Index("CaseId", Name = "IX_PatternMemory_CaseRecordId")]
 public partial class PatternMemoryEntity
 {
-    
-    
+
+
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-    [Key]
     public int Id { get; set; }
 
-    public int PatternMemoryId { get; set; }
+    [Key]
+    public int PatternId { get; set; }
 
     public int CaseId { get; set; }
 
@@ -39,7 +39,7 @@ public partial class PatternMemoryEntity
 
 
 
-    
+
     public string FindingSummary { get; set; }
 
 
@@ -50,7 +50,7 @@ public partial class PatternMemoryEntity
 
     [MaxLength(1024)]
     public SqlVector<float>? FindingEmbedding { get;set; }
-    
+
     public string ConclusionSummary { get; set; }
 
     [MaxLength(1024)]
@@ -63,6 +63,6 @@ public partial class PatternMemoryEntity
 
     [InverseProperty("PatternMemory")]
     public virtual CaseEntity CaseEntity { get; set; }
-    
-  
+
+
 }

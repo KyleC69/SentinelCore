@@ -2,8 +2,8 @@
 title: "Orchestration Component"
 status: Active
 component: Orchestration
-last_updated: 2026-11-18
-version: v1.1
+last_updated: 2026-11-29
+version: v1.2
 ---
 
 # Orchestration Component
@@ -12,11 +12,11 @@ This document describes the current orchestration implementation and retains old
 
 ## Current Implementation
 
-- `SentinelCore.Orchestrations` references both `SentinelCore.Contracts` and `SentinelCore.CaseFlowEngine`.
-- `OrchestrationFactory` resolves `TheCoreWorkflow` for supported and fallback orchestration values. Unsupported or historical strategy values do not select the legacy implementations; they fall back to the current workflow.
+- `SentinelCore.Orchestrations` references `SentinelCore.Contracts`, `SentinelCore.CaseFlowEngine`, and `SentinelCore.Security`.
+- `OrchestrationFactory` resolves `TheCoreWorkflow` for `OrchestrationType.TheCore` and `CustomGroupWorkflow` for `OrchestrationType.CustomGroup`; all other values fall back to `TheCoreWorkflow`. Unsupported or historical strategy values do not select the legacy implementations; they fall back to the current workflow.
 - `OrchestrationControl` exposes `InitializeOrchestrationAsync(CancellationToken)` and `ExecuteStreamingAsync(ChatMessage, CancellationToken)`.
-- `TheCoreWorkflow` creates agents through `ISentinelAgentFactory`, composes the workflow executor graph, and embeds a Magentic investigation sub-workflow.
-- `SentinelWorkflowExecution` is not the active entry point used by `OrchestrationControl` in the current code.
+- `TheCoreWorkflow` creates agents through `ISentinelAgentFactory`, composes the workflow executor graph (provenance gate → safety review → whitelist/pattern filters → security re-check → chat-type routing → investigation), and embeds a Magentic investigation sub-workflow.
+- `SentinelSecurityService` (from `SentinelCore.Security`) signs messages at approved entry points, and the workflow validates them at the entry gate and model boundary.
 - Agent tools are selected through `AgentToolSelection`; the removed `ToolRegistry` and profile-builder pipeline are historical.
 
 Use this document when tracing the configured host entry point, workflow graph, executor dispatch, and agent-factory boundary.
@@ -550,13 +550,10 @@ WorkflowExecutionResult (OutputMessages + EventLog)
 
 | OrchestrationType | Implementation | Status |
 | ------------------- | ---------------- | -------- |
-| `TheCore` | `TheCoreWorkflow` | **Complete** — Complex switch-based routing with sub-workflows |
-| `Magnetic` | `MagneticCoopOrchestration` | **Complete** — Magentic workflow with 5 agents |
-| `GroupConcurrent` | `GroupConcurrentOrchestration` | **Complete** — Concurrent group with custom aggregation |
-| `SingleAgent` | `SingleAgent` | **Complete** — Direct Core agent execution |
-| `GroupTurnBased` | `GroupTurnBasedOrchestration` | **Stub** — `NotImplementedException` |
-| `Sequential` | `SequentialOrchestration` | **Stub** — `NotImplementedException` |
-| `Investigative` | (maps to TheCore) | **Commented in factory** |
+| `TheCore` | `TheCoreWorkflow` | **Active** — Default and fallback selection; switch-based routing with Magentic sub-workflow |
+| `CustomGroup` | `CustomGroupWorkflow` | **Active** — Group orchestration with manager and critic |
+
+All other `OrchestrationType` values fall back to `TheCoreWorkflow` via the factory's default arm. The strategy implementations listed in the historical sections are not wired.
 
 ---
 
@@ -564,12 +561,10 @@ WorkflowExecutionResult (OutputMessages + EventLog)
 
 | Component | Relationship |
 | ----------- | -------------- |
-| `SentinelCore.Contracts` | Defines `ISentinelWorkflow`, `IOrchestrationControl`, `OrchestrationType`, `AgentRole`, `ISentinelCoreEvents`, `SentinelCoreSettings` |
-| `SentinelCore.CaseFlowEngine` | Consumed by host; orchestration receives `ChatMessage` from CFE via host |
-| `SentinelCoreHost` | Configures `OrchestrationType` in `SentinelCoreSettings`, calls `IOrchestrationControl` |
-| `PersonaRegistry` | Provides 35 personas for agent construction |
-| `ToolRegistry` | Provides 30+ domain tools for agent toolbelts |
-| `SentinelWorkflowExecution` | Universal execution engine for all orchestrators |
+| `SentinelCore.Contracts` | Defines `IOrchestrationControl`, `OrchestrationType`, `ISentinelCoreEvents`, `SentinelCoreSettings` |
+| `SentinelCore.CaseFlowEngine` | Executors create and advance cases through `ICaseFlowEngine` |
+| `SentinelCore.Security` | `SentinelSecurityService` validates provenance at the entry gate and model boundary |
+| `SentinelCore.UI` | Configures `OrchestrationType` in `SentinelCoreSettings` and calls `IOrchestrationControl` through the host |
 
 ---
 
@@ -577,14 +572,9 @@ WorkflowExecutionResult (OutputMessages + EventLog)
 
 | Item | Description |
 | ------ | ------------- |
-| `GroupTurnBasedOrchestration` | Implement turn-based group workflow |
-| `SequentialOrchestration` | Implement sequential workflow |
-| `Investigative` orchestration | Uncomment and wire in factory (currently maps to TheCore) |
-| `IOrchestrator` interface | `OrchestrationControl` casts to `IOrchestrator` but interface doesn't exist in codebase |
-| `TheCoreOrchestration` (legacy) | Legacy class implementing `ISentinelWorkflow` + `IMagneticOrchestration` — not wired in factory |
-| `MagneticOrchestration` (legacy) | Legacy `IMagneticOrchestration` implementation — not wired in factory |
-| ToolRegistry completion | `GetAllTools()` method incomplete in source (cut off mid-method) |
-| DI validation | `SentinelCoreBuilder` validates module dependency chains — verify orchestration registration |
+| `TheCoreExec` and `classifierExec` construction | Built in `TheCoreWorkflow` but not currently wired into the routing graph |
+| Investigation branch tail | Edges past `PersistEvidenceExecutor` back to The Core synthesis are commented out |
+| Pattern-memory injection | Disabled in `AddPresetContextProviders` pending stabilization |
 
 ---
 
@@ -592,31 +582,24 @@ WorkflowExecutionResult (OutputMessages + EventLog)
 
 | File | Purpose |
 | ------ | --------- |
-| `Abstractions/ISentinelWorkflow.cs` | Unified orchestration interface |
+| `Abstractions/IOrchestration.cs` | Orchestration abstraction (InitializeAsync, ExecuteStreamingAsync) |
 | `Abstractions/IOrchestrationControl.cs` | Host entry point interface |
 | `Application/OrchestrationControl.cs` | Host entry point implementation |
-| `Application/OrchestrationFactory.cs` | Strategy factory (OrchestrationType → Workflow) |
-| `Application/SentinelWorkflowExecution.cs` | Universal workflow execution engine |
-| `Application/ToolRegistry.cs` | Static tool resolution (30+ tools) |
-| `Agents/AgentSpecBuilder.cs` | Role-based AgentSpec construction |
-| `Agents/AgentBuilder.cs` | Shared agent construction pipeline |
-| `Agents/Core/CoreAgentFactory.cs` | Core agent factory (+ MCP tools) |
-| `Agents/Domain/DomainAgentFactory.cs` | Domain agent factory (domain tools) |
-| `Agents/Middleware/EventPublishingChatClient.cs` | Event routing middleware |
-| `Agents/Middleware/PatternMemoryInjector.cs` | Pattern memory context provider |
-| `Orchestrators/MagneticCoopOrchestration.cs` | Magnetic workflow (5 agents) |
-| `Orchestrators/TheCoreWorkflow.cs` | Core + switch routing (11 agents, 2 sub-workflows) |
-| `Orchestrators/GroupConcurrentOrchestration.cs` | Concurrent group (4 agents) |
-| `Orchestrators/SingleAgent.cs` | Single Core agent |
-| `Orchestrators/SequentialOrchestration.cs` | Stub |
-| `Orchestrators/GroupTurnBasedOrchestration.cs` | Stub |
-| `Orchestrators/MagneticOrchestration.cs` | Legacy magnetic interface |
-| `Personas/PersonaFactory.cs` | 35-persona registry |
-| `Infrastructure/DI/SentinelCoreServiceExtensions.cs` | DI registration |
-| `Infrastructure/DI/SentinelCoreBuilder.cs` | DI builder with validation |
+| `Application/OrchestrationFactory.cs` | Factory (OrchestrationType → workflow) |
+| `Application/AISystemsInitialization.cs` | Startup initialization chain (MCP start → orchestration init) |
+| `Workflows/TheCoreWorkflow.cs` | Core + switch routing workflow |
+| `Workflows/CustomGroupWorkflow.cs` | Group orchestration (manager and critic) |
+| `Workflows/ConcurrentGroupTeam.cs` | Concurrent group participants |
+| `Workflows/WorkflowBase.cs` | Shared workflow behavior and budgets |
+| `Workflows/Executors/*.cs` | Gate, routing, case, and evidence executors |
+| `Agents/SentinelAgentFactory.cs` | Agent construction boundary |
+| `Agents/Middleware/PatternMemoryInjector.cs` | Pattern memory context provider (injection disabled) |
+| `Services/WorkflowEventProcessor.cs` | Workflow event stream processing for hosts |
+| `Infrastructure/DependencyInjection/SentinelCoreServiceExtensions.cs` | DI registration |
 
 ## Change Table
 
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Added the verified current orchestration summary and explicitly classified the former strategy/builder design as historical. |
+| 2.1.0 | unknown | Kyle Crowder | Aligned with source: project references now include SentinelCore.Security, the two-value OrchestrationType factory, the SecurityGate/chat-type routing graph, corrected the related-component and file-reference tables, and refreshed known gaps. |

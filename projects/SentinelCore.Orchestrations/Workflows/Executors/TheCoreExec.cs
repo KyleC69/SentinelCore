@@ -160,7 +160,12 @@ internal sealed partial class TheCoreExec : Executor
         // Delegate execution to the internal executor implementation
         AgentRunOptions aro = new();
 
-        AgentResponse<InvestigationObjective> result = await _agent.RunAsync<InvestigationObjective>(cms, _session, null, aro, cancellationToken).ConfigureAwait(false);
+        // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking Core agent for the structured decision (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
+
+        AgentResponse<InvestigationObjective> result = await _agent.RunAsync<InvestigationObjective>(cms, _session, null, aro, cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
+
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Core agent responded with a structured decision.", cancellationToken).ConfigureAwait(false);
 
         // Log the result
         _reporter.ReportInfo($"Execution completed with result: {result.Text}");
@@ -192,8 +197,13 @@ internal sealed partial class TheCoreExec : Executor
     [MessageHandler]
     public async ValueTask<InvestigationObjective> HandleInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(InvestigationObjective)}");
+
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: received {nameof(InvestigationObjective)}.", cancellationToken).ConfigureAwait(false);
 
 
         // --- Null validation ---
@@ -220,6 +230,15 @@ internal sealed partial class TheCoreExec : Executor
 
 
 
+        }
+        catch (TimeoutException timeoutEx)
+        {
+            // The per-call agent budget expired while the caller was still active — a hung agent call, not
+            // a cancellation. Report it and return the fallback objective so the run stays alive and visible.
+            _reporter.ReportError($"[{Name}] The Core agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
+            await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Agent call exceeded its per-call budget; returning fallback.", cancellationToken).ConfigureAwait(false);
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ {Name}: the agent call timed out; returning a fallback result."), cancellationToken).ConfigureAwait(false);
+            return new() { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" };
         }
         catch (OperationCanceledException)
         {

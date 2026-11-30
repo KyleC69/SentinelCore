@@ -2,8 +2,8 @@
 title: "Case Flow Engine Component"
 status: Active
 component: CaseFlowEngine
-last_updated: 2026-07-19
-version: v1.0
+last_updated: 2026-11-29
+version: v2.1
 ---
 
 # Case Flow Engine Component
@@ -12,11 +12,11 @@ This document describes the optional case-flow module while retaining older mode
 
 ## Current Implementation
 
-- The library registers `NullCaseFlowEngine` by default. A host enables the EF-backed implementation through `AddCaseFlowEngine`.
+- `AddSentinelCore` registers default `ICaseFlowEngine` services. A host enables the EF-backed implementation through `AddCaseFlowEngine`; the connection-string overload also registers the required `IDbContextFactory<SentinelCoreDBContext>`.
 - The active persistence services consume `IDbContextFactory<SentinelCoreDBContext>` and create one context per operation under pattern lock PL-7.
-- `CaseFlowEngine` owns transition validation and persistence-facing case operations.
-- Case advancement is not gated by the removed `ISafetyMiddleware` types; current safety evaluation is a workflow concern.
-- The exact current entity and contract shapes are in `SentinelCore.CaseFlowEngine` and `SentinelCore.Contracts`. Guid, aggregate, repository, and safety examples below may describe a previous API revision.
+- `CaseFlowEngine` owns transition validation against its `AllowedTransitions` dictionary and persistence-facing case operations.
+- Case advancement is not gated by removed `ISafetyMiddleware` types; current safety evaluation is a workflow concern.
+- Case identifiers are `int` database identity keys; `CaseStatus` has 11 statuses and defines no `Initialized` member.
 
 Use this document when changing case lifecycle behavior, persistence registration, or host opt-in semantics.
 
@@ -32,7 +32,6 @@ The **Case Flow Engine (CFE)** is the **single owner of case lifecycle state**. 
 
 - **Single source of truth** for case state and progression.
 - **Owner of the case lifecycle**: defines and enforces allowed states and transitions.
-- **Coordinator of work**: requests actions from the Core/Manager agent pair but never performs reasoning itself.
 - **Guardrail for scope**: prevents uncontrolled branching, looping, or state drift.
 
 The CFE is *not* an agent and does *not* call LLMs directly. It is a deterministic state machine that manages the case state.
@@ -43,87 +42,106 @@ The CFE is *not* an agent and does *not* call LLMs directly. It is a determinist
 
 - **Case creation** from a `Signal` (the triggering event)
 - **State transitions** via `AdvanceCaseAsync(caseId, newStatus)` with validation
-- **Persistence coordination** via `ICaseRepository`, `IEvidenceStore`, `ISignalRepository`, `IPatternMemoryStore`
-- **Safety gating** via `ISafetyMiddleware` before state transitions
-- **Evidence linkage** — every evidence item is tied to a `CaseRecordId`
+- **Persistence coordination** through `IDbContextFactory<SentinelCoreDBContext>` and the persistence stores (`IEvidenceStore`, `ISignalRepository`, `IPatternMemoryStore`)
+- **Evidence linkage** — every evidence item is tied to its case
 - **Signal-to-case binding** — atomic creation of `Signal` + `Case` + FK link in one transaction
 
 ---
 
-## 3. Core Abstractions (from `SentinelCore.Contracts`)
+## 3. Core Abstractions
 
-### `ICaseFlowEngine` (`SentinelCore.Contracts.CaseFlow.ICaseFlowEngine`)
+### `ICaseFlowEngine` (`SentinelCore.CaseFlowEngine.CaseFlow.ICaseFlowEngine`)
 
 ```csharp
 public interface ICaseFlowEngine
 {
-    Task<Guid> CreateCaseAsync(Signal signal, CancellationToken cancellationToken = default);
-    Task AdvanceCaseAsync(Guid caseId, CaseStatus status, CancellationToken cancellationToken = default);
+    Task AdvanceCaseAsync(int caseId, CaseStatus status, CancellationToken cancellationToken = default);
+    int CreateCase(Signal signal, CancellationToken cancellationToken = default);
+    Task<int> CreateCaseAsync(Signal signal, CancellationToken cancellationToken = default);
+    IReadOnlyList<CaseStatus> GetAllowedTransitions(int status);
+    Task<Case?> GetCaseByIdAsync(int caseId, CancellationToken cancellationToken = default);
     Task<int> GetCaseCountByStatusAsync(CaseStatus status, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<CaseStatus, int>> GetCaseStatusCountsAsync(CancellationToken cancellationToken = default);
-    Task<Case?> GetCaseByIdAsync(Guid caseId, CancellationToken cancellationToken = default);
-    IReadOnlyList<CaseStatus> GetAllowedTransitions(CaseStatus status);
 }
 ```
 
-- `CreateCaseAsync(Signal)` → returns `Guid` (the `CaseId`). Creates `Case` with `Status = CaseStatus.Open`, persists `Signal` + `Case` atomically via `ICaseRepository.CreateCaseWithSignalAsync`.
-- `AdvanceCaseAsync(Guid, CaseStatus)` → validates transition, updates `Case.Status` and `Case.UpdatedAt`, persists via `ICaseRepository.UpdateAsync`.
+- `CreateCase(Signal)` / `CreateCaseAsync(Signal)` → returns the `int` case identifier. Creates `Case` with `Status = CaseStatus.Open` and persists the `Signal` + `Case` + FK link atomically in one transaction.
+- `AdvanceCaseAsync(int, CaseStatus)` → validates the transition against `AllowedTransitions`, then updates `CaseStatus` and `UpdatedAt` on the case entity.
 - `GetCaseCountByStatusAsync(CaseStatus)` → count for a single status.
 - `GetCaseStatusCountsAsync()` → counts for **all** statuses in one grouped query; statuses with no cases report zero. UI list/count screens must use this instead of per-status loops (see PL-8.6).
-- `GetCaseByIdAsync(Guid)` → the case with the given business id, or `null` when not found.
-- `GetAllowedTransitions(CaseStatus)` → the statuses reachable from the given status per the lifecycle map; UIs use this to offer only legal advance targets.
+- `GetCaseByIdAsync(int)` → the case with the given database identifier, or `null` when not found.
+- `GetAllowedTransitions(int)` → the statuses reachable from the given status per the lifecycle map; UIs use this to offer only legal advance targets.
 
-### `CaseStatus` (`SentinelCore.Contracts.CaseFlow.CaseStatus`)
+### `CaseStatus` (`SentinelCore.Contracts.Cfe.CaseStatus`)
 
-**13-state deterministic lifecycle enum** (with XML docs on each value):
+**11-state deterministic lifecycle enum** (with XML docs on each value; the file is marked as the source of truth — there are no valid statuses beyond it):
 
 | Value | Ordinal | Meaning |
 | ------- | --------- | --------- |
 | `Open` | 0 | Case created, awaiting analysis |
-| `Analysis` | 1 | Core agent analyzing signal, building context |
-| `Investigation` | 2 | Magnetic workflow executing (Manager + Workers) |
-| `Review` | 3 | Aggregator reviewing magnetic output |
+| `Analysis` | 1 | Investigation objective formed, ready for the investigation stage |
+| `Investigation` | 2 | Magentic group orchestration team investigating |
+| `Review` | 3 | Report writer reviewing findings and generating the final report |
 | `AwaitingInput` | 4 | Blocked on external input (user, external system) |
 | `Escalated` | 5 | Escalated to human/on-call |
 | `Alerted` | 6 | Alert fired (pager, ticket, webhook) |
-| `Blocked` | 7 | Hard block (dependency, policy, safety) |
-| `Complete` | 8 | Investigation complete, resolution drafted |
-| `Cancelled` | 9 | Cancelled by user/system before completion |
-| `Closed` | 10 | Fully closed, archived |
+| `Blocked` | 7 | Terminal safety rule tripped; human intervention required |
+| `Complete` | 8 | Confidence threshold achieved; human must confirm before closing |
+| `Cancelled` | 9 | Cancelled by user; reopenable with justification |
+| `Closed` | 10 | Terminal archived state |
 
 ### `Case` (`SentinelCore.Contracts.CaseFlow.Case`)
 
 Aggregate root for a case:
 
 ```csharp
-public record Case
+public sealed class Case
 {
-    public Guid Id { get; init; }                    // DB PK
-    public Guid CaseId { get; init; }                // Business key (returned by CreateCaseAsync)
-    public List<Evidence> EvidenceItems { get; init; } = [];
-    public Signal? InitiatingSignal { get; init; }
-    public Guid? PatternMemoryId { get; init; }
-    public Guid? PlanId { get; init; }
-    public List<Signal> Signals { get; init; } = [];
-    public CaseStatus Status { get; set; } = CaseStatus.Open;
-    public DateTime CreatedAt { get; init; } = DateTime.Now;
-    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+    public Case()
+    {
+        Status = CaseStatus.Open;
+    }
+
+    public string CaseTranscript { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public ICollection<Evidence> EvidenceItems { get; set; } = new List<Evidence>();
+    public int Id { get; set; } // DB INTERNAL tracking
+    public InvestigationObjective? InvestigationObjective { get; set; }
+    public InvestigationOutcome? InvestigationOutcome { get; set; }
+    public DateTime OpenedAt { get; set; } = DateTime.Now;
+    public ICollection<Remediation> RemediationItems { get; set; } = new List<Remediation>();
+    public Signal Signal { get; set; } = null!;
+    public CaseStatus Status { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 ```
+
+The constructor defaults `Status` to `Open`, and a case always carries exactly one initiating `Signal`. `InvestigationOutcome` records root cause, resolution, impact, remediation list, and confidence. The `InvestigationObjective` contract class exists but currently fails to compile against `CaseStatus.Initialized`, a member that no longer exists — see the open items below.
+
+The persistence mapping in `SentinelCore.CaseFlowEngine.Persistence.CaseEntityExtensions` maps this aggregate to and from `CaseEntity`.
 
 ### `Signal` (`SentinelCore.Contracts.CaseFlow.Signal`)
 
 Triggering event that spawns a case:
 
 ```csharp
-public record Signal
+public sealed class Signal
 {
-    public Guid Id { get; init; }
-    public Guid SignalId { get; init; }
-    public Guid? CaseRecordId { get; init; }
-    public string SignalText { get; init; } = string.Empty;
-    public string Source { get; init; } = string.Empty;
-    public DateTime Timestamp { get; init; } = DateTime.Now;
+    public Signal() { /* defaults for string members */ }
+    public Signal(string signalText, string source)
+    {
+        SignalText = signalText;
+        Source = source;
+        Timestamp = DateTime.UtcNow;
+    }
+
+    public int Id { get; set; }
+    public string Notes { get; set; }
+    public string OrigPrompt { get; set; }
+    public int SignalId { get; set; }
+    public string SignalText { get; set; }
+    public string Source { get; set; }
+    public DateTime Timestamp { get; set; }
 }
 ```
 
@@ -132,114 +150,68 @@ public record Signal
 Evidence item attached to a case:
 
 ```csharp
-public record Evidence
+public sealed class Evidence
 {
-    public Case? Case { get; init; }
-    public Guid CaseRecordId { get; init; }
-    public string ContentJson { get; init; } = string.Empty;
-    public Guid EvidenceId { get; init; }
-    public Guid Id { get; init; }
-    public string Provenance { get; init; } = string.Empty;
-    public string Source { get; init; } = string.Empty;
-    public DateTime Timestamp { get; init; } = DateTime.Now;
-    public string Type { get; init; } = string.Empty;
+    public Case Case { get; set; } = null!;
+    public int CaseId { get; set; }
+    public string CaseTranscript { get; set; } = null!;
+    public string CollectorAgent { get; set; } = null!;
+    public double Confidence { get; set; }
+    public string ContentJson { get; set; } = null!;
+    public DateTime CreatedAt { get; set; }
+    public int Id { get; set; }
+    public string Observation { get; set; } = null!;
+    public DateTime ObservedAt { get; set; }
+    public string SourcePath { get; set; } = null!;
+    public string SourceType { get; set; } = null!;
+    public DateTime Timestamp { get; set; }
+    public string Type { get; set; } = null!;
 }
 ```
 
-### `InvestigationPlan` / `InvestigationPlanStep` (`SentinelCore.Contracts.CaseFlow`)
+Evidence records what was observed, where it came from, who collected it, and a `Confidence` value between 0 and 1.
 
-Plan container and steps produced by the Core agent during `Analysis` → `Investigation` transition:
+### `PatternMemoryResult` (`SentinelCore.Contracts.Abstractions.PatternMemoryResult`)
 
-```csharp
-public record InvestigationPlan
-{
-    public Guid Id { get; init; }
-    public Guid PlanId { get; init; }
-    public List<InvestigationPlanStep> Steps { get; init; } = [];
-    public Guid CaseId { get; init; }
-}
+Read-only query result for pattern memory entries; see [MemoryLayerComponent.md](./MemoryLayerComponent.md).
 
-public record InvestigationPlanStep
-{
-    public bool CompletedSuccessfully { get; set; }
-    public Guid Id { get; init; }
-    public string Instruction { get; init; } = string.Empty;
-    public bool IsTargetPropertyMissing { get; set; }
-    public Guid OperationId { get; init; }
-    public InvestigationPlan? Plan { get; init; }
-    public Guid PlanId { get; init; }
-    public string Result { get; set; } = string.Empty;
-    public Guid StepId { get; init; }
-    public string Surface { get; init; } = string.Empty;
-    public bool TaskBlocked { get; set; }
-}
-```
-
-### `Resolution` (`SentinelCore.Contracts.CaseFlow.Resolution`)
-
-Case resolution record:
-
-```csharp
-public record Resolution
-{
-    public Guid CaseRecordId { get; init; }
-    public Guid Id { get; init; }
-    public string Notes { get; init; } = string.Empty;
-    public string RawJsonContent { get; init; } = string.Empty;
-    public bool Verified { get; init; }
-}
-```
-
-### `PatternMemory` (`SentinelCore.CaseFlowEngine.CaseFlow.PatternMemory`)
-
-Vector similarity record for pattern matching across cases:
-
-```csharp
-public record PatternMemory
-{
-    public Case? Case { get; init; }
-    public Guid CaseId { get; init; }
-    public Guid Id { get; init; }
-    public Guid PatternId { get; init; }
-    public List<float> SignalEmbedding { get; init; } = [];
-    public List<float> SummaryEmbedding { get; init; } = [];
-    public DateTime Timestamp { get; init; } = DateTime.Now;
-}
-```
+> The remaining `InvestigationPlan`, `InvestigationPlanStep`, `Resolution`, and `PatternMemory` examples below are historical design records. The current contracts contain `InvestigationObjective` and `InvestigationOutcome` instead of a plan/step/resolution shape, and pattern memory results are `PatternMemoryResult` DTOs.
 
 ---
 
-## 4. Persistence Layer (EF Core — `SentinelCore.CaseFlowEngine.Persistence`)
+## 4. Persistence Layer (EF Core — `SentinelCore.CaseFlowEngine`)
 
-### `SentinelCoreDbContext`
+### `SentinelCoreDBContext`
 
-EF Core `DbContext` with 7 `DbSet`s:
+EF Core `DbContext` (generated by EF Core Power Tools in `DBEntities/`) with 7 `DbSet`s:
 
 ```csharp
-public DbSet<CaseEntity> Cases { get; set; }
-public DbSet<EvidenceEntity> Evidence { get; set; }
-public DbSet<SignalEntity> Signals { get; set; }
-public DbSet<InvestigationPlanEntity> InvestigationPlans { get; set; }
-public DbSet<InvestigationPlanStepsEntity> InvestigationPlanSteps { get; set; }
-public DbSet<PatternMemoryEntity> PatternMemories { get; set; }
-public DbSet<ResolutionEntity> Resolutions { get; set; }
+public virtual DbSet<ArtifactEntity> ArtifactEntities { get; set; }
+public virtual DbSet<CaseEntity> CaseEntities { get; set; }
+public virtual DbSet<EvidenceEntity> EvidenceEntities { get; set; }
+public virtual DbSet<InvestigationObjective> InvestigationObjectives { get; set; }
+public virtual DbSet<PatternMemoryEntity> PatternMemoryEntities { get; set; }
+public virtual DbSet<RemediationEntity> RemediationEntities { get; set; }
+public virtual DbSet<SignalEntity> SignalEntities { get; set; }
 ```
 
 - SQL Server provider (`UseSqlServer`)
-- `SqlVector<float>` for `SignalEmbedding` / `SummaryEmbedding` on `PatternMemoryEntity` (vector similarity search)
-- FK relationships: `CaseEntity` 1→N `EvidenceEntity`, `SignalEntity`, `InvestigationPlanEntity`, `PatternMemoryEntity`, `ResolutionEntity`
+- `SqlVector<float>` for embeddings on `PatternMemoryEntity` (vector similarity search)
+- FK relationships: `CaseEntity` 1→N `EvidenceEntity`, `PatternMemoryEntity`, `RemediationEntity`, `ArtifactEntity`, and 1→1 `InvestigationObjective` (which carries its own `SignalEntity` link)
 
-### Entity Mappings (all in `SentinelCore.CaseFlowEngine.Persistence`)
+### Entity Mappings (generated in `SentinelCore.CaseFlowEngine.DBEntities`)
 
-| Entity | Table | Key | Notable |
+| Entity | Table attribute | Key | Notable |
 | -------- | ------- | ----- | --------- |
-| `CaseEntity` | `Cases` | `Id` (PK), `CaseRecordId` (unique) | `CaseId` business key, `Status` (int), navigation to all children |
-| `EvidenceEntity` | `Evidence` | `Id` (PK) | FK → `CaseEntity.CaseRecordId`, `ContentJson` (nvarchar(max)) |
-| `SignalEntity` | `Signals` | `Id` (PK) | FK → `CaseEntity.CaseRecordId`, `SignalText`, `Source` |
-| `InvestigationPlanEntity` | `InvestigationPlans` | `Id` (PK) | FK → `CaseEntity.CaseRecordId`, 1→N `InvestigationPlanStepsEntity` |
-| `InvestigationPlanStepsEntity` | `InvestigationPlanSteps` | `Id` (PK) | `Surface`, `Instruction`, `Result`, `CompletedSuccessfully`, `TaskBlocked`, `IsTargetPropertyMissing` |
-| `PatternMemoryEntity` | `PatternMemories` | `Id` (PK) | `SignalEmbedding` (`SqlVector<float>`), `SummaryEmbedding` (`SqlVector<float>`) |
-| `ResolutionEntity` | `Resolutions` | `Id` (PK) | FK → `CaseEntity.CaseRecordId`, `RawJsonContent`, `Notes`, `Verified` |
+| `CaseEntity` | `CaseEntity` | `Id` (PK identity) | `CaseStatus`, `SignalEntity` FK, `OpenedAt`/`UpdatedAt`, `CaseTranscript` |
+| `EvidenceEntity` | `EvidenceEntity` | `Id` (PK identity) | `ArtifactEntity` FK, content fields collected during investigation |
+| `SignalEntity` | `SignalEntity` | `Id` (PK identity) | Signal text, source, and severity carried into the case |
+| `InvestigationObjective` | `InvestigationObjective` | `Id` (PK identity) | Case objective; links the case to its `SignalEntity` |
+| `PatternMemoryEntity` | `PatternMemoryEntity` | `Id` (PK identity) | `SignalEmbedding`, `SummaryEmbedding`, `FindingEmbedding`, `ConclusionEmbedding` (`SqlVector<float>`, max 1024) with text summaries |
+| `RemediationEntity` | `RemediationEntity` | `Id` (PK identity) | Remediation actions attached to a case |
+| `ArtifactEntity` | `ArtifactEntity` | `Id` (PK identity) | Artifacts recorded against evidence |
+
+The generated source remains the schema authority; see the `Migrations/` folder for the migration history.
 
 ---
 
@@ -247,58 +219,68 @@ public DbSet<ResolutionEntity> Resolutions { get; set; }
 
 | Interface | Purpose | Key Methods |
 | ----------- | --------- | ------------- |
-| `ICaseRepository` | Case persistence | `CreateAsync`, `CreateCaseWithSignalAsync`, `GetByIdAsync`, `ListAsync`, `UpdateAsync` |
 | `IEvidenceStore` | Evidence persistence | `AddAsync`, `GetByCaseIdAsync` |
-| `ISignalRepository` | Signal persistence | `AddAsync`, `AssignToCaseAsync` |
-| `IPatternMemoryStore` | Vector similarity search | `SearchAsync(vector, topK)`, `StoreAsync(PatternMemory)`, `GetByCaseIdAsync` |
+| `ISignalRepository` | Signal persistence | `AddAsync`, and related query operations |
+| `IPatternMemoryStore` | Cosine-similarity search | `SearchAsync(embedding, topK)`, `StoreAsync(caseId, summary, signalEmbedding, summaryEmbedding)`, `GetByCaseIdAsync(caseId)` |
+
+The engine itself is the case repository: `ICaseFlowEngine` performs case creation and transition persistence directly against the `DbContext` factory; there is no separate `ICaseRepository` abstraction in the current contracts.
 
 ---
 
 ## 6. Implementation (`SentinelCore.CaseFlowEngine.CaseFlow.CaseFlowEngine`)
 
 ```csharp
-public class CaseFlowEngine : ICaseFlowEngine
+public sealed class CaseFlowEngine : ICaseFlowEngine
 {
-    private readonly ICaseRepository _caseRepository;
-    private readonly ISignalRepository _signalRepository;
-    private readonly IEvidenceStore _evidenceStore;
-    private readonly IPatternMemoryStore _patternMemoryStore;
-    private readonly ISafetyMiddleware _safetyMiddleware;
+    private readonly IDbContextFactory<SentinelCoreDBContext> _dbContextFactory;
 
-    public async Task<Guid> CreateCaseAsync(Signal signal, CancellationToken ct = default)
+    private static readonly Dictionary<int, HashSet<int>> AllowedTransitions = new()
     {
-        var caseId = Guid.NewGuid();
-        var caseRecord = new Case
-        {
-            CaseId = caseId,
-            Status = CaseStatus.Open,
-            InitiatingSignal = signal,
-            CreatedAt = DateTime.Now,
-            UpdatedAt = DateTime.Now
-        };
-        await _caseRepository.CreateCaseWithSignalAsync(caseRecord, signal, ct);
-        return caseId;
+        [(int)CaseStatus.Open] = new() { Analysis, Cancelled },
+        [(int)CaseStatus.Analysis] = new() { Investigation, AwaitingInput, Blocked, Cancelled },
+        [(int)CaseStatus.Investigation] = new() { Review, AwaitingInput, Blocked, Escalated, Alerted, Cancelled },
+        [(int)CaseStatus.Review] = new() { Complete, Investigation, AwaitingInput, Escalated, Cancelled },
+        [(int)CaseStatus.AwaitingInput] = new() { Investigation, Escalated, Cancelled },
+        [(int)CaseStatus.Escalated] = new() { Investigation, AwaitingInput, Blocked, Alerted, Cancelled },
+        [(int)CaseStatus.Alerted] = new() { Escalated, Blocked, Cancelled },
+        [(int)CaseStatus.Blocked] = new() { AwaitingInput, Escalated, Alerted, Cancelled },
+        [(int)CaseStatus.Complete] = new() { Closed },
+        [(int)CaseStatus.Cancelled] = new() { Closed },
+        [(int)CaseStatus.Closed] = new()
+    };
+
+    public CaseFlowEngine(IDbContextFactory<SentinelCoreDBContext> dbContextFactory)
+    {
+        _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
     }
 
-    public async Task AdvanceCaseAsync(Guid caseId, CaseStatus status, CancellationToken ct = default)
+    public async Task AdvanceCaseAsync(int caseId, CaseStatus status, CancellationToken cancellationToken = default)
     {
-        var caseRecord = await _caseRepository.GetByIdAsync(caseId, ct);
-        if (caseRecord == null) throw new InvalidOperationException($"Case {caseId} not found");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
 
-        // TODO: Validate transition (CaseStatusTransitionValidator)
-        // TODO: Safety gate via _safetyMiddleware
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        CaseEntity? entity = await db.CaseEntities.FindAsync(new object[] { caseId }, cancellationToken)
+                ?? throw new KeyNotFoundException($"Case with ID '{caseId}' not found.");
 
-        caseRecord.Status = status;
-        caseRecord.UpdatedAt = DateTime.Now;
-        await _caseRepository.UpdateAsync(caseRecord, ct);
+        ValidateTransition((int)entity.CaseStatus, (int)status); // rejects illegal transitions
+
+        entity.CaseStatus = status;
+        entity.UpdatedAt = DateTime.Now;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public int CreateCase(Signal signal, CancellationToken cancellationToken = default)
+    {
+        // Signal first, then the case with Status = Open, one transaction.
     }
 }
 ```
 
 **Current implementation status:**
 
-- The real case-flow service implements creation and transition behavior when the host opts in with `AddCaseFlowEngine`.
-- The exact API shape and persistence mapping must be checked against the current source; the historical code sample below should not be used for implementation.
+- Transition validation is implemented through the `AllowedTransitions` matrix above.
+- Creation persists the signal and the open case in a single transaction and returns the case identifier.
+- The engine, stores, and DI registrations follow the factory-per-operation lifetime (PL-7).
 
 ---
 
@@ -312,12 +294,11 @@ Current case advancement is not integrated with the removed `ISafetyMiddleware`/
 
 | Invariant | Enforcement |
 | ----------- | ------------- |
-| Single source of truth for `CaseStatus` | Only `CaseFlowEngine.AdvanceCaseAsync` mutates `Case.Status` |
-| Atomic `Signal`+`Case` creation | `ICaseRepository.CreateCaseWithSignalAsync` uses single transaction |
-| Evidence always linked to valid `CaseRecordId` | FK constraint in DB; `Evidence.CaseRecordId` required |
-| `CaseStatus` transitions validated | **TODO:** `CaseStatusTransitionValidator` (transition matrix) |
-| Safety gate before transition | **TODO:** `ISafetyMiddleware` integration in `AdvanceCaseAsync` |
-| `CaseId` (business key) immutable | `Case.CaseId` init-only; `CaseRecordId` is DB PK |
+| Single source of truth for `CaseStatus` | Only `CaseFlowEngine.AdvanceCaseAsync` and `CreateCase`/`CreateCaseAsync` write case status |
+| Atomic `Signal`+`Case` creation | The engine persists the signal and the open case in a single transaction |
+| `CaseStatus` transitions validated | `AllowedTransitions` matrix enforced by `ValidateTransition` |
+| Factory-per-operation context | All persistence consumers create one `SentinelCoreDBContext` per operation (PL-7) |
+| Evidence always linked to its case | FK constraint in DB; `Evidence.CaseId` required |
 
 ---
 
@@ -327,44 +308,25 @@ Current case advancement is not integrated with the removed `ISafetyMiddleware`/
 sequenceDiagram
     participant Host
     participant CFE as CaseFlowEngine
-    participant Repo as ICaseRepository
-    participant Safety as ISafetyMiddleware
-    participant Orch as TheCoreOrchestration
+    participant DB as SentinelCoreDBContext
 
     Host->>CFE: CreateCaseAsync(Signal)
-    CFE->>Repo: CreateCaseWithSignalAsync(Case, Signal)
-    Repo-->>CFE: CaseId
+    CFE->>DB: Add SignalEntity + CaseEntity, SaveChanges
+    DB-->>CFE: CaseId
     CFE-->>Host: CaseId
 
-    Host->>Orch: InitiateAsync(Case)
-    Orch->>CFE: AdvanceCaseAsync(caseId, Analysis)
-    CFE->>Safety: InvokeAsync(SafetyContext{From:Open, To:Analysis})
-    Safety-->>CFE: Allow
-    CFE->>Repo: UpdateAsync(Case{Status=Analysis})
-    Repo-->>CFE: OK
-    CFE-->>Orch: OK
+    Host->>CFE: AdvanceCaseAsync(caseId, Analysis)
+    CFE->>DB: Find case, ValidateTransition(Open → Analysis)
+    DB-->>CFE: OK
+    CFE-->>Host: OK
 
-    Orch->>CFE: AdvanceCaseAsync(caseId, Investigation)
-    CFE->>Safety: InvokeAsync(SafetyContext{From:Analysis, To:Investigation})
-    Safety-->>CFE: Allow
-    CFE->>Repo: UpdateAsync(Case{Status=Investigation})
-    Repo-->>CFE: OK
-    CFE-->>Orch: OK
-
-    Orch->>CFE: AdvanceCaseAsync(caseId, Review)
-    CFE->>Safety: InvokeAsync(SafetyContext{From:Investigation, To:Review})
-    Safety-->>CFE: Allow
-    CFE->>Repo: UpdateAsync(Case{Status=Review})
-    Repo-->>CFE: OK
-    CFE-->>Orch: OK
-
-    Orch->>CFE: AdvanceCaseAsync(caseId, Complete)
-    CFE->>Safety: InvokeAsync(SafetyContext{From:Review, To:Complete})
-    Safety-->>CFE: Allow
-    CFE->>Repo: UpdateAsync(Case{Status=Complete})
-    Repo-->>CFE: OK
-    CFE-->>Orch: OK
+    Host->>CFE: AdvanceCaseAsync(caseId, Investigation)
+    CFE->>DB: Find case, ValidateTransition(Analysis → Investigation)
+    DB-->>CFE: OK
+    CFE-->>Host: OK
 ```
+
+Safety evaluation happens in the workflow (`SafetyExecutor`), not in the engine; coupling a safety verdict to case transitions would require an explicit design decision and tests.
 
 ---
 
@@ -373,20 +335,20 @@ sequenceDiagram
 From `SentinelCore.Contracts.Contracts.SentinelCoreSettings`:
 
 ```csharp
-public class SentinelCoreSettings
+public sealed class SentinelCoreSettings
 {
-    public ModelSettings CoreModel { get; set; } = new();
-    public ModelSettings ManagerModel { get; set; } = new();
-    public ModelSettings DomainModel { get; set; } = new();
-    public ModelSettings DefaultModel { get; set; } = new();
-    public OrchestrationType OrchestrationType { get; set; } = OrchestrationType.TheCore;
-    public string SqlConnectionString { get; set; } = string.Empty;
-    public bool TraceEnabled { get; set; } = true;
+    public OrchestrationType OrchestrationType { get; set; }
+    public string? SqlConnectionString { get; set; }
+    public IDictionary<ModelTier, ModelProfile> TierModels { get; set; }
+    public RagSearchOptions? RagSearch { get; set; }
+    public SafetyEngineSettings SafetyEngine { get; set; }
+    public bool TraceEnabled { get; set; }
+    public LogLevel TraceLogLevel { get; set; }
 }
 ```
 
-- `SqlConnectionString` → `SentinelCoreDbContext` via `SentinelCoreBuilder`
-- `OrchestrationType` → selects `ISentinelWorkflow` implementation via `IOrchestrationFactory`
+- `SqlConnectionString` → the case-flow database connection string; the WPF host sources it from the `SENTINEL_CORE` environment variable and passes it to `AddCaseFlowEngine(connectionString)`.
+- `OrchestrationType` → selects `TheCoreWorkflow` or `CustomGroupWorkflow` via `IOrchestrationFactory`.
 
 ---
 
@@ -394,11 +356,9 @@ public class SentinelCoreSettings
 
 | Item | Location | Status |
 | ------ | ---------- | -------- |
-| `CaseStatusTransitionValidator` (transition matrix) | `CaseFlowEngine.AdvanceCaseAsync` | ❌ Not implemented |
-| `ISafetyMiddleware` integration in `AdvanceCaseAsync` | `CaseFlowEngine` | ❌ Not implemented |
-| `AdvanceCaseAsync` exact source behavior | `CaseFlowEngine.cs` | Verify against source when changing lifecycle rules; the former `NotImplementedException` note is obsolete |
-| `IPatternMemoryStore` search/store completion | `PatternMemoryStore` | Partial; native vector or full store behavior must not be assumed from this historical table |
-| `ICaseRepository.ListAsync` pagination/filtering | `CaseRepository` | ❌ Not implemented |
+| `InvestigationObjective` contract compilation | `SentinelCore.Contracts.CaseFlow` | ❌ The class references `CaseStatus.Initialized`, which no longer exists; building Contracts fails until it is corrected |
+| `IPatternMemoryStore.StoreAsync` implementation | `PatternMemoryStore` | ❌ Throws `NotImplementedException`; the previous implementation is commented out |
+| `IPatternMemoryStore` native vector search | `PatternMemoryStore.SearchAsync` | Partial; current search loads entries and computes cosine similarity in memory |
 | Transition audit log (immutable history) | New entity/table | ❌ Not designed |
 
 ---
@@ -407,13 +367,14 @@ public class SentinelCoreSettings
 
 | Component | Relationship |
 | ----------- | -------------- |
-| `OrchestrationComponent` | `TheCoreOrchestration` calls `ICaseFlowEngine.AdvanceCaseAsync` at each phase transition |
-| `SafetyRailsComponent` | Provides `ISafetyMiddleware` for transition gating |
-| `MemoryLayerComponent` | Provides `IPatternMemoryStore` for pattern memory persistence/search |
-| `ToolingComponent` | Investigation tools may add `Evidence` via `IEvidenceStore` during investigation |
+| `OrchestrationComponent.md` | `TheCoreWorkflow` executors call `ICaseFlowEngine` for case creation and advancement |
+| `SafetyEngineComponent.md` | Safety evaluation is a workflow concern, not an engine concern |
+| `MemoryLayerComponent.md` | Provides `IPatternMemoryStore` for pattern memory persistence/search |
+| `PersistenceComponent.md` | Factory-based `DbContext` lifetimes and generated EF model source |
 
 ## Change Table
 
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Added current optional-module, factory-context, transition, and safety-boundary guidance; retained older API examples as historical reference. |
+| 2.1.0 | unknown | Kyle Crowder | Aligned with source: replaced the fabricated `ISafetyMiddleware`/`ICaseRepository` engine sample with the real `IDbContextFactory` implementation and `AllowedTransitions` matrix; corrected `ICaseFlowEngine`, `CaseStatus` (11 states, `int` ids), `Case`, `Signal`, and `Evidence` shapes from source; documented the generated 7-DbSet context; updated invariants, TODOs, and the interaction diagram. |

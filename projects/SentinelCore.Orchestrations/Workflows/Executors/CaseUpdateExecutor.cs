@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         CaseUpdateExecutor.cs
 // Author: Kyle L. Crowder
@@ -72,6 +72,9 @@ public sealed partial class CaseUpdateExecutor : Executor
     [MessageHandler]
     public ValueTask<string> HandleStringAsync(string message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // TODO: Implement case update logic
         throw new NotImplementedException();
     }

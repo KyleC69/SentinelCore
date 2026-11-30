@@ -72,8 +72,13 @@ public sealed partial class ClassifierAgentExec : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
+
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: received message for classification.", cancellationToken).ConfigureAwait(false);
 
         // --- Null validation ---
         if (message is null)
@@ -155,7 +160,12 @@ public sealed partial class ClassifierAgentExec : Executor
         try
         {
 
-            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(messages, cancellationToken: cancellationToken).ConfigureAwait(false);
+            // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
+            await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
+
+            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(messages, cancellationToken: cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
+
+            await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Classifier agent responded.", cancellationToken).ConfigureAwait(false);
 
 
 
@@ -163,6 +173,13 @@ public sealed partial class ClassifierAgentExec : Executor
             _reporter.ReportInfo($"[{Name}] ...returning to classifier handler");
 
             return new(ChatRole.User, response.Text);
+        }
+        catch (TimeoutException timeoutEx)
+        {
+            // The per-call agent budget expired while the caller was still active — a hung agent call, not
+            // a cancellation. Name the hung call, then let the handler route to human review.
+            _reporter.ReportError($"[{Name}] The classifier agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
+            throw;
         }
         catch (OperationCanceledException e)
         {

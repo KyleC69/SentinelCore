@@ -77,8 +77,11 @@ internal sealed partial class CriticalAlert : Executor
     /// <param name="context">The workflow context providing shared state and yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
 

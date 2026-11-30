@@ -30,6 +30,7 @@
     <PackageReference Include="Jetbrains.Annotations" />
     <!-- Tracing: App.xaml.cs builds the TracerProvider and registers the console exporter directly. -->
     <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
   </ItemGroup>
 
   <ItemGroup>

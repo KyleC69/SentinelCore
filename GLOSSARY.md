@@ -1,0 +1,239 @@
+# SentinelCore
+
+SentinelCore is an AI-assisted forensic investigation platform: it turns **Signals** into **Cases**, works each case with a coordinated **Investigation Team**, and produces a **Report** for human decision. This glossary is the single shared language for the whole solution.
+
+## Signals and Routing
+
+**Signal**:
+Anything the platform can observe or a person can describe — a log line, an alert, an error code, a failing service, or a typed question. A substantive signal opens a **Case**.
+_Avoid_: message, event, ticket
+
+**Message**:
+A unit of conversation travelling through the platform. Messages carry **Provenance**; a **Signal** is the domain trigger a message may carry.
+_Avoid_: prompt, signal
+
+**Signal Source**:
+The registered origin of a **Signal** — event log, security alert, application log, file log, anomaly detector, or the operator console.
+_Avoid_: origin, feed
+
+**Signal Severity**:
+The low / medium / high / critical weight a signal carries into its **Investigation Objective**. Distinct from **Safety Severity**.
+
+**Direct Answer**:
+A conversational reply from **The Core** that answers a message without opening a **Case**.
+_Avoid_: chat, quick answer
+
+**Investigation Objective**:
+The structured statement of what a **Case** must answer, derived from its **Signal**: a summary, the **Signal Severity**, the source, and the questions the investigation should answer.
+_Avoid_: plan, hypothesis
+
+## Cases and Lifecycle
+
+**Case**:
+The record of one investigation: its status, **Investigation Objective**, **Evidence**, **Remediation**, **Case Transcript**, and **Investigation Outcome**. Opened from a **Signal** and only ever advanced through the **Case Flow Engine**.
+_Avoid_: incident, ticket, issue
+
+**Case Flow Engine**:
+The deterministic owner of case lifecycle state. No agent, workflow, or host may change a **Case**'s status except through it — it validates transitions and persists; it never reasons.
+_Avoid_: orchestrator, workflow
+
+**Investigation**:
+The process a **Case** goes through — evidence gathering, research, hypothesis testing, **Adversarial Review**, and reporting. Also the **Case Status** naming the stage where the **Investigation Team** is actively working the case.
+_Avoid_: analysis (that is the earlier stage)
+
+**Initialized**:
+The queue state of a case that has been created but not yet handed to the workflow.
+_Avoid_: open
+
+**Open**:
+A created case awaiting analysis.
+_Avoid_: new, initialized
+
+**Analysis**:
+The stage where the signal is analyzed and the **Investigation Objective** and initial hypotheses are formed.
+_Avoid_: triage
+
+**Review**:
+The stage where a human validates the analysis and investigation results; acceptance moves the case toward **Complete**, rejection sends it back to **Investigation**. Not the same activity as **Adversarial Review**.
+_Avoid_: approval, audit
+
+**Awaiting Input**:
+The platform cannot continue until the **Operator** supplies information or clarification; the case resumes **Investigation** once it arrives.
+_Avoid_: pending, blocked
+
+**Escalated**:
+A case handed to a human — stalled in **Investigation**, tripped a safety rule, or otherwise needing intervention.
+_Avoid_: alerted, blocked
+
+**Alerted**:
+A serious condition has fired an alert or notification and demands immediate human attention.
+_Avoid_: escalated
+
+**Blocked**:
+A terminal **Safety Rule** stopped the case; only human intervention can move it forward.
+_Avoid_: awaiting input, escalated
+
+**Complete**:
+The platform is confident in its findings — not a final state; the **Operator** must confirm before the case is closed.
+_Avoid_: resolved, done
+
+**Cancelled**:
+The **Operator** cancelled the investigation before completion; terminal but reopenable, with justification.
+_Avoid_: closed
+
+**Closed**:
+The terminal state: a human confirmed the resolution and the case is archived.
+_Avoid_: complete, cancelled
+
+**Investigation Outcome**:
+The recorded result of a case: the **Root Cause** (or an honest lack of one), resolution, impact, recommended **Remediation**, and **Confidence**.
+_Avoid_: findings, report
+
+**Root Cause**:
+The underlying cause an investigation determines for its **Signal**. A probable cause, or no cause at all, are equally valid outcomes when the evidence says so.
+_Avoid_: conclusion
+
+**Inconclusive**:
+A valid, respected outcome: the evidence does not support a conclusion, and the **Report** says so plainly.
+_Avoid_: failure, unresolved
+
+**Case Transcript**:
+The running record of everything said and done on a **Case**; the basis for auditing how a conclusion was reached.
+_Avoid_: log, history
+
+## Evidence and Findings
+
+**Evidence**:
+An observed item recorded on a **Case** — what was observed, where it came from, which agent collected it, and when. Always linked to its case.
+_Avoid_: log, data, artifact
+
+**Hypothesis**:
+A candidate explanation under test. It stays a hypothesis until it has survived **Adversarial Review** with supporting evidence.
+_Avoid_: guess, theory, conclusion
+
+**Adversarial Review**:
+The deliberate attack on the leading explanation: competing theories are weighed, and supporting, contradicting, and missing evidence are all reported. Disagreement is a feature.
+_Avoid_: verification, sign-off
+
+**Evidence Gap**:
+Something that could not be established, stated plainly with the reason — rotated logs, missing sources. Reported, never papered over.
+_Avoid_: caveat, unknown
+
+**Report**:
+The structured deliverable of a case: findings, supporting and contradicting evidence, research findings, assumptions, hypotheses, conclusions, **Evidence Gaps**, and next steps. A report is not a verdict — the **Operator** decides.
+_Avoid_: verdict, answer
+
+**Remediation**:
+A recommended action attached to a **Case** — command, impact, and **Confidence**. The platform recommends; it never executes changes to the environment.
+_Avoid_: fix, patch, action
+
+**Confidence**:
+The 0-to-1 certainty attached to **Evidence**, **Remediation**, and the **Investigation Outcome**; always reported, never implied.
+_Avoid_: score, certainty
+
+## The Investigation Team
+
+**Investigation Team**:
+The coordinated specialists that work a **Case**: the **Manager**, **Evidence Collector**, **Researcher**, **Adversarial Analyst**, and **Report Writer**.
+_Avoid_: swarm, crew
+
+**The Core**:
+The persistent reasoning agent and primary conversational surface; it answers directly or opens a **Case** and routes accordingly.
+_Avoid_: chatbot, assistant
+
+**Agent**:
+A model-backed role built from a **Preset**. Each role may run on a different model without changing the investigative discipline.
+_Avoid_: bot, model
+
+**Preset**:
+The named, predefined role definition — identity, instructions, tool access — from which an **Agent** is constructed.
+_Avoid_: template, profile
+
+**Manager**:
+The team member that plans the investigation and keeps the team on task; it carries no tools of its own.
+_Avoid_: coordinator, orchestrator
+
+**Evidence Collector**:
+The team member that gathers the facts — logs, configuration, system state, tool output — and records them as **Evidence**.
+_Avoid_: harvester
+
+**Researcher**:
+The team member that consults authoritative documentation so nobody has to guess.
+_Avoid_: search agent
+
+**Adversarial Analyst**:
+The team member whose job is to break the leading theory before anyone relies on it; performs the **Adversarial Review**.
+_Avoid_: critic, devil's advocate
+
+**Report Writer**:
+The team member that composes the **Report** from the team's output.
+_Avoid_: aggregator, summarizer
+
+**Persona**:
+One of the fixed expert perspectives a team member may reason from, chosen to produce genuine disagreement and better reasoning.
+_Avoid_: character, role
+
+**Bounded Rounds**:
+The team works in bounded rounds so an investigation converges instead of wandering; adaptation comes from the evidence, not an open-ended loop.
+_Avoid_: iterations
+
+## Safety and Trust
+
+**Safety Gate**:
+The screening every inbound message passes before it may reach a model.
+_Avoid_: firewall, filter
+
+**Safety Rule**:
+A named check against a message — prompt injection, code injection, data exfiltration, PII detection, role escalation, system-prompt extraction, and others — returning Allow, Warn, or Block with a **Safety Severity**.
+_Avoid_: policy, control
+
+**Safety Severity**:
+None / low / medium / high / critical — the weight of a **Safety Rule** violation; high and critical block. Distinct from **Signal Severity**.
+
+**Provenance**:
+The cryptographic identity attached to every inbound message: a registered source, signature, timestamp, and nonce, verified fail-closed at entry and re-checked at the model boundary. Stamps detect tampering and replay.
+_Avoid_: watermark, metadata
+
+**Source Registry**:
+The fixed set of sources a **Provenance** stamp may claim; anything outside it is unknown and fails closed.
+_Avoid_: allowlist (that is the **Signal Whitelist**)
+
+**Replay Detection**:
+Recognising a message re-presented with an already-consumed nonce; a replayed message is treated as tampered and **Quarantined**.
+_Avoid_: duplicate detection
+
+**Quarantine**:
+Where messages that fail **Provenance** validation are held unchanged, with the failure reason recorded. Quarantine is a provenance outcome, not a safety verdict, and quarantined content never reaches a model.
+_Avoid_: block, recycle bin
+
+**Fail-Closed**:
+The trust stance: any doubt about a message — missing, malformed, or unverifiable provenance — means it is rejected rather than guessed at.
+_Avoid_: fail-safe
+
+**Operator**:
+The human in the loop: submits **Signals**, supplies input when asked, reviews the **Report**, and owns every decision and any change to the environment.
+_Avoid_: user, analyst, end user
+
+## Memory and Knowledge
+
+**Signal Whitelist**:
+An operator-curated list of benign, expected signals; whitelisted signals are logged but open no **Case**.
+_Avoid_: allowlist, ignore list, suppression list
+
+**Pattern Memory**:
+The platform's memory of past cases — how a signal looked and how its case resolved. A present signal that matches a past pattern may reuse that conclusion, but only after the **Adversarial Analyst** re-verifies it; a near-miss is investigated fresh.
+_Avoid_: cache, history
+
+**Knowledge Layer**:
+The pluggable sources of documentation and domain knowledge the team consults — keyword and fuzzy search today, vector search as it matures.
+_Avoid_: RAG, retrieval
+
+## Tools
+
+**Tool**:
+A capability an agent may invoke to interrogate the environment and gather **Evidence**. Tools read; they do not change the system.
+_Avoid_: command, function
+
+**Tool Group**:
+The named family a tool belongs to, carried in the tool's own name; a role's **Preset** names the groups it needs, and the tools follow.
+_Avoid_: category, namespace

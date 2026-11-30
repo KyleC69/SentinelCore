@@ -35,7 +35,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class SecurityGate : Executor
 {
-    private readonly ISentinelProvenanceService _provenanceService;
+    private readonly ISentinelSecurityService _provenanceService;
     private readonly IQuarantineStore _quarantineStore;
     private readonly ISystemReporter _reporter;
 
@@ -53,7 +53,7 @@ public sealed partial class SecurityGate : Executor
     /// <param name="provenanceService">The provenance service for model-boundary integrity re-validation.</param>
     /// <param name="quarantineStore">The store receiving messages that fail re-validation, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
-    public SecurityGate(ISystemReporter reporter, ISentinelProvenanceService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
@@ -98,6 +98,9 @@ public sealed partial class SecurityGate : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(ChatMessage)}");
 

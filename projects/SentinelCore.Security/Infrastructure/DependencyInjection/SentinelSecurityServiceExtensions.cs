@@ -49,7 +49,7 @@ public static class SentinelSecurityServiceExtensions
 
         services.AddSingleton(options);
         services.AddSingleton<ISentinelKeyProvider, EnvironmentSentinelKeyProvider>();
-        services.AddSingleton<ISentinelProvenanceService, SentinelProvenanceService>();
+        services.AddSingleton<ISentinelSecurityService, SentinelSecurityService>();
         services.AddSingleton<IQuarantineStore, SecureQuarantineStore>();
 
         return services;

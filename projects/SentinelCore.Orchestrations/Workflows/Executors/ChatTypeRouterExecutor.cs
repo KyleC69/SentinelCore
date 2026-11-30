@@ -10,6 +10,9 @@ using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Models;
+using SentinelCore.Security;
+
+using static System.Enum;
 
 
 
@@ -36,6 +39,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 public sealed partial class ChatTypeRouterExecutor : Executor
 {
     private readonly ISystemReporter _reporter;
+    private readonly ISentinelSecurityService _provenance;
 
 
 
@@ -49,8 +53,9 @@ public sealed partial class ChatTypeRouterExecutor : Executor
     /// </summary>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    public ChatTypeRouterExecutor(ISystemReporter reporter) : base("ChatTypeRouterExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
+        _provenance = provenance;
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         Name = Id;
     }
@@ -82,10 +87,17 @@ public sealed partial class ChatTypeRouterExecutor : Executor
     /// <param name="context">The workflow context for output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The forwarded message, or <see langword="null" /> when no route could be selected.</returns>
+    /// <exception cref="ArgumentNullException"></exception>
+    /// <exception cref="ArgumentException"></exception>
+    /// <exception cref="InvalidOperationException"></exception>
     [MessageHandler]
     public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
+
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(ChatMessage)}");
 
         // --- Null validation ---
@@ -96,14 +108,24 @@ public sealed partial class ChatTypeRouterExecutor : Executor
             return null;
         }
 
+        var prov = _provenance.Validate(message).IsValid;
+        var sig = _provenance.VerifyIntegrity(message).IsValid;
+
+
+
         try
         {
             string chatType = message.GetChatType();
 
-            if (!string.Equals(chatType, ChatType.Chat.ToString(), StringComparison.OrdinalIgnoreCase) && !string.Equals(chatType, ChatType.Investigation.ToString(), StringComparison.OrdinalIgnoreCase))
+            if (!TryParse<ChatType>(chatType, true, out var parsedChatType) ||
+                !IsDefined(typeof(ChatType), parsedChatType))
             {
-                _reporter.ReportWarning($"[{Name}] Message carries no recognised chat type. Supported chat types [Chat/Investigation]. Routing rejected.");
-                await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The message does not declare a recognised chat type, so no processing route was selected."), cancellationToken).ConfigureAwait(false);
+
+                var supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
+                _reporter.ReportWarning($"[{Name}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
+                await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ The message does not declare a recognised chat type, so no processing route was selected."), cancellationToken).ConfigureAwait(false);
+                //Terminate the workflow execution to prevent further processing of the message
+                await context.RequestHaltAsync().ConfigureAwait(false);
                 return null;
             }
 

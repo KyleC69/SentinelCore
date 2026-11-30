@@ -2,45 +2,43 @@
 title: "Message Provenance Security Component"
 status: Active
 component: SentinelCoreSecurity
-last_updated: 2026-11-20
-version: v1.0
+last_updated: 2026-11-29
+version: v2.0
 ---
 
 # SentinelCore Message Provenance Security Component
 
-This document is the reference for the message-provenance security module: how messages are signed, how signatures are validated before a model sees a message, how rejected messages are quarantined, and which parts are stubs or planned work.
+This document is the reference for the message-provenance security module: how messages are signed, how signatures are validated before a model sees a message, how rejected messages are quarantined, and which parts are planned work.
 
-**Project:** `SentinelCoreSecurity` — source lives in the sibling solution folder `SentinelCoreSecurity/` (`F:\Solutions\SentinelCoreSecurity`, outside the repository root) and is a member of `SentinelCore.slnx`.
+**Project:** `SentinelCore.Security` — source lives in `projects/SentinelCore.Security/` inside the repository root and is a member of `SentinelCore.slnx`.
 
 **Root namespace:** `SentinelCore.Security`
 
-**Project dependencies:** `SentinelCore.Contracts` plus NuGet `Microsoft.Extensions.AI.Abstractions` and `Microsoft.Extensions.DependencyInjection.Abstractions` only. The module never references Orchestrations, UI, CaseFlowEngine, or the hosts.
+**Project dependencies:** NuGet `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.DependencyInjection.Abstractions`, and `Microsoft.Extensions.Logging` only. The module has no project references: `SentinelCore.Security.csproj` states it must not depend on any other SentinelCore project; it is a standalone library and a dependency of `SentinelCore.Orchestrations`.
 
 **Decision record:** [ADR-008](./ADR/008-Message-Provenance-Security-Module.md)
 
 **Locked patterns:** PL-10 in [../architecture/pattern-lock.md](../architecture/pattern-lock.md)
 
-Use this document when changing provenance stamping, validation points, quarantine behavior, or the identity registry, and when planning the SentinelCoreService input pathway.
+Use this document when changing provenance stamping, validation points, quarantine behavior, or the fixed source registry, and when planning the SentinelCoreService input pathway.
 
 ## Implementation Status
 
-The module began as an unscoped proof of concept and has been formalized. The current split:
+The module began as an unscoped proof of concept and has been formalized around a fixed, build-time source registry. The current split:
 
 | Capability | Status |
 | --- | --- |
-| HMAC-SHA256 provenance service (`SentinelProvenanceService`) | Implemented |
-| Stamp on `ChatMessage.AdditionalProperties` (same mechanism as ChatType) | Implemented |
-| Identity registry (in-memory stub, first-party seeds) | Implemented as stub; durable registry planned |
-| Bounded in-memory quarantine store with event + warning logging | Implemented; durable persistence planned |
+| HMAC-SHA256 provenance service (`SentinelSecurityService`) | Implemented |
+| Provenance stamp (`MessageProvenance`, source pair) stamped by approved entry points | Implemented |
+| Separate signature stamp (`MessageSignature`) covering source, timestamp, nonce, role, and text | Implemented |
+| Fixed source registry (`SentinelSources`, locked at build time) | Implemented |
+| File-backed quarantine store (`SecureQuarantineStore`) with ACL-protected folder | Implemented |
 | Workflow entry gate (`ProvenanceGateExecutor`) with fail-closed dead end | Implemented |
-| Model-boundary integrity re-check (`TheCoreSwitchExec`) | Implemented |
+| Model-boundary integrity re-check (`SecurityGate`) | Implemented |
 | Operator UI stamping (`CoreChatViewModel`) | Implemented |
 | DI registration (`AddSentinelSecurity`, wired by `AddSentinelCore`) | Implemented |
-| Registry management UI page | Planned |
 | Quarantine browser UI page | Planned |
-| Durable quarantine persistence | Planned |
-| Durable identity registry | Planned |
-| SentinelCoreService signed input pathway | Planned (identifier registered; transport not implemented) |
+| SentinelCoreService signed input pathway | Planned (source registered; transport not implemented) |
 
 ## Purpose and Threat Model
 
@@ -48,17 +46,17 @@ Sentinel Core accepts investigation input from the operator UI today and is desi
 
 Goals:
 
-1. **Provenance** — every message entering through an approved entry point is signed with an HMAC that binds the registered sender identity, a timestamp, a per-message nonce, and the message contents.
+1. **Provenance** — every message entering through an approved entry point is stamped with a `MessageProvenance` source pair verified against the fixed registry, plus an HMAC signature that binds the source, a timestamp, a per-message nonce, and the message contents.
 2. **Pre-model validation at multiple points** — signatures are validated before a model ever sees a message: once at the workflow entry gate (nonce-consuming) and again at the model boundary (non-consuming integrity re-check).
-3. **Fail-closed containment** — a message that arrives through an unapproved point, carries no stamp, carries an invalid stamp, or fails any validation check is quarantined exactly as it arrived and never reaches a model.
+3. **Fail-closed containment** — a message that arrives through an unapproved point, carries no stamp, carries an invalid stamp, or fails any validation check is quarantined unchanged and never reaches a model.
 
 | Threat | Mitigation |
 | --- | --- |
-| Content injected through an unapproved entry point | Entry gate `Validate`; unsigned messages dead-end before `SafetyExecutor` |
-| Tampering in transit or in-process | HMAC covers identifier + timestamp + nonce + role + text; `VerifyIntegrity` re-check at the model boundary catches post-gate tampering |
-| Forged sender identity | The identifier must be registered, and the signature binds identifier to content with the shared key |
+| Content injected through an unapproved entry point | Entry gate `Validate`; unsigned or unregistered-source messages dead-end before `SafetyExecutor` |
+| Tampering in transit or in-process | HMAC covers source id + source type + timestamp + nonce + role + text; `VerifyIntegrity` re-check at the model boundary catches post-gate tampering |
+| Forged source identity | The source pair must be present in the build-time `SentinelSources` registry; unknown pairs and type mismatches both fail closed (`UnknownSource`) |
 | Replay of a captured message | Per-message nonce consumed at entry validation (`ReplayDetected`) |
-| Stale or future-dated capture | Stamp must fall inside ±`TimestampTolerance` (default 5 minutes) |
+| Stale or future-dated capture | The signature stamp must fall inside ±`TimestampTolerance` (default 5 minutes) |
 | Malicious content echoed into logs | Quarantine logging deliberately excludes message content |
 | Key unavailable (misconfiguration or incident response) | Validation fails closed (`KeyUnavailable`) and the message is quarantined; stamping throws instead of producing unverifiable stamps |
 
@@ -66,37 +64,37 @@ Goals:
 
 | Path | Role |
 | --- | --- |
-| `Provenance.cs` | `MessageProvenance` stamp record, `ProvenanceFailure` reasons, `ProvenanceValidationResult`, `WithProvenance`/`GetProvenance` extensions |
-| `ISentinelProvenanceService.cs` | Signing/validation surface (`Stamp`, `Validate`, `VerifyIntegrity`) |
-| `SentinelProvenanceService.cs` | HMAC-SHA256 implementation, canonical payload, nonce cache |
-| `SentinelSecurityOptions.cs` | Module configuration (key variable name, tolerances, capacities) |
+| `Provenance.cs` | `MessageProvenance` source-pair stamp record, `ProvenanceFailure` reasons, `ProvenanceValidationResult`, `WithProvenance`/`GetProvenance` extensions |
+| `Signature.cs` | `MessageSignature` stamp record (timestamp, nonce, HMAC), `GetSignature`/`WithSignature` extensions |
+| `MessageStamps.cs` | Shared `AdditionalProperties` read/write primitives every stamp type delegates to |
+| `ISentinelSecurityService.cs` | Signing/validation surface (`Stamp`, `Validate`, `VerifyIntegrity`) |
+| `SentinelSecurityService.cs` | HMAC-SHA256 implementation, canonical payload, replay nonce cache |
+| `SentinelSecurityOptions.cs` | Module configuration (replay cache size, quarantine directory, timestamp tolerance) |
 | `Cryptography/ISentinelKeyProvider.cs` | Process-boundary key abstraction (fail closed) |
-| `Cryptography/EnvironmentSentinelKeyProvider.cs` | Reads the key from an environment variable per request |
-| `Identity/ISentinelIdentityRegistry.cs` | Approved-sender registry abstraction |
-| `Identity/RegisteredIdentity.cs`, `Identity/IdentityKind.cs` | Registry entries (`LocalOperator`, `DeployedService`, `ExternalSource`) |
-| `Identity/InMemorySentinelIdentityRegistry.cs` | Thread-safe in-memory stub, seeds first-party identities |
-| `Identity/SentinelIdentities.cs` | Canonical first-party identifiers (`CoreUi`, `CoreService`) |
-| `Quarantine/IQuarantineStore.cs`, `Quarantine/QuarantineRecord.cs` | Quarantine abstraction and as-is record |
-| `Quarantine/InMemoryQuarantineStore.cs` | Bounded in-memory store; logs via `ISystemReporter`; raises `RecordQuarantined` |
+| `Cryptography/EnvironmentSentinelKeyProvider.cs` | Reads the key from the fixed `SENTINEL_KEY` environment variable, once per process |
+| `Sources/MessageSource.cs` | Registered source record (`SourceId`, `SourceType`, `DisplayName`) |
+| `Sources/SourceType.cs` | Fixed source-type list (`LocalOperator`, `DeployedService`, `ExternalSource`, `Internal`) |
+| `Sources/SentinelSources.cs` | Fixed registry of approved sources, locked at build time |
+| `Quarantine/IQuarantineStore.cs` | Quarantine abstraction, snapshot record, and `RecordQuarantined` event |
+| `Quarantine/QuarantineRecord.cs` | Snapshot record: role, text, stamps, and event details, exactly as they arrived |
+| `Quarantine/SecureQuarantineStore.cs` | File-backed, ACL-protected JSON store; logs via `ILogger`, raises `RecordQuarantined` |
 | `Infrastructure/DependencyInjection/SentinelSecurityServiceExtensions.cs` | `AddSentinelSecurity` DI registration |
 
-## Provenance Stamp
+## Provenance Stamps
 
-The stamp is a `MessageProvenance` sealed record:
+Two stamps are carried on `ChatMessage.AdditionalProperties` — the same stamping mechanism used for ChatType:
 
-| Field | Meaning |
-| --- | --- |
-| `Identifier` | Registered identity that produced the message |
-| `TimestampUtc` | When the message was stamped (UTC) |
-| `Nonce` | Base64 of 16 random bytes (`RandomNumberGenerator`), consumed at entry validation |
-| `Signature` | Base64 HMAC-SHA256 over the canonical payload |
+| Stamp | Key | Contents |
+| --- | --- | --- |
+| `MessageProvenance` | `"provenance"` | `SourceId` (registered GUID), `SourceType` (fixed list value) |
+| `MessageSignature` | `"signature"` | `TimestampUtc`, `Nonce` (Base64 of 16 random bytes), `Signature` (Base64 HMAC-SHA256) |
 
-It is stored on `ChatMessage.AdditionalProperties` under the key `"provenance"` through the `WithProvenance` / `GetProvenance` extensions — **the same stamping mechanism used for ChatType** (`WithChatType`). Stamping is in place: the extension returns the same instance. The metadata is local to the process and is not serialized to AI providers.
+The entry point stamps the provenance pair first (through the `WithMessageSource` extension in `SentinelCore.Orchestrations.Models`), then asks `Stamp` to compute and attach the signature. Neither stamp is serialized to AI providers; the metadata is local to the process.
 
 ## Canonical Payload and Signature
 
 ```text
-<identifier>\n<timestampUtc "O", invariant culture>\n<nonce>\n<chat role value>\n<message text>
+<sourceId "D" format>\n<sourceType name>\n<timestampUtc "O", invariant culture>\n<nonce>\n<chat role value>\n<message text>
 ```
 
 - UTF-8 encoded; signed with HMAC-SHA256 using the UTF-8 bytes of the shared key.
@@ -110,10 +108,10 @@ Both APIs run the same ordered integrity checks; each failure short-circuits to 
 | Order | Check | Failure |
 | --- | --- | --- |
 | 1 | Message is not null | `MissingProvenance` |
-| 2 | A stamp is present | `MissingProvenance` |
-| 3 | `Identifier`, `Nonce`, `Signature` are all non-empty | `MalformedProvenance` |
+| 2 | A provenance stamp is present | `MissingProvenance` |
+| 3 | A signature stamp is present and required fields are non-empty | `MalformedProvenance` |
 | 4 | Key is obtainable from `ISentinelKeyProvider` | `KeyUnavailable` |
-| 5 | Identifier is registered | `UnknownIdentity` |
+| 5 | Source pair is present in the fixed registry (id and type both match) | `UnknownSource` |
 | 6 | Timestamp within ±`TimestampTolerance` | `ExpiredTimestamp` |
 | 7 | HMAC matches recomputed signature | `InvalidSignature` |
 | 8 | (`Validate` only) Nonce not previously consumed | `ReplayDetected` |
@@ -131,92 +129,100 @@ If validation itself throws, callers treat the message as `InternalError` and qu
 
 | # | Point | Surface | API | Consumes nonce | Failure behavior |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Operator UI entry | `CoreChatViewModel.SendAsync` | `Stamp(msg, SentinelIdentities.CoreUi)` | — | Stamp throws when the key is unavailable or the identity is unregistered; the send aborts |
+| 1 | Operator UI entry | `CoreChatViewModel.SendAsync` | `Stamp(msg)` | — | Stamp throws when the key is unavailable or the source pair is not registered; the send aborts. The UI stamps `WithMessageSource(SentinelSources.CoreUi)`, then the chat type, then the signature |
 | 2 | Workflow entry gate | `ProvenanceGateExecutor` (first node of `TheCoreWorkflow`) | `Validate` | Yes | Quarantine + user-visible rejection notice + `null` return; conditional edge filters `null`, so the message dead-ends |
-| 3 | Model boundary re-check | `TheCoreSwitchExec`, before the routing decision and any agent contact | `VerifyIntegrity` | No | Quarantine + rejection notice + `null`; the outgoing `IntegrityGatePassed` edge filters `null`, so the message never reaches `ChatTypeRouterExecutor` |
+| 3 | Model boundary re-check | `SecurityGate`, after the safety, whitelist, and pattern filters and immediately before routing or any model contact | `VerifyIntegrity` | No | Quarantine + rejection notice + `null`; the outgoing `ProvenanceGatePassed` edge filters `null`, so the message never reaches `ChatTypeRouterExecutor` |
 | 4 | SentinelCoreService input pathway | Not implemented | `Validate` | Yes | Planned — see below |
 
 ## Workflow Integration (MAF Semantics)
 
 - The gate is the first node: `TheCoreWorkflow` builds `new WorkflowBuilder(executors.ProvenanceGateExecutor)` and wires `AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SafetyExecutor, ProvenanceGatePassed)` where the condition is `output is not null`.
 - In MAF, the handler **return value** flows across conditional edges; `YieldOutputAsync` only feeds the output stream registered with `WithOutputFrom`. A rejected message yields a rejection notice for the user, returns `null`, matches no outgoing edge, and dead-ends.
-- `ProvenanceGateExecutor` follows PL-9: `[YieldsOutput(typeof(ChatMessage))]`, sealed `partial` class, conventional constructor, `[MessageHandler] HandleChatMessageAsync` returning `ValueTask<ChatMessage?>`.
-- The gate quarantines through `IQuarantineStore` and does **not** log the quarantine itself — the store is the single source of quarantine reporting.
+- `ProvenanceGateExecutor` and `SecurityGate` follow the executor template conventions: `[YieldsOutput(typeof(ChatMessage))]`, sealed `partial` class, conventional constructor, `[MessageHandler] HandleChatMessageAsync` returning `ValueTask<ChatMessage?>`, and `ExecutorOutputPolicy.CreateExplicitYieldsOnly()`.
+- The gates quarantine through `IQuarantineStore`. The store logs the quarantine event itself, so the gates do not duplicate the report — the store is the single source of quarantine logging.
 
 ## Quarantine Design
 
-- `IQuarantineStore.Quarantine(message, reason, detail)` stores the message reference **exactly as it arrived** (no sanitization, no rebuild) and returns a `QuarantineRecord(QuarantinedAtUtc, Reason, Detail, Message)`.
-- `InMemoryQuarantineStore` keeps a bounded `ConcurrentQueue` (`QuarantineCapacity`, default 500; oldest evicted).
-- Every quarantine event is reported once through `ISystemReporter.ReportWarning` as `[SentinelSecurity] Message quarantined. Reason: <reason>. Detail: <detail>` — **message content is deliberately excluded** because quarantined content may be malicious.
-- The store raises `RecordQuarantined` after each event so a future quarantine browser can observe quarantines live.
-- Retention is in-memory only; records are lost on restart. Durable persistence is planned future work and should follow the factory-per-operation persistence rules (PL-7) when implemented.
+- `IQuarantineStore.Quarantine(message, reason, detail)` persists a snapshot of the message's signed content — chat role, text, and both stamps exactly as they arrived — returns a `QuarantineRecord(QuarantinedAtUtc, Reason, Detail, Role, Text, SourceId, SourceType, StampTimestampUtc, Nonce, Signature)`. The full message object is not retained.
+- `SecureQuarantineStore` writes records atomically (temp file + move) into `SentinelSecurityOptions.QuarantineDirectory` (default `CommonApplicationData\SentinelCore\Quarantine`) and creates the directory with a Windows ACL that grants access to the process identity only. A configured directory is mandatory: an empty value throws, because quarantine persistence is never optional.
+- Every quarantine event is logged once through `ILogger` at Warning level as `[SentinelSecurity] Message quarantined to {file}. Reason: ... Detail: ...` — **message content is deliberately excluded** because quarantined content may be malicious.
+- The store raises `RecordQuarantined` after each event, so a future quarantine browser can observe quarantines live; observer failures are logged and do not lose the record.
+- `Records` reads all persisted records back from disk, oldest first; unreadable or corrupt records are skipped rather than failing the read.
+- Persistence is durable across restarts; nothing beyond the write itself is retained in memory.
 
 ## Key Management
 
-- The shared key comes from the process boundary: `EnvironmentSentinelKeyProvider` reads the configured environment variable (default `SENTINEL_KEY`, `SentinelSecurityOptions.KeyVariableName`) **on every request**, so rotated values take effect without a restart.
-- The key is never cached in static state and must never be logged.
+- The shared key comes from the process boundary: `EnvironmentSentinelKeyProvider` reads the fixed environment variable `SENTINEL_KEY` (`EnvironmentSentinelKeyProvider.DefaultVariableName`). The variable name is locked and is not configurable through options.
+- The key is read exactly once, lazily on the first key request, and cached for the provider's lifetime: changing or rotating the key requires a new process start — an intentional security measure. Callers must never log the key.
 - Stamping without a key throws `InvalidOperationException`; validation without a key returns `KeyUnavailable` and the message is quarantined. Both directions fail closed.
-- Planned: a secret-store/DPAPI-backed provider and per-identity keys.
+- Planned: a secret-store/DPAPI-backed provider and per-source keys.
 
-## Identity Registry (Stub)
+## Source Registry (Fixed)
 
-- `ISentinelIdentityRegistry` approves who may stamp (`Register`/`Revoke`/`IsRegistered`/`TryGet`) and who a stamp claims (`RegisteredIdentity`).
-- `RegisteredIdentity(Identifier, DisplayName, IdentityKind)` with `IdentityKind` `LocalOperator`, `DeployedService`, or `ExternalSource`.
-- The shipped `InMemorySentinelIdentityRegistry` seeds the first-party identities at startup (per-process only):
-  - `SentinelIdentities.CoreUi` = `"SentinelCore.UI"` — the WPF operator host
-  - `SentinelIdentities.CoreService` = `"SentinelCoreService"` — the deployed Windows service (pathway pending)
-- Stamping an unregistered identifier throws; validating one fails with `UnknownIdentity` and quarantines the message.
-- Planned: a durable registry plus a registry management page in the admin UI (list, add, revoke) and an onboarding flow that issues identifiers to approved external sources.
+- `SentinelSources` is a hardcoded, build-time registry of approved `MessageSource` values. There is deliberately no runtime registration, revocation, or configuration: provenance validation verifies a message's source pair against these values and nothing else. Changing the registry requires shipping a new build.
+- The shipped sources:
+  - `SentinelSources.CoreUi` (`SourceType.LocalOperator`) — the WPF operator host
+  - `SentinelSources.CoreService` (`SourceType.DeployedService`) — the deployed Windows service (pathway pending)
+  - `SentinelSources.ExternalIngest` (`SourceType.ExternalSource`) — approved external input source
+  - `SentinelSources.Internal` (`SourceType.Internal`) — internal Sentinel infrastructure messaging
+- Stamping an unregistered source pair throws; validating one fails with `UnknownSource` and quarantines the message. An identifier registered without its locked type is the same failure as an unknown identifier.
+- Message-source attribution and the security stamp share one mechanism: `WithMessageSource` writes the `MessageProvenance` stamp that `Stamp` signs and `Validate`/`VerifyIntegrity` verify.
 
 ## DI Registration
 
-`AddSentinelSecurity(this IServiceCollection, Action<SentinelSecurityOptions>? configure = null)` registers all services as **singletons** so the replay cache and quarantine store are shared process-wide:
+`AddSentinelSecurity(this IServiceCollection, Action<SentinelSecurityOptions>? configure = null)` registers all services as **singletons** so the replay cache and the quarantine store are shared process-wide:
 
 | Service | Implementation |
 | --- | --- |
-| `SentinelSecurityOptions` | Configured instance |
-| `ISentinelKeyProvider` | `EnvironmentSentinelKeyProvider(options.KeyVariableName)` |
-| `ISentinelIdentityRegistry` | `InMemorySentinelIdentityRegistry(options.SeedDefaultIdentities)` |
-| `ISentinelProvenanceService` | `SentinelProvenanceService` |
-| `IQuarantineStore` | `InMemoryQuarantineStore` (resolves `ISystemReporter` from the host) |
+| `SentinelSecurityOptions` | Configured instance (defaults: `MaxReplayCacheSize` 4096, `TimestampTolerance` 5 minutes, quarantine folder under `CommonApplicationData`) |
+| `ISentinelKeyProvider` | `EnvironmentSentinelKeyProvider` (fixed `SENTINEL_KEY` variable) |
+| `ISentinelSecurityService` | `SentinelSecurityService` (validates options invariants at construction) |
+| `IQuarantineStore` | `SecureQuarantineStore` (resolves `ILogger<SecureQuarantineStore>` for quarantine logging) |
 
-`AddSentinelCore` calls `AddSentinelSecurity` after executor registration. The registration never builds a service provider and never registers logging (PL-4).
+`AddSentinelCore` calls `AddSentinelSecurity()` after executor registration. The registration never builds a service provider and never registers logging (PL-4).
 
 ## SentinelCoreService Input Pathway (Planned)
 
-The `SentinelCoreService` Windows service is deployed with the app and is intended to send signed investigation requests to The Core. Current state:
+The `SentinelCoreService` Windows service is intended to send signed investigation requests to The Core. Current state:
 
-- It already has a registered identity: `SentinelIdentities.CoreService` (`IdentityKind.DeployedService`).
-- The transport pathway is **not implemented**.
+- It already has a registered identity in the fixed registry: `SentinelSources.CoreService` (`SourceType.DeployedService`).
+- The transport pathway is **not implemented**, and the service scaffold is not currently a solution project.
 - The service targets .NET Framework 4.8 and therefore cannot reference the `net10.0` `SentinelCoreSecurity` assembly. When the pathway is built, either the canonical-payload + HMAC signing is implemented inside the service against the same payload contract, or the signing core is moved to a compatible shared target. That decision belongs to the pathway work and must be recorded before implementation.
 - The receiving entry point will run the consuming `Validate` at ingestion, so service messages get replay detection and full validation at the boundary.
 
 ## Limitations and Future Work
 
-- The quarantine store and replay cache are per-process; cross-process replay detection and quarantine durability require a shared durable store.
-- The identity registry is per-process; a durable registry and management UI are planned.
-- One shared symmetric key covers all senders; per-identity asymmetric signing is a possible later evolution of the same payload contract.
+- The replay nonce cache is per-process; cross-process replay detection requires a shared durable store.
+- One shared symmetric key covers all senders and is fixed for the process lifetime; per-source asymmetric signing and key rotation without restart are possible later evolutions of the same payload contract.
 - `AdditionalProperties` stamps are process-local metadata and are not serialized to AI providers.
-- `openssl.exe` in the module folder is an unused proof-of-concept leftover, not referenced by any code; it is a candidate for deletion pending approval.
+- A quarantine browser page is planned; until it ships, records are observable through `IQuarantineStore.Records` and `RecordQuarantined`.
 
 ## Tests
 
 | Test class | Coverage |
 | --- | --- |
-| `SentinelCore.Tests/Security/ProvenanceServiceTests.cs` | Stamp/validate round trip, tampered text, unsigned, forged identity, replay, repeatable integrity re-check, backdated stamp, key unavailable, stamping failure contracts, environment key provider read/fail-closed |
-| `SentinelCore.Tests/Security/QuarantineStoreTests.cs` | As-is storage, warning without content echo, capacity eviction, `RecordQuarantined` event |
-| `SentinelCore.Tests/Security/ProvenanceGateExecutorTests.cs` | Valid message passes through unchanged, unsigned message quarantined and returns null, null input reports error |
-| `SentinelCore.Tests/TestInfrastructure/ReportingCapture.cs` | `ISystemReporter` fake capturing message lists per severity |
+| `SentinelCore.Tests/Security/ProvenanceServiceTests.cs` | Stamp/validate round trip, tampered text, unsigned, unknown source pair, replay, repeatable integrity re-check, backdated stamp, key unavailable, stamping failure contracts, environment key provider fail-closed |
+| `SentinelCore.Tests/Security/QuarantineStoreTests.cs` | As-is snapshot storage, warning without content echo, `Records` read-back, `RecordQuarantined` event |
 
 ## Related Documents
 
 - [ADR-008 — Message Provenance Security Module](./ADR/008-Message-Provenance-Security-Module.md)
 - [SolutionArchitecture.md](./SolutionArchitecture.md) — project membership and dependency rules
 - [../architecture/pattern-lock.md](../architecture/pattern-lock.md) — PL-10 locked rules
-- [PersistenceComponent.md](./PersistenceComponent.md) — factory rules the future durable quarantine must follow
+- [OrchestrationComponent.md](./OrchestrationComponent.md) — gate placement in `TheCoreWorkflow`
+- [PersistenceComponent.md](./PersistenceComponent.md) — factory rules for future durable stores
+
+## Related Documents
+
+- [ADR-008 — Message Provenance Security Module](./ADR/008-Message-Provenance-Security-Module.md)
+- [SolutionArchitecture.md](./SolutionArchitecture.md) — project membership and dependency rules
+- [../architecture/pattern-lock.md](../architecture/pattern-lock.md) — PL-10 locked rules
+- [OrchestrationComponent.md](./OrchestrationComponent.md) — gate placement in `TheCoreWorkflow`
+- [PersistenceComponent.md](./PersistenceComponent.md) — factory rules for future durable stores
 
 ## Change Table
 
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 1.0 | 2026-11-20 | Copilot | Initial reference for the formalized provenance security module. |
+| 2.0 | unknown | Kyle Crowder | Aligned with the restructured module: fixed build-time source registry replaces the identity registry stub; separate `MessageSignature` stamp on its own `AdditionalProperties` key; file-backed `SecureQuarantineStore` with ACL-protected folder and snapshot records; key provider reads the locked `SENTINEL_KEY` variable once per process; canonical payload, failure reasons, validation order, and validation points updated; module source moved to `projects/SentinelCore.Security`; model-boundary gate renamed `SecurityGate`. |

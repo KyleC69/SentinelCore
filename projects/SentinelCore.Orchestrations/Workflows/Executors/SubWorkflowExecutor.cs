@@ -33,8 +33,9 @@ public sealed partial class SubWorkflowExecutor : Executor
 
 
 
-    public SubWorkflowExecutor(Workflow evidenceGather, ISystemReporter reporter) : base("SubWorkflowExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter) : base("SubWorkflowExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
+        ExecutorActivity.Begin(Name);
         Name = Id;
         _evidence = evidenceGather ?? Throw.IfNull(evidenceGather);
         _reporter = reporter;
@@ -59,12 +60,15 @@ public sealed partial class SubWorkflowExecutor : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage> HandleMessage(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
+
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // Implement the logic for handling the ChatMessage here
         // For example, you can log the message or perform some processing
 
 
         await using StreamingRun run = await InProcessExecution.RunStreamingAsync(_evidence, message, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await run.TrySendMessageAsync(new TurnToken(emitEvents: true));
+        await run.TrySendMessageAsync(new TurnToken(emitEvents: true)).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
         string? lastResponseId = null;
         WorkflowOutputEvent? finalOutput = null;
 

@@ -20,6 +20,7 @@ using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
+using SentinelCore.Orchestrations.Services;
 
 
 
@@ -58,6 +59,7 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 
     private IList<WorkflowOutputEvent> _events = new List<WorkflowOutputEvent>();
     private AIAgent _evidenceCollectorAgent;
+    private readonly IWorkflowEventProcessor _eventProcessor;
     private readonly ExecutorFactory _executorFactory;
     private AIAgent _finalReportWriterAgent;
 
@@ -82,17 +84,20 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
     /// <param name="systemReporter">Reports system level events and failures to the host.</param>
     /// <param name="serviceProvider">Resolves the non-agent executors created by <see cref="ExecutorFactory" />.</param>
     /// <param name="agentFactory">Creates every agent that participates in the workflow.</param>
+    /// <param name="eventProcessor">The shared workflow event processor used to report stream events.</param>
     /// <param name="logger">Creates the loggers used by the workflow base class.</param>
     /// <exception cref="ArgumentNullException">Thrown when any argument is <see langword="null" />.</exception>
-    public CustomGroupWorkflow(ISystemReporter systemReporter, IServiceProvider serviceProvider, ISentinelAgentFactory agentFactory, ILoggerFactory logger) : base(systemReporter, logger)
+    public CustomGroupWorkflow(ISystemReporter systemReporter, IServiceProvider serviceProvider, ISentinelAgentFactory agentFactory, IWorkflowEventProcessor eventProcessor, ILoggerFactory logger) : base(systemReporter, logger)
     {
         Throw.IfNull(systemReporter);
         Throw.IfNull(serviceProvider);
         Throw.IfNull(agentFactory);
+        Throw.IfNull(eventProcessor);
         Throw.IfNull(logger);
 
         _executorFactory = new(serviceProvider);
         _agentFactory = agentFactory;
+        _eventProcessor = eventProcessor;
         _agentInitialized = false;
 
 
@@ -193,10 +198,11 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
                 StringBuilder streamedAnswer = new();
 
                 await foreach (WorkflowEvent workflowEvent in run.WatchStreamAsync(false, executionToken).ConfigureAwait(false))
-
-
-
                 {
+                    // Route every event through the shared event pipeline so the harness reports with the
+                    // same conventions as the production orchestrations; the harness writers below stay.
+                    _eventProcessor.ProcessEvent(workflowEvent);
+
                     switch (workflowEvent)
                     {
                         case AgentResponseUpdateEvent updateEvent:

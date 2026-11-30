@@ -37,7 +37,7 @@ The security module is a new solution project, `SentinelCoreSecurity`, living in
 
 #### 2.2 Signature scheme and service surface
 
-Messages are signed with HMAC-SHA256 symmetric signatures over a canonical payload, using a shared key provided at the process boundary. `SentinelProvenanceService` implements `ISentinelProvenanceService` with three operations:
+Messages are signed with HMAC-SHA256 symmetric signatures over a canonical payload, using a shared key provided at the process boundary. `SentinelSecurityService` implements `ISentinelSecurityService` with three operations:
 
 - `Stamp(ChatMessage, identifier)`: signs and stamps a message.
 - `Validate(ChatMessage)`: consuming validation, used at entry points.
@@ -84,7 +84,7 @@ The nonce cache prunes entries older than twice the tolerance once it exceeds `M
 
 #### 2.10 Entry-point stamping
 
-The operator UI (`CoreChatViewModel.SendAsync`) stamps every outgoing message with `ISentinelProvenanceService.Stamp(msg, SentinelIdentities.CoreUi)` after the ChatMode stamp.
+The operator UI (`CoreChatViewModel.SendAsync`) stamps every outgoing message with `ISentinelSecurityService.Stamp(msg, SentinelIdentities.CoreUi)` after the ChatMode stamp.
 
 #### 2.11 Dependency injection and options
 
@@ -131,7 +131,7 @@ The operator UI (`CoreChatViewModel.SendAsync`) stamps every outgoing message wi
 ### 5. References
 
 - `docs/SecurityComponent.md` (component reference, same date)
-- `../SentinelCoreSecurity/` module folder: `SentinelProvenanceService.cs`, `Provenance.cs`, `ISentinelProvenanceService.cs`, `SentinelSecurityOptions.cs`, `Identity/`, `Cryptography/`, `Quarantine/`, `Infrastructure/DependencyInjection/SentinelSecurityServiceExtensions.cs`
+- `../SentinelCoreSecurity/` module folder: `SentinelSecurityService.cs`, `Provenance.cs`, `ISentinelSecurityService.cs`, `SentinelSecurityOptions.cs`, `Identity/`, `Cryptography/`, `Quarantine/`, `Infrastructure/DependencyInjection/SentinelSecurityServiceExtensions.cs`
 - `projects/SentinelCore.Orchestrations/Workflows/Executors/ProvenanceGateExecutor.cs`
 - `projects/SentinelCore.Orchestrations/Workflows/TheCoreWorkflow.cs`
 - `projects/SentinelCore.Orchestrations/Workflows/Executors/TheCoreSwitchExec.cs`

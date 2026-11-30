@@ -342,8 +342,8 @@ SentinelCoreSecurity/
 ├── Quarantine/                        # Quarantine containment
 ├── Infrastructure/
 │   └── DependencyInjection/           # SentinelSecurityServiceExtensions
-├── ISentinelProvenanceService.cs      # Provenance service interface
-├── SentinelProvenanceService.cs       # Provenance service impl (HMAC-SHA256, fail-closed)
+├── ISentinelSecurityService.cs        # Security service interface
+├── SentinelSecurityService.cs         # Security service impl (HMAC-SHA256, fail-closed)
 ├── Provenance.cs                      # Provenance stamping
 ├── SentinelSecurityOptions.cs         # Options (SENTINEL_KEY env var)
 └── SentinelCore.Security.csproj

@@ -1,6 +1,6 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Security
-// File:         ISentinelProvenanceService.cs
+// File:         ISentinelSecurityService.cs
 // Author: Kyle L. Crowder
 // Build Num:  112518
 
@@ -21,7 +21,7 @@ namespace SentinelCore.Security;
 ///     Stamps outgoing messages with an HMAC signature over their provenance source
 ///     pair, and validates incoming messages before any model sees them.
 /// </summary>
-public interface ISentinelProvenanceService
+public interface ISentinelSecurityService
 {
 
     /// <summary>

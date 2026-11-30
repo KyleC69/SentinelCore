@@ -26,7 +26,8 @@ This glossary defines current project terms and distinguishes implemented roles 
 - **Magentic Workflow:** MAF's manager-and-participants workflow used as the evidence-gathering sub-workflow inside `TheCoreWorkflow`.
 - **Domain Agent / Dynamic Agent:** Historical or proposed concepts. Current tool specialization is selected through `AgentToolSelection` on preset-based agents rather than through the removed `DomainAgentFactory` design.
 - **Pattern Memory:** Persistence and matching concepts for prior case patterns. The storage and matcher surfaces exist, but automatic injection is disabled pending stabilization.
-- **Optional Persistence:** `AddSentinelCore` installs null case-flow defaults; the host opts into EF persistence with `AddCaseFlowEngine` and a registered `IDbContextFactory`.
+- **Optional Persistence:** `AddSentinelCore` installs default case-flow services; the host opts into EF persistence with `AddCaseFlowEngine`, whose connection-string overload registers the required `IDbContextFactory`.
+- **Provenance:** The cryptographic origin stamp verified at the workflow gate and re-checked at the model boundary; backed by the fixed build-time `SentinelSources` registry in `SentinelCore.Security`.
 
 Use this document when resolving unfamiliar project terms or deciding which implementation concept a legacy document is describing.
 
@@ -37,3 +38,4 @@ Use this document when resolving unfamiliar project terms or deciding which impl
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Replaced obsolete builder, role, provider, and dynamic-agent terminology with current preset, tier, workflow, and optional-persistence definitions. |
+| 2.1.0 | unknown | Kyle Crowder | Aligned persistence terminology with the single-call `AddCaseFlowEngine(connectionString)` opt-in and added the provenance/source-registry term pair from `SentinelCore.Security`. |

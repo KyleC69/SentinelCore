@@ -6,6 +6,7 @@
 
 
 
+using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore;
 
 using SentinelCore.CaseFlowEngine.DBEntities;
@@ -102,18 +103,6 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
 
 
 
-    /// <summary>
-    ///     Stores a pattern memory entry.
-    /// </summary>
-    /// <param name="caseId">The case identifier to associate the entry with.</param>
-    /// <param name="summary">The summary text of the pattern.</param>
-    /// <param name="signalEmbedding">The signal embedding vector.</param>
-    /// <param name="summaryEmbedding">The summary embedding vector.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    public Task StoreAsync(string caseId, string summary, float[] signalEmbedding, float[] summaryEmbedding, CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException();
-    }
 
 
 
@@ -121,8 +110,6 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
 
 
 
-
-    /*
 
 
 
@@ -156,7 +143,7 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    */
+
 
 
 
@@ -209,7 +196,7 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
         return new()
         {
                 CaseId = e.CaseId,
-                PatternId = e.PatternMemoryId,
+                PatternId = e.PatternId,
                 Summary = e.Summary!,
                 SignalEmbedding = e.SignalEmbedding?.Memory.ToArray(),
                 SummaryEmbedding = e.SummaryEmbedding?.Memory.ToArray(),

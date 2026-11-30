@@ -6,6 +6,8 @@
 
 
 
+using System.Runtime.CompilerServices;
+
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Events;
@@ -62,7 +64,13 @@ public sealed class SystemReporter : ISystemReporter
     ///     NOTE: LogLevel filter applies to SentinelCore events also.
     /// </summary>
     /// <param name="message">The debug message to log.</param>
-    public void ReportDebug(string message)
+    /// <param name="memberName">The calling member that produced the report.</param>
+    /// <param name="filePath">The source file that produced the report.</param>
+    /// <param name="lineNumber">The source line that produced the report.</param>
+    public void ReportDebug(string message,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (!_logger.IsEnabled(LogLevel.Debug))
@@ -71,8 +79,8 @@ public sealed class SystemReporter : ISystemReporter
 
         }
 
-        _logger.LogDebug("[DEBUG] {Message}", message);
-        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System));
+        _logger.LogDebug("[DEBUG] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
     }
 
 
@@ -87,7 +95,13 @@ public sealed class SystemReporter : ISystemReporter
     /// </summary>
     /// <param name="message">A descriptive message.</param>
     /// <param name="ex">The exception that occurred.</param>
-    public void ReportError(string? message, Exception? ex = null)
+    /// <param name="memberName">The calling member that produced the report.</param>
+    /// <param name="filePath">The source file that produced the report.</param>
+    /// <param name="lineNumber">The source line that produced the report.</param>
+    public void ReportError(string? message, Exception? ex = null,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Error))
         {
@@ -96,7 +110,7 @@ public sealed class SystemReporter : ISystemReporter
         }
 
         string finalMessage = message ?? ex?.Message ?? "An unspecified error occurred.";
-        _logger.LogError(ex, "[ERROR] {Message}", finalMessage);
+        _logger.LogError(ex, "[ERROR] {Message}{Origin}", finalMessage, FormatOrigin(memberName, filePath, lineNumber));
         _publisher.RaiseError(finalMessage, ex ?? new Exception(finalMessage));
     }
 
@@ -111,15 +125,21 @@ public sealed class SystemReporter : ISystemReporter
     ///     Reports an informational message to the logging pipeline and the host UI event stream.
     /// </summary>
     /// <param name="message">The informational message.</param>
-    public void ReportInfo(string message)
+    /// <param name="memberName">The calling member that produced the report.</param>
+    /// <param name="filePath">The source file that produced the report.</param>
+    /// <param name="lineNumber">The source line that produced the report.</param>
+    public void ReportInfo(string message,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Information))
         {
             return;
         }
 
-        _logger.LogInformation("[INFO] {Message}", message);
-        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System));
+        _logger.LogInformation("[INFO] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
     }
 
 
@@ -134,14 +154,41 @@ public sealed class SystemReporter : ISystemReporter
     /// </summary>
     /// <param name="message">The warning message.</param>
     /// <param name="ex">An optional exception associated with the warning.</param>
-    public void ReportWarning(string message, Exception? ex = null)
+    /// <param name="memberName">The calling member that produced the report.</param>
+    /// <param name="filePath">The source file that produced the report.</param>
+    /// <param name="lineNumber">The source line that produced the report.</param>
+    public void ReportWarning(string message, Exception? ex = null,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Warning))
         {
             return;
         }
 
-        _logger.LogWarning(ex, "[WARNING] {Message}", message);
-        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System));
+        _logger.LogWarning(ex, "[WARNING] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Formats caller provenance as a compact origin suffix for log output,
+    ///     or an empty string when caller information was not supplied.
+    /// </summary>
+    private static string FormatOrigin(string memberName, string filePath, int lineNumber)
+    {
+        if (string.IsNullOrWhiteSpace(memberName) && string.IsNullOrWhiteSpace(filePath))
+        {
+            return string.Empty;
+        }
+
+        return $" ({memberName} @ {filePath}:{lineNumber})";
     }
 }

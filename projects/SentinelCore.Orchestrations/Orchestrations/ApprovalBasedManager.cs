@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         ApprovalBasedManager.cs
 // Author: Kyle L. Crowder
@@ -39,7 +39,7 @@ public class ApprovalBasedManager : RoundRobinGroupChatManager
 
 
     // Override to add custom termination logic
-    protected override ValueTask<bool> ShouldTerminateAsync(IReadOnlyList<ChatMessage> history, CancellationToken cancellationToken = default)
+    protected override ValueTask<bool> ShouldTerminateAsync(IReadOnlyList<ChatMessage>? history, CancellationToken cancellationToken = default)
     {
         try
         {

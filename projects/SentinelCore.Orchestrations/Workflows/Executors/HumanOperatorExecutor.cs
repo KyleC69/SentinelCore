@@ -78,8 +78,11 @@ public sealed partial class HumanOperatorExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The hypothesis, passed through unchanged.</returns>
     [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(ChatMessage)}");
 

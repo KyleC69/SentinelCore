@@ -18,24 +18,22 @@ SentinelCore/
 └── projects/
     ├── SentinelCore.Contracts/           # Shared abstractions and contracts
     ├── SentinelCore.CaseFlowEngine/      # Case lifecycle and EF Core persistence
+    ├── SentinelCore.Security/            # Message-provenance security module
     ├── SentinelCore.Orchestrations/      # Agents, workflows, safety, MCP, and DI
-    ├── SentinelCore.UI/                  # Active WPF composition root
-    ├── SentinelCore.Tests/               # Unit and architecture tests
-    └── SentinelCoreService/              # Windows service scaffold
-SentinelCoreSecurity/                     # Message-provenance security module; sibling of SentinelCore/, solution member
+    └── SentinelCore.UI/                  # Active WPF composition root
 ```
+
+The solution (`SentinelCore.slnx` at the repository root) contains these five projects. `SentinelCore.Tests` and a `SentinelCoreService` scaffold are not currently solution members.
 
 ### Projects and Their Responsibilities
 
 | Project | Role | Project dependencies |
 | --------- | ------ | -------------- |
 | `SentinelCore.Contracts` | Shared contracts, settings, events, MCP definitions, and abstractions | None |
-| `SentinelCore.CaseFlowEngine` | Optional EF Core-backed case lifecycle and persistence | `SentinelCore.Contracts` |
-| `SentinelCore.Orchestrations` | Agent factory, workflows, executors, safety rules, MCP, RAG, and DI registration | `SentinelCore.Contracts`, `SentinelCore.CaseFlowEngine`, `SentinelCoreSecurity` |
-| `SentinelCore.Security` (project `SentinelCoreSecurity`) | Message provenance: HMAC-SHA256 signing, identity registry, fail-closed validation, quarantine | `SentinelCore.Contracts` |
-| `SentinelCore.UI` | Active WPF host and composition root | All library projects (`SentinelCore.Contracts`, `SentinelCore.CaseFlowEngine`, `SentinelCore.Orchestrations`, `SentinelCoreSecurity`) |
-| `SentinelCore.Tests` | Unit and architecture validation | Solution libraries |
-| `SentinelCoreService` | Windows service host scaffold; excluded from normal solution build | Solution libraries |
+| `SentinelCore.CaseFlowEngine` | EF Core-backed case lifecycle and persistence | `SentinelCore.Contracts` |
+| `SentinelCore.Security` | Message provenance: HMAC-SHA256 signing, fixed source registry, fail-closed validation, quarantine | None (standalone library; package dependencies only) |
+| `SentinelCore.Orchestrations` | Agent factory, workflows, executors, safety rules, MCP, RAG, and DI registration | `SentinelCore.Contracts`, `SentinelCore.CaseFlowEngine`, `SentinelCore.Security` |
+| `SentinelCore.UI` | Active WPF host and composition root | `SentinelCore.Contracts`, `SentinelCore.Orchestrations`, `SentinelCore.CaseFlowEngine` |
 
 ### Dependency Graph
 
@@ -98,20 +96,22 @@ SentinelCoreSecurity/                     # Message-provenance security module; 
 | Rule | Description |
 | ------ | ------------- |
 | **Contracts is zero-dependency** | `SentinelCore.Contracts` contains only pure DTOs, settings, abstractions, and events. No project references — only NuGet packages. |
+| **Security is standalone** | `SentinelCore.Security` has no project references (package dependencies only). Its csproj forbids depending on any SentinelCore project; other projects may reference it. |
 | **CaseFlowEngine depends on Contracts only** | `SentinelCore.CaseFlowEngine` references `SentinelCore.Contracts` for abstractions and DTOs. |
-| **Orchestrations depends on Contracts + CaseFlowEngine** | `SentinelCore.Orchestrations` references both projects. It needs `ICaseFlowEngine` for case operations in workflow executors. |
+| **Orchestrations depends on Contracts + CaseFlowEngine + Security** | `SentinelCore.Orchestrations` references all three projects. It needs `ICaseFlowEngine` for case operations in workflow executors and the provenance service for the workflow gates. |
+| **UI depends on Contracts + Orchestrations + CaseFlowEngine** | `SentinelCore.UI` references the orchestrations, contracts, and case-flow projects; it reaches Security types transitively through Orchestrations. |
 | **Orchestration abstractions live in Orchestrations** | Current orchestration, agent-factory, and tool-selection interfaces are defined in `SentinelCore.Orchestrations.Abstractions`. |
-| **Safety types live in Orchestrations** | `ISafetyRule`, `SafetyEngineAgent`, `SafetyEvaluationContext`, `SafetyRuleResult`, `SafetyAction`, `SafetySeverity` are in `SentinelCore.Orchestrations.SafetyEngine`. |
-| **Security depends on Contracts only** | `SentinelCoreSecurity` references `SentinelCore.Contracts` (plus AI/DI abstraction packages). Orchestrations, UI, and Tests may reference it; it must never reference a higher layer. |
+| **Safety types live in Orchestrations** | `ISafetyRule`, `SafetyRuleEngine`, `SafetyEvaluationContext`, `SafetyRuleResult`, `SafetyAction`, `SafetySeverity` are in `SentinelCore.Orchestrations.SafetyEngine`. |
 
 ### Forbidden Dependency Directions
 
 - Contracts → Orchestrations ❌ (Contracts must be pure)
 - Contracts → CaseFlowEngine ❌ (Contracts must be pure)
+- Contracts → Security ❌ (Contracts must be pure)
 - CaseFlowEngine → Orchestrations ❌ (CaseFlow must not depend on orchestration)
-- SentinelCoreSecurity → Orchestrations ❌ (the security module stays at the contract boundary)
-- SentinelCoreSecurity → CaseFlowEngine ❌
-- SentinelCoreSecurity → UI/Hosts ❌
+- Security → Orchestrations ❌ (the security module is a standalone library)
+- Security → CaseFlowEngine ❌ (the security module is a standalone library)
+- Security → UI/Hosts ❌
 
 ### Namespace Convention
 
@@ -121,32 +121,33 @@ Key namespace mappings:
 
 | Project | Namespaces |
 | --------- | ----------- |
-| Contracts | `SentinelCore.Abstractions`, `SentinelCore.CaseFlow`, `SentinelCore.CaseEngine`, `SentinelCore.Contracts`, `SentinelCore.Events`, `SentinelCore.DependencyInjection` |
-| CaseFlowEngine | `SentinelCore.CaseFlowEngine.CaseFlow`, `SentinelCore.CaseFlowEngine.Infrastructure.Persistence`, `SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection` |
-| Orchestrations | `SentinelCore.Agents`, `SentinelCore.Application`, `SentinelCore.Orchestrations`, `SentinelCore.SafetyEngine`, `SentinelCore.Tools`, `SentinelCore.Workflows`, `SentinelCore.Workflows.Executors`, `SentinelCore.Personas`, `SentinelCore.Infrastructure.DependencyInjection` |
-| SentinelCoreSecurity | `SentinelCore.Security`, `SentinelCore.Security.Cryptography`, `SentinelCore.Security.Identity`, `SentinelCore.Security.Quarantine`, `SentinelCore.Security.Infrastructure.DependencyInjection` |
-| Host (UI) | `SentinelCore.UI`, `SentinelCore.UI.ViewModels`, `SentinelCore.UI.Views`, `SentinelCore.UI.Services`, `SentinelCore.UI.Converters`, `SentinelCore.UI.Models` |
+| Contracts | `SentinelCore.Contracts.Abstractions`, `SentinelCore.Contracts.CaseFlow`, `SentinelCore.Contracts.Cfe`, `SentinelCore.Contracts.Contracts`, `SentinelCore.Contracts.Events`, `SentinelCore.Contracts.Mcp` |
+| CaseFlowEngine | `SentinelCore.CaseFlowEngine.CaseFlow`, `SentinelCore.CaseFlowEngine.DBEntities`, `SentinelCore.CaseFlowEngine.Persistence`, `SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection` |
+| Security | `SentinelCore.Security`, `SentinelCore.Security.Cryptography`, `SentinelCore.Security.Sources`, `SentinelCore.Security.Quarantine`, `SentinelCore.Security.Infrastructure.DependencyInjection` |
+| Orchestrations | `SentinelCore.Orchestrations.Abstractions`, `SentinelCore.Orchestrations.Agents` (incl. `.AgentPresets`, `.Core.Tools`, `.Middleware`), `SentinelCore.Orchestrations.Application`, `SentinelCore.Orchestrations.Exceptions`, `SentinelCore.Orchestrations.Infrastructure` (incl. `.DependencyInjection`, `.Diagnostics`), `SentinelCore.Orchestrations.Mcp`, `SentinelCore.Orchestrations.Models`, `SentinelCore.Orchestrations.Personas`, `SentinelCore.Orchestrations.Providers`, `SentinelCore.Orchestrations.Rag`, `SentinelCore.Orchestrations.SafetyEngine` (incl. `.Rules`), `SentinelCore.Orchestrations.Services`, `SentinelCore.Orchestrations.Workflows` (incl. `.Executors`, `.Helpers`) |
+| Host (UI) | `SentinelCore.UI`, `SentinelCore.UI.Converters`, `SentinelCore.UI.Models`, `SentinelCore.UI.Services` |
 
 ### Key Architectural Patterns
 
-1. **Workflow-based orchestration** - `TheCoreWorkflow` composes a safety gate, pattern check, whitelist gate, routing switch, and a Magentic investigation sub-workflow.
+1. **Workflow-based orchestration** - `TheCoreWorkflow` composes a provenance gate, safety gate, pattern check, security re-check, whitelist gate, deterministic chat-type routing, and a Magentic investigation sub-workflow.
 2. **Preset-based agent construction** - `SentinelAgentFactory` resolves an `AgentPreset`, model tier, instructions, and explicit tool selection before constructing the MAF agent.
-3. **Optional persistence** - library registration installs null-object case-flow services; a host opts into EF Core with `AddCaseFlowEngine` and registers `DbContext` factories itself.
+3. **Optional persistence opt-in** - `AddSentinelCore` registers default case-flow services; a host opts into the EF Core-backed module with `AddCaseFlowEngine`, whose connection-string overload also registers the `DbContext` factory.
 4. **Factory-managed persistence lifetimes** - persistence consumers use `IDbContextFactory<TContext>` and create one short-lived context per operation.
-5. **Rule-based safety executor** - the active workflow evaluates input through `SafetyExecutor` and `SafetyRuleEngine`. Middleware-based safety agent types remain separate surfaces and are not the active workflow gate.
+5. **Rule-based safety gate** - the active workflow evaluates input through `SafetyExecutor` and `SafetyRuleEngine`, stamping the verdict metadata the routing predicates read. The middleware-oriented `SafetyEngineAgent` remains a separate surface and is not the active workflow gate.
 6. **Live MCP tool selection** - MCP and local tools are merged at agent creation and filtered through `AgentToolSelection` domain or name rules.
 7. **Host-owned logging and telemetry** - library services publish through `ISystemReporter` and the host owns logging and OpenTelemetry configuration.
-8. **Fail-closed message provenance** - every message entering The Core workflow is HMAC-signed at the UI entry point, validated at the workflow entry gate (nonce-consuming), and re-checked at the model boundary; rejected messages are quarantined unchanged and never reach a model. See [SecurityComponent.md](./SecurityComponent.md).
+8. **Fail-closed message provenance** - every message entering The Core workflow is source-stamped and HMAC-signed at the UI entry point, validated at the workflow entry gate (nonce-consuming), and re-checked at the model boundary; rejected messages are quarantined and never reach a model. See [SecurityComponent.md](./SecurityComponent.md).
 
 ### Key Components
 
 - **Contracts** - Shared interfaces, models, configuration, events, and MCP contracts; no solution project dependencies.
-- **CaseFlowEngine** - Optional case lifecycle and EF Core persistence, registered by a composition root when required.
+- **CaseFlowEngine** - Case lifecycle and EF Core persistence, registered by a composition root when required.
+- **Security** - Standalone message-provenance module: HMAC-SHA256 signature stamping over a fixed source registry, fail-closed validation, and an ACL-protected file-backed quarantine store.
 - **Orchestrations** - Agent construction, model resolution, workflow and executor composition, safety rules, MCP integration, RAG services, and DI extensions.
-- **Agents** - Core, manager, classifier, safety, worker, utility, and aggregator presets created through `ISentinelAgentFactory`.
+- **Agents** - Presets created through `ISentinelAgentFactory`: Core, Manager, Worker, Evidence Collector, Adversarial Analyst, Safety, Utility, Classifier, Aggregator/Report Writer.
 - **Safety** - Thirteen default `ISafetyRule` implementations in the workflow safety executor, plus the separate safety-agent rule engine surface.
-- **Workflows** - `TheCoreWorkflow` is the configured production orchestration; `CustomGroupWorkflow` remains an additional group-workflow implementation.
-- **Events** - `ISystemReporter` distributes diagnostics to available reporters and `ISentinelCoreEvents` carries application-facing activity.
+- **Workflows** - `TheCoreWorkflow` is the configured production orchestration; `CustomGroupWorkflow` is the secondary group-workflow implementation selectable via `OrchestrationType`.
+- **Events** - `ISystemReporter` distributes diagnostics to logging and the host event stream; `ISentinelCoreEvents` carries application-facing activity over unified output channels.
 - **Host** - `SentinelCore.UI` owns host startup, model configuration, EF registration, MCP initialization, navigation, and shutdown.
 
 ### Projects in Detail
@@ -159,7 +160,7 @@ Key namespace mappings:
 #### SentinelCore.Orchestrations
 
 - Contains `SentinelAgentFactory`, `SentinelChatClientFactory`, model-tier resolution, `TheCoreWorkflow`, workflow executors, MCP lifecycle management, RAG services, safety rules, and service registration.
-- References both `SentinelCore.Contracts` and `SentinelCore.CaseFlowEngine`.
+- References `SentinelCore.Contracts`, `SentinelCore.CaseFlowEngine`, and `SentinelCore.Security`.
 
 #### SentinelCore.CaseFlowEngine
 
@@ -167,24 +168,15 @@ Key namespace mappings:
 - References only `SentinelCore.Contracts`.
 - The module is optional at library level and is enabled explicitly by the composition root.
 
-#### SentinelCore.Security (SentinelCoreSecurity)
+#### SentinelCore.Security
 
-- Message-provenance security module: HMAC-SHA256 stamping of `ChatMessage` via `AdditionalProperties`, fail-closed validation, an in-memory identity registry (stub), and a bounded in-memory quarantine store. See [SecurityComponent.md](./SecurityComponent.md) and [ADR-008](./ADR/008-Message-Provenance-Security-Module.md).
-- References only `SentinelCore.Contracts`. Consumed by `SentinelCore.Orchestrations` (workflow entry gate and model-boundary re-check), `SentinelCore.UI` (entry-point stamping), and `SentinelCore.Tests`.
-- Source lives in the sibling solution folder `SentinelCoreSecurity/`, outside the repository root.
+- Standalone message-provenance security module: HMAC-SHA256 signing of `ChatMessage` via `AdditionalProperties` stamps, fail-closed validation, fixed build-time source registry, and an ACL-protected file-backed quarantine store. See [SecurityComponent.md](./SecurityComponent.md) and [ADR-008](./ADR/008-Message-Provenance-Security-Module.md).
+- No project references. Consumed by `SentinelCore.Orchestrations` (workflow entry gate and model-boundary re-check) and reached by `SentinelCore.UI` (entry-point stamping) through Orchestrations.
 
 #### SentinelCore.UI
 
 - Active WPF host and composition root.
-- References all three library projects and owns host configuration, model persistence, MCP startup, UI navigation, and shutdown.
-
-#### SentinelCore.Tests
-
-- Unit, component, and architecture tests for the current solution. It is excluded from the normal solution build in the solution file.
-
-#### SentinelCoreService
-
-- A .NET Framework 4.8 Windows service scaffold with build dependencies on the library projects. It is excluded from the normal Debug solution build.
+- References `SentinelCore.Contracts`, `SentinelCore.Orchestrations`, and `SentinelCore.CaseFlowEngine`; owns host configuration, model persistence, MCP startup, UI navigation, and shutdown.
 
 ### Related Documents
 
@@ -200,7 +192,7 @@ Key namespace mappings:
 
 ## Current Host and Registration Flow
 
-The WPF host is the active composition root. It calls `AddSentinelCore`, opts into persistence with `AddCaseFlowEngine`, registers `AddDbContextFactory<SentinelCoreDBContext>`, and registers its UI services through `AddSentinelCoreUi`. The library registration alone uses null-object implementations for optional case-flow persistence; hosts decide whether the EF Core-backed module is enabled.
+The WPF host is the active composition root. It calls `AddSentinelCore` and opts into persistence with the connection-string overload of `AddCaseFlowEngine`, which registers the `DbContext` factory in the same call so the host never references EF context types. Security registration is wired inside `AddSentinelCore` via `AddSentinelSecurity`. The host registers its UI services through `AddSentinelCoreUi`.
 
 ```text
 SentinelCore.UI
@@ -209,13 +201,15 @@ SentinelCore.UI
     |       +-- orchestration and agent factory
     |       +-- workflow and executor registrations
     |       +-- MCP registry and in-process tools
-    |       +-- null case-flow defaults
+    |       +-- message provenance security (AddSentinelSecurity)
+    |       +-- default case-flow services
     |
-    +-- AddCaseFlowEngine
+    +-- AddCaseFlowEngine(connectionString)
     |       +-- EF Core-backed case lifecycle services
+    |       +-- AddDbContextFactory<SentinelCoreDBContext>
     |
-    +-- AddDbContextFactory<SentinelCoreDBContext>
-            +-- per-operation context creation
+    +-- AddSentinelCoreUi
+            +-- UI services, ViewModels, and navigation
 ```
 
 ## Authoritative References
@@ -236,3 +230,4 @@ Use this document when evaluating the current solution boundaries, selecting an 
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Removed duplicated and contradictory architecture descriptions; aligned project membership, dependencies, host registration, and authoritative links with the current codebase. |
 | 2.1.0 | 2026-11-20 | Copilot | Added the SentinelCoreSecurity message-provenance module: folder tree, project table, dependency rules, forbidden directions, namespaces, project details, and the fail-closed provenance pattern. |
+| 2.2.0 | unknown | Kyle Crowder | Aligned with the restructured solution: five-project membership with Security moved into `projects/`, corrected csproj reference tables and forbidden directions, added the `SentinelCore.Contracts.*` namespace root, current Orchestrations namespace list, the `SecurityGate` model-boundary pattern, and the single-call `AddCaseFlowEngine(connectionString)` registration flow; removed Tests/Service project sections. |

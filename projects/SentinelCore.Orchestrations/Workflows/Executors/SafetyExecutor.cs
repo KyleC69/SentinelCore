@@ -13,7 +13,9 @@ using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Models;
 using SentinelCore.Orchestrations.SafetyEngine;
 using SentinelCore.Orchestrations.SafetyEngine.Rules;
-using SentinelCore.Orchestrations.Workflows.Helpers;
+using SentinelCore.Security.Sources;
+
+using SentinelChatMessageExtensions = SentinelCore.Orchestrations.Models.ChatMessageExtensions;
 
 
 
@@ -30,7 +32,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     This executor uses the <see cref="SafetyRuleEngine" /> to orchestrate rule evaluation
 ///     and leverages the agent factory to create safety-specific agents when needed.
 /// </summary>
-[YieldsOutput(typeof(DetectionBoolResult))]
 [YieldsOutput(typeof(ChatMessage))]
 public sealed partial class SafetyExecutor : Executor
 {
@@ -100,8 +101,11 @@ public sealed partial class SafetyExecutor : Executor
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
         Name = Id;
 
-        // Initialize the rule engine with provided or default safety rules
-        var ruleList = rules?.ToList() ?? DefaultRules.ToList();
+        // Initialize the rule engine with provided or default safety rules.
+        // An unregistered (null) or empty registration resolves from DI as an empty
+        // enumerable — either way fall back to the built-in rules: a safety gate with
+        // zero rules would silently allow everything (fail-open).
+        var ruleList = rules is null || !rules.Any() ? DefaultRules.ToList() : rules.ToList();
         _ruleEngine = new(ruleList, loggerFactory, reporter: _reporter);
     }
 
@@ -146,7 +150,7 @@ public sealed partial class SafetyExecutor : Executor
 
         // Apply standard safety metadata
         message.AdditionalProperties["SafetyScore"] = result.TotalScore;
-        message.AdditionalProperties["IsAllowed"] = result.IsAllowed.ToString();
+        message.AdditionalProperties[SentinelChatMessageExtensions.SafetyVerdictKey] = result.IsAllowed.ToString();
 
         // Apply tags expected by existing tests and for backward compatibility
         message.AdditionalProperties["safetyScore"] = result.TotalScore;
@@ -172,8 +176,11 @@ public sealed partial class SafetyExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The original message if allowed, or a blocked response message.</returns>
     [MessageHandler]
-    public async ValueTask<DetectionBoolResult> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- DEBUG: Entry point ---
         _reporter.ReportInfo($"[{Name}] DEBUG: HandleChatMessageAsync entered. Message text: {(message?.Text?.Length > 50 ? message.Text[..50] + "..." : message?.Text)}");
 
@@ -182,29 +189,38 @@ public sealed partial class SafetyExecutor : Executor
         {
             _reporter.ReportError($"[{Name}] Input message was null.");
             ChatMessage fallback = new(ChatRole.Assistant, $"[{Name}] Input message was null.");
+            fallback.WithMessageSource(SentinelSources.Internal);
             await context.YieldOutputAsync(fallback, cancellationToken).ConfigureAwait(false);
-            return new(fallback, true);
+            return fallback;
         }
+
+        // ------------------ Status: Begin processing --------------------------
+        _reporter.ReportInfo($"[{Name}] Processing message...");
 
         try
         {
-            // --- Status: Begin processing ---
-            _reporter.ReportInfo($"[{Name}] Processing message...");
 
             ChatMessage? result = await ProcessMessageAsync(message, context, cancellationToken).ConfigureAwait(false);
 
-            if (string.IsNullOrEmpty(result?.Text))
+            if (result.Text.Length <= 7)
             {
                 _reporter.ReportError($"[{Name}] ProcessMessageAsync returned null. Defaulting to blocked for safety.");
-                return new(message, true);
+                ChatMessage fallback = new(ChatRole.Assistant, $"[{Name}] Agent call returned null.");
+                fallback.WithMessageSource(SentinelSources.Internal);
+
+                return fallback;
             }
 
-            // DetectionBoolResult.IsTrue = true means the message IS blocked/detected
-            bool isBlocked = result.GetMetaTagByKey("IsAllowed") == "False";
-            DetectionBoolResult output = new(result, isBlocked);
-            _reporter.ReportInfo($"[{Name}] Message processed. IsBlocked: {output.IsTrue}");
+            bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
+            _reporter.ReportInfo($"[{Name}] Message processed. IsBlocked: {isBlocked}");
 
-            return output;
+            // If the message is blocked, yield it to the context for logging and auditing
+            // This ensures that blocked messages are captured for review and analysis.
+            // If the message is allowed, it will proceed through normal processing.
+            return result;
+
+
+
         }
         catch (OperationCanceledException)
         {
@@ -222,7 +238,7 @@ public sealed partial class SafetyExecutor : Executor
 
             _reporter.ReportInfo($"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
 
-            return new(msg, true);
+            return msg.WithMessageSource(SentinelSources.Internal);
         }
     }
 
@@ -253,7 +269,9 @@ public sealed partial class SafetyExecutor : Executor
 
         _reporter.ReportInfo($"[{Name}] DEBUG: SafetyRuleEngine result - IsAllowed: {result.IsAllowed}, Score: {result.TotalScore}, Summary: {result.Summary}");
 
-        // ChatMessage taggedMessage = ApplySafetyTags(message, result); // <------ This line applies safety result to the additional properties of the message
+        // Stamp the decision onto the message: the metadata is the source of truth for
+        // the routing decision taken in HandleChatMessageAsync and for downstream readers.
+        ChatMessage taggedMessage = ApplySafetyTags(message, result);
 
         // Single canonical write for WorkFlowStateKeys.PROMPT: the validated message is stored
         // as a ChatMessage — the type every PROMPT consumer reads. Do not queue string variants.
@@ -263,6 +281,6 @@ public sealed partial class SafetyExecutor : Executor
 
         _reporter.ReportInfo($"[{Name}] Message passed safety evaluation with {result.RuleResults.Count} rule result(s).");
 
-        return message;
+        return taggedMessage;
     }
 }

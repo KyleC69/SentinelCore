@@ -23,6 +23,7 @@
 		<PackageReference Include="ErikEJ.EntityFrameworkCore.DgmlBuilder" />
 		<PackageReference Include="Newtonsoft.Json" />
 		<PackageReference Include="OpenTelemetry.Exporter.Console" />
+		<PackageReference Include="OpenTelemetry.Extensions.Hosting" />
 		<ProjectReference Include="..\SentinelCore.Security\SentinelCore.Security.csproj" />
 		<ProjectReference Include="..\SentinelCore.CaseFlowEngine\SentinelCore.CaseFlowEngine.csproj" />
 		<ProjectReference Include="..\SentinelCore.Contracts\SentinelCore.Contracts.csproj" />

@@ -99,7 +99,12 @@ public sealed partial class DirectAnswerExecutor : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
+
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: received prompt message.", cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -114,6 +119,13 @@ public sealed partial class DirectAnswerExecutor : Executor
             _reporter.ReportInfo($"[{Name}] Completed successfully. Output type: {nameof(ChatMessage)}");
 
             return result;
+        }
+        catch (TimeoutException timeoutEx)
+        {
+            // The per-call agent budget expired while the caller was still active — a hung agent call, not
+            // a cancellation. Report it and yield the fallback so the run stays alive and visible.
+            _reporter.ReportError($"[{Name}] The agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
+            return await YieldFallbackAsync(context, "The request took too long and was answered with a fallback response.", cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -175,7 +187,13 @@ public sealed partial class DirectAnswerExecutor : Executor
                 new(ChatRole.User, prompt)
         ];
 
-        AgentResponse agResponse = await _agent.RunAsync(instructions, _session, null, cancellationToken).ConfigureAwait(false);
+        // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking agent for the direct answer (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
+
+        AgentResponse agResponse = await _agent.RunAsync(instructions, _session, null, cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
+
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Agent responded with the direct answer.", cancellationToken).ConfigureAwait(false);
+
         if (string.IsNullOrWhiteSpace(agResponse.Text))
         {
             _reporter.ReportWarning($"[{Name}] agent returned an empty response.");

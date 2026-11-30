@@ -82,7 +82,7 @@ This solution is rooted in MAF types: `AIAgent`, `AgentSession`, `ChatClientAgen
 4. **PL-7 EF Core**: register with `AddDbContextFactory<TContext>` in the composition root; consume `IDbContextFactory<TContext>`; one short-lived context per operation (`await using`); never inject or store the scoped `TContext`. CaseEngine maintains EF boundary Entities do not traverse boudary, Orchestrations maintains DTO objects with .ToEntity() helpers to transfer at boundary.
 5. **PL-5 Nullability**: no unresolved nullable warnings; annotate intent explicitly. Null\* implementations return no-op results, never throw.
 6. **PL-8 WPF**: style setters (not local values) for triggered visuals; bind `ChatRole.Value`; mutate bound collections in place (`Clear()`+`Add()`); `NavigationService` owns view-model teardown; `Chat`-prefixed `DynamicResource` brushes only (no hardcoded hex).
-7. **PL-10 Provenance**: stamping only via `ISentinelProvenanceService` at registered entry points; validate before any model contact; fail closed; quarantine unchanged via `IQuarantineStore` once; keys from `ISentinelKeyProvider` (env `SENTINEL_KEY`), never logged or cached.
+7. **PL-10 Provenance**: stamping only via `ISentinelSecurityService` at registered entry points; validate before any model contact; fail closed; quarantine unchanged via `IQuarantineStore` once; keys from `ISentinelKeyProvider` (env `SENTINEL_KEY`), never logged or cached.
 8. **ADR rule**: any change that breaks a locked pattern requires an ADR in `docs\ADR` **before** landing (use the `create-adr` skill); changes that add/reinforce a pattern update `pattern-lock.md` in the same commit.
 
 ## Code Preferences (Reminders)

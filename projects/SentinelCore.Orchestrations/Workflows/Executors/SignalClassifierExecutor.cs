@@ -6,17 +6,14 @@
 
 
 
-using System.Diagnostics;
-
-using Newtonsoft.Json;
-
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
-using SentinelCore.Orchestrations.Exceptions;
 using SentinelCore.Orchestrations.Infrastructure;
+using SentinelCore.Orchestrations.Models;
+using SentinelCore.Security.Sources;
 
 
 
@@ -80,49 +77,43 @@ public sealed partial class SignalClassifierExecutor : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage> GenerateInvestigationObjectiveAsync(ChatMessage message, IWorkflowContext context, CancellationToken token)
     {
+        Throw.IfNull(message);
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+        List<ChatMessage> msgs = new();
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: classifying signal and generating the investigation objective.", token).ConfigureAwait(false);
 
 
-
-        _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.Json, token);
+        _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.ForJsonSchema<InvestigationObjective>(), token);
         Throw.IfNull(_agent);
 
         AgentSession session = await _agent.CreateSessionAsync(token);
         string classify = "The following signal should be classified and an InvestigationObjective should be generated based on its content. Provide as much information as you can on the signal, and be sure to respond with a Json object, no wrapping or additional commentary allowed.";
 
+        msgs.Add(new ChatMessage(ChatRole.Assistant, classify));
+        msgs.Add(message);
+
+        // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", token).ConfigureAwait(false);
+
         // Use the AI agent to generate an initial InvestigationObjective from the message
         // Classifier will extrapolate the signal and generate an objective based on the message content.
-        AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(classify, session, null, null, token);
+        AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(msgs, session, null, null, token).WaitAsync(WorkflowBase.AgentCallTimeout, token);
 
-        if (response.Result is not InvestigationObjective)
+        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Classifier agent responded with the investigation objective.", token).ConfigureAwait(false);
+
+        if (response.Result.OriginalSignal.IsWhiteSpace() || response.Result.OriginalSignal == null)
         {
             _reporter.ReportError($"Failed to generate InvestigationObjective from message: {message.Text}");
-            // For now, let's assume a failure means we can't proceed.
-            throw new SentinelCoreWorkflowException("Failed to generate InvestigationObjective.");
+            var errmsg = new ChatMessage(ChatRole.Assistant, $"Failed to generate InvestigationObjective from message: {message.Text}");
+            await context.SendMessageAsync(errmsg, token);
+            return errmsg;
         }
-
-        if (string.IsNullOrEmpty(response.Text))
-        {
-            _reporter.ReportError($"Generated InvestigationObjective is empty for message: {message.Text}");
-            throw new SentinelCoreWorkflowException("Generated InvestigationObjective is empty.");
-        }
-
-
-
 
         ChatMessage msg = new(ChatRole.User, response.Text);
-
-
-        // await context.YieldOutputAsync(msg, token);
-        await context.SendMessageAsync(msg, token);
+        msg.WithMessageSource(SentinelSources.Internal);
+        await context.YieldOutputAsync(msg, token);
         await context.SendMessageAsync(new TurnToken(true), cancellationToken: token);
-        Debug.WriteLine($"Generated InvestigationObjective: {JsonConvert.SerializeObject(response.Result)}");
-        Debug.WriteLine("");
-        Debug.WriteLine("");
-        Debug.WriteLine(msg.Text);
-        Debug.WriteLine("");
-        Debug.WriteLine("");
-        Debug.WriteLine("End of Signal Classifier.");
-
-        return null;
+        return msg;
     }
 }

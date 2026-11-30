@@ -21,5 +21,7 @@ public enum AgentPreset
     ClassifierAgent,
     WorkerAgent,
     AggregatorAgent,
-    ReportExtractorAgent
+    ReportWriterAgent,
+    AdversarialAgent,
+    EvidenceCollectorRole
 }

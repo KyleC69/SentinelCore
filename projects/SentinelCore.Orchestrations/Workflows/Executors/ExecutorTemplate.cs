@@ -32,6 +32,16 @@
 //   9. ISystemReporter is the ONLY output channel — never Console.WriteLine.
 //  10. Use ConfigureAwait(false) on all awaits.
 //  11. Name property set from the executor Id string for logging.
+//  12. Emit progress markers at phase transitions via ExecutorProgress.EmitAsync (MAF AddEventAsync),
+//       so a stalled run's event history names the exact executor phase. Markers carry phase text only —
+//       never prompts or payloads.
+//  13. Bound every agent invocation with .WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken);
+//       add a TimeoutException catch that reports the hung agent call and returns the fallback.
+//  14. Executor spans: start every handler with
+//       ExecutorActivity.Begin(Name);
+//       using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+//       The scope emits <Name>.end on disposal, so the .end span is recorded on every exit path —
+//       no manual .end calls. Spans land in the SentinelCore.Executors activity source.
 // ==============================================================================
 
 
@@ -110,8 +120,11 @@ public sealed partial class ExecutorTemplate : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The result of processing, or a fallback value on error.</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
 

@@ -22,7 +22,12 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Executor that persists evidence to the database.
 ///     Stub — not yet implemented.
 /// </summary>
-[YieldsOutput(typeof(string))]
+/// <remarks>
+///     Consumes and returns <see cref="ChatMessage" />: the producer (<see cref="SubWorkflowExecutor" />) emits the
+///     synthesized evidence report as a chat message, and MAF silently drops a message whose type no handler on the
+///     target executor accepts — a <see cref="string" /> handler would never run.
+/// </remarks>
+[YieldsOutput(typeof(ChatMessage))]
 public sealed partial class PersistEvidence : Executor
 {
     private readonly ISystemReporter _reporter;
@@ -42,6 +47,9 @@ public sealed partial class PersistEvidence : Executor
     {
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         Name = Id;
+
+        ExecutorActivity.Begin(Name);
+
     }
 
 
@@ -66,15 +74,26 @@ public sealed partial class PersistEvidence : Executor
     /// <summary>
     ///     Handles evidence persistence.
     /// </summary>
-    /// <param name="message">The input message to process.</param>
+    /// <param name="message">The synthesized evidence report produced by the sub-workflow.</param>
     /// <param name="context">The workflow context for shared-state updates and output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The input message, passed through unchanged (stub).</returns>
     [MessageHandler]
-    public ValueTask<string> HandleStringAsync(string message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
+        if (message is null)
+        {
+            _reporter.ReportError($"[{Name}] Input message was null. Returning fallback {nameof(ChatMessage)}.");
+            ChatMessage fallback = new(ChatRole.Assistant, $"[{Name}] Input message was null. Returning fallback {nameof(ChatMessage)}.");
+            await context.YieldOutputAsync(fallback, cancellationToken).ConfigureAwait(false);
+            return fallback;
+        }
+
         // TODO: Implement evidence persistence logic
         _reporter.ReportInfo($"[{Name}] PersistEvidence stub — passing through.");
-        return ValueTask.FromResult(message ?? string.Empty);
+        return message;
     }
 }

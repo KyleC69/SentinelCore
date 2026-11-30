@@ -6,6 +6,11 @@
 
 
 
+using System.Runtime.CompilerServices;
+
+
+
+
 namespace SentinelCore.Contracts.Abstractions;
 
 
@@ -21,7 +26,10 @@ public interface ISystemReporter
     ///     Logs a debug-level message through the logging pipeline.
     /// </summary>
     /// <param name="message">The debug message to log.</param>
-    void ReportDebug(string message);
+    void ReportDebug(string message,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0);
 
 
 
@@ -35,7 +43,10 @@ public interface ISystemReporter
     /// </summary>
     /// <param name="message">An optional descriptive message.</param>
     /// <param name="ex">The exception that occurred.</param>
-    void ReportError(string message, Exception? ex = null);
+    void ReportError(string message, Exception? ex = null,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0);
 
 
 
@@ -48,7 +59,10 @@ public interface ISystemReporter
     ///     Reports an informational message to the logging pipeline and the host UI event stream.
     /// </summary>
     /// <param name="message">The informational message.</param>
-    void ReportInfo(string message);
+    void ReportInfo(string message,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0);
 
 
 
@@ -62,5 +76,8 @@ public interface ISystemReporter
     /// </summary>
     /// <param name="message">The warning message.</param>
     /// <param name="ex">An optional exception associated with the warning.</param>
-    void ReportWarning(string message, Exception? ex = null);
+    void ReportWarning(string message, Exception? ex = null,
+            [CallerMemberName] string memberName = "",
+            [CallerFilePath] string filePath = "",
+            [CallerLineNumber] int lineNumber = 0);
 }

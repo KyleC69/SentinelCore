@@ -93,8 +93,11 @@ public sealed partial class WhiteListExecutor : Executor
     ///     If it is on the whitelist, the flow will be terminated, and the message will be logged.
     /// </remarks>
     [MessageHandler]
-    public async ValueTask<ChatMessage> HandleSuppressAsync(ChatMessage message, IWorkflowContext context, CancellationToken ct = default)
+    public async ValueTask<ChatMessage> HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
 

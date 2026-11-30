@@ -6,6 +6,8 @@
 
 
 
+using JetBrains.Annotations;
+
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Security;
 using SentinelCore.Security.Sources;
@@ -41,6 +43,13 @@ public static class ChatMessageExtensions
     /// </summary>
     public const string SafetyResultKey = "SafetyResult";
 
+    /// <summary>
+    ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the safety gate's verdict
+    ///     (<see cref="bool.TrueString" /> when the message was approved). Written by the safety gate and read by the
+    ///     safety-gate routing predicates, so both sides must share this key.
+    /// </summary>
+    public const string SafetyVerdictKey = "IsAllowed";
+
 
 
 
@@ -49,24 +58,27 @@ public static class ChatMessageExtensions
 
 
     /// <summary>
-    ///     Adds a new assistant message to the specified <see cref="ChatMessage" /> instance.
+    /// Adds a new assistant message to the specified <see cref="ChatMessage" /> instance.
     /// </summary>
     /// <param name="message">
-    ///     The existing <see cref="ChatMessage" /> instance to which the assistant message will be added.
+    /// The existing <see cref="ChatMessage" /> instance to which the assistant message will be added.
     /// </param>
     /// <param name="content">
-    ///     The content of the assistant message to be added. Must not be null or empty.
+    /// The content of the assistant message to be added. Must not be null or empty.
     /// </param>
     /// <returns>
-    ///     A new <see cref="ChatMessage" /> instance representing the assistant message with the specified content.
+    /// A new <see cref="ChatMessage" /> instance representing the assistant message with the specified content.
     /// </returns>
     /// <exception cref="System.ArgumentException">
-    ///     Thrown if <paramref name="content" /> is null or empty.
+    /// Thrown if <paramref name="content" /> is null or empty.
     /// </exception>
-    public static ChatMessage AddAssistantMessage(this ChatMessage message, string content)
+    public static ChatMessage AddAssistantMessage(this ChatMessage message, [NotNull] string content)
     {
         Throw.IfNullOrEmpty(content);
-        return new ChatMessage(ChatRole.Assistant, content);
+        ChatMessage msg = new ChatMessage(ChatRole.Assistant, content);
+        msg.CreatedAt = DateTime.UtcNow;
+        msg.AuthorName = "Assistant";
+        return msg;
     }
 
 
@@ -75,11 +87,20 @@ public static class ChatMessageExtensions
 
 
 
-
+    /// <summary>
+    /// Adds a user message to the specified <see cref="ChatMessage"/> instance.
+    /// </summary>
+    /// <param name="message">The <see cref="ChatMessage"/> instance to which the user message will be added.</param>
+    /// <param name="content">The content of the user message. Must not be null or empty.</param>
+    /// <returns>A new <see cref="ChatMessage"/> instance representing the user message.</returns>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="content"/> is null or empty.</exception>
     public static ChatMessage AddUserMessage(this ChatMessage message, string content)
     {
         Throw.IfNullOrEmpty(content);
-        return new(ChatRole.User, content);
+        ChatMessage msg = new ChatMessage(ChatRole.User, content);
+        msg.CreatedAt = DateTime.UtcNow;
+        msg.AuthorName = "User";
+        return msg;
     }
 
 
@@ -153,7 +174,19 @@ public static class ChatMessageExtensions
 
 
 
-
+    /// <summary>
+    /// Retrieves the value of a meta tag associated with the specified key from the given <see cref="ChatMessage"/>.
+    /// </summary>
+    /// <param name="message">
+    /// The <see cref="ChatMessage"/> instance from which the meta tag value is to be retrieved.
+    /// </param>
+    /// <param name="key">
+    /// The key of the meta tag whose value is to be retrieved.
+    /// </param>
+    /// <returns>
+    /// The value of the meta tag associated with the specified key, or an empty string if the key does not exist
+    /// or the value is null.
+    /// </returns>
     public static string GetMetaTagByKey(this ChatMessage message, string key)
     {
         if (message.AdditionalProperties != null && message.AdditionalProperties.TryGetValue(key, out object? value))

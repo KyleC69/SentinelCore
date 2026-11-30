@@ -2,7 +2,7 @@
 title: "Getting Started"
 status: Active
 component: Host integration
-last_updated: 2026-11-26
+last_updated: 2026-11-29
 ---
 
 # Getting Started with Sentinel Core
@@ -48,18 +48,16 @@ settings.TierModels[ModelTier.GroupWorker] = ollama;
 
 ## 2. Register services
 
-Register the library in the host, then opt into persistence and the host-owned EF Core factory where required:
+Register the library in the host, then opt into persistence. The connection-string overload of `AddCaseFlowEngine` registers both the EF Core-backed engine and the `DbContext` factory it requires in a single call:
 
 ```csharp
 services.AddSentinelCore(settings);
-services.AddCaseFlowEngine();
-services.AddDbContextFactory<SentinelCoreDBContext>(options =>
-	options.UseSqlServer(Environment.GetEnvironmentVariable("SENTINEL_CORE")));
+services.AddCaseFlowEngine(Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty);
 ```
 
-`AddSentinelCore` registers orchestration, agent creation, workflow executors, events, RAG, MCP lifecycle, reporting, local tools, and null-object defaults for case-flow persistence. It does not register the real case-flow module or a `DbContext` factory. `AddCaseFlowEngine` replaces the null implementations, and the host must align that opt-in with `AddDbContextFactory<SentinelCoreDBContext>` as required by pattern-lock PL-7.
+`AddSentinelCore` registers orchestration, agent creation, workflow executors, events, RAG, MCP lifecycle, reporting, local tools, the message-provenance security module (`AddSentinelSecurity`), and default case-flow services. It does not register the real case-flow module or a `DbContext` factory. `AddCaseFlowEngine` replaces the default case-flow services with the EF Core-backed implementations and registers the required DbContext factory, satisfying pattern-lock PL-7.
 
-The active WPF host registers `SentinelCoreDBContext`. `SentinelRAGDBContext` exists in the repository, but its DI registration and usage are currently commented out.
+The empty overload of `AddCaseFlowEngine` exists for hosts that register `AddDbContextFactory<SentinelCoreDBContext>` themselves. `SentinelRAGDBContext` exists in the repository, but its DI registration and usage are currently commented out.
 
 ## 3. Subscribe to events
 
@@ -116,7 +114,7 @@ services.AddSingleton<ISafetyRule, BusinessHoursRule>();
 services.AddSentinelCore(settings);
 ```
 
-`SafetyEngineSettings` documents intended configuration but is not currently consulted by `SafetyExecutor` for all switches. The executor evaluates the supplied rules, then reads the block flag from the original message's `IsAllowed` metadata. Because `ApplySafetyTags` is commented out, a normal message that triggers a block can still produce an allowed-route result. Treat this as a known implementation gap, not an enforced safety guarantee. See [SafetyEngineComponent.md](./SafetyEngineComponent.md).
+`SafetyEngineSettings` documents intended configuration but is not currently consulted by `SafetyExecutor` for all switches. The executor evaluates the supplied rules, stamps the `IsAllowed` verdict onto the message through `ApplySafetyTags`, and the workflow routes on that verdict: approved messages continue, anything not explicitly approved is held by `SafetyReviewExecutor` and escalated. See [SafetyEngineComponent.md](./SafetyEngineComponent.md).
 
 ## Optional: MCP servers
 
@@ -142,16 +140,15 @@ A server definition carries no per-agent assignment. Which agent receives a serv
 
 | Type | Description |
 | --- | --- |
-| `ICaseFlowEngine` | Owns the case lifecycle. Create cases and advance status. |
+| `ICaseFlowEngine` | Defined in `SentinelCore.CaseFlowEngine`; owns the case lifecycle. Creates cases and advances status. |
 | `IEvidenceStore` | Append and retrieve evidence items for a case. |
-| `IPatternMemoryStore` | Store and search vectorized case patterns. |
+| `IPatternMemoryStore` | Store and search pattern-memory entries by cosine similarity. |
 | `ISignalRepository` | Persist and retrieve signals. |
 | `ISentinelCoreEvents` | Event hub for UI integration (output, errors, orchestration). |
 | `ISystemReporter` | Report errors, warnings, and info to logging + event stream. |
 | `IMcpServerRegistry` | Register, start, stop, and query MCP servers; publish their tools. |
 | `IMcpServerRegistryStore` | Persistence abstraction for MCP server definitions. |
-| `ISentinelCoreBuilder` | Configures optional SentinelCore modules during host startup. |
-| `CaseStatus` | The 12 case lifecycle statuses. |
+| `CaseStatus` | The 11 case lifecycle statuses. |
 | `SentinelCoreSettings` | All configurable runtime options passed to `AddSentinelCore`. |
 | `ModelProfile` | Model endpoint and tuning parameters for a single agent. |
 
@@ -164,7 +161,7 @@ A server definition carries no per-agent assignment. Which agent receives a serv
 | `PatternMemoryStore` | EF Core implementation of `IPatternMemoryStore`. |
 | `SignalRepository` | EF Core implementation of `ISignalRepository`. |
 | `SentinelCoreDBContext` | EF Core DbContext for case-flow persistence. |
-| `SentinelRAGDBContext` | EF Core DbContext for the remote knowledge base (`RemoteSources`, `SourceDocs`). |
+| `SentinelRAGDBContext` | EF Core DbContext for the remote knowledge base; its registration is currently commented out. |
 
 ### Safety engine (`SentinelCore.Orchestrations.SafetyEngine`)
 
@@ -182,18 +179,19 @@ A server definition carries no per-agent assignment. Which agent receives a serv
 
 | Type | Description |
 | --- | --- |
-| `TheCoreWorkflow` | Main investigation workflow with signal classification and switch routing. |
-| `CustomGroupWorkflow` | Isolated harness for testing agents and workflows outside the main pipeline. |
+| `TheCoreWorkflow` | Main investigation workflow with provenance gates, safety review, and chat-type routing. |
+| `CustomGroupWorkflow` | Group orchestration with a manager and critic; selectable via `OrchestrationType.CustomGroup`. |
 | `OrchestrationControl` | `IOrchestrationControl` implementation — starts an orchestration. |
-| `OrchestrationFactory` | Resolves configured `IOrchestration` instances through DI. |
+| `OrchestrationFactory` | Resolves `TheCoreWorkflow` or `CustomGroupWorkflow` through DI for the configured `OrchestrationType`. |
 | `SentinelAgentFactory` | Builds `AIAgent` instances from `AgentPreset`, model tier, and tool selection. |
 | `AgentPresetDefinition` | Role definition containing instructions, model tier, and feature flags. |
 | `ModelResolver` | Resolves a `ModelProfile` for an agent's `ModelTier`. |
-| `AgentToolSelection` | Selects no tools, all tools, named tools, or domain-rule-derived tools. |
+| `AgentToolSelection` | Selects no tools, all tools, named tools, or group-derived tools. |
 | `McpServerRegistry` | Persists, starts, stops, and caches MCP server connections and tools. |
 | `RagSearchService` | Keyword/fuzzy RAG search with a currently unused vector interface. |
 | `PersonaRegistry` | Persona definitions used by preset-oriented agent construction. |
 | `CaseEngineTools` | Local case creation, report, and pattern-summary functions registered as `AITool` values. |
+| `SentinelSecurityService` | Message-provenance signing and validation used by the workflow gates (from `SentinelCore.Security`). |
 
 ## Model providers
 
@@ -217,7 +215,6 @@ The `CaseFlowEngine` is the **single owner** of case state. No agent, orchestrat
 ```mermaid
 stateDiagram-v2
 	[*] --> Open : CreateCaseAsync(signal)
-	note right of Open : Initialized is a queue state with no outgoing transitions
 	Open --> Analysis
 	Open --> Cancelled
 
@@ -263,7 +260,7 @@ stateDiagram-v2
 	Closed --> [*]
 ```
 
-Every transition is validated against the `AllowedTransitions` dictionary in `CaseFlowEngine`. `CaseStatus.Initialized` is a queue state for cases that have been created but not yet handed to the workflow; it has no outgoing transitions in the table.
+Every transition is validated against the `AllowedTransitions` dictionary in `CaseFlowEngine`. The diagram reflects the current transition table. Case identifiers are `int` database identity keys, and `CreateCase`/`CreateCaseAsync` return the created case identifier.
 
 ## Related documents
 
@@ -275,3 +272,10 @@ Every transition is validated against the `AllowedTransitions` dictionary in `Ca
 - [McpServerRegistryComponent.md](./McpServerRegistryComponent.md) — MCP registry and tool publication
 - [PersistenceComponent.md](./PersistenceComponent.md) — EF Core storage and lifetime rules
 - [Documentation-Manifest.md](./Documentation-Manifest.md) — document inventory and status
+
+## Change Table
+
+| Version | Date | Author | Change summary |
+| --- | --- | --- | --- |
+| 1.0 | unknown | unknown | Initial integration guide covering settings, DI registration, events, safety rules, MCP servers, model providers, and the case lifecycle. |
+| 1.1 | unknown | Kyle Crowder | Aligned with source: single-call `AddCaseFlowEngine(connectionString)` registration, safety verdict stamping (`ApplySafetyTags`) is active, `ISentinelCoreBuilder` removed from the contracts table, case count corrected to the 11-status lifecycle with no `Initialized` state, and the orchestration table updated for the current factories and presets. |

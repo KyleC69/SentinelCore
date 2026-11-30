@@ -74,39 +74,53 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             throw new ArgumentNullException(nameof(evt));
         }
 
-        // Buffer streaming update chunks; they are reported as part of the complete message.
-        if (evt is AgentResponseUpdateEvent updateEvent)
+        try
         {
-            string accumulatorKey = BuildAccumulatorKey(updateEvent.ExecutorId, updateEvent.Update.ResponseId, updateEvent.Update.MessageId);
-            AccumulateUpdate(accumulatorKey, updateEvent.Update.Text);
-            return string.Empty; // Don't clutter UI with "buffered" messages.
+            // Buffer streaming update chunks; they are reported as part of the complete message.
+            if (evt is AgentResponseUpdateEvent updateEvent)
+            {
+                string accumulatorKey = BuildAccumulatorKey(updateEvent.ExecutorId, updateEvent.Update.ResponseId, updateEvent.Update.MessageId);
+                AccumulateUpdate(accumulatorKey, updateEvent.Update.Text);
+                return string.Empty; // Don't clutter UI with "buffered" messages.
+            }
+
+            // Process event based on its type
+            string? eventDetails = GetEventDetails(evt);
+
+            if (eventDetails is null) return string.Empty;
+
+            // Route error events to ReportError, warning-class events to ReportWarning, others to ReportInfo.
+            if (evt is SubworkflowErrorEvent or ExecutorFailedEvent or WorkflowErrorEvent)
+            {
+                _reporter.ReportError(eventDetails, (evt as WorkflowErrorEvent)?.Exception ?? (evt as SubworkflowErrorEvent)?.Exception);
+            }
+            else if (evt is RequestInfoEvent or SubworkflowWarningEvent or WorkflowWarningEvent || IsRequestHaltEvent(evt))
+            {
+                // Halt requests, pending-input pauses, and warnings can end or stall a run without any
+                // error event, so surface them at warning severity.
+                _reporter.ReportWarning(eventDetails);
+            }
+            else if (evt is not WorkflowOutputEvent)
+            {
+                _reporter.ReportInfo(eventDetails);
+            }
+
+            // Return formatted text for UI display ONLY for intentionally yielded workflow output.
+            // Agent response and executor lifecycle events stay on the log/reporting channel above.
+            if (evt is WorkflowOutputEvent)
+            {
+                return eventDetails;
+            }
+
+            return string.Empty;
         }
-
-
-
-        // Process event based on its type
-        string? eventDetails = GetEventDetails(evt);
-
-        if (eventDetails is null) return string.Empty;
-
-        // Route error events to ReportError, others to ReportInfo
-        if (evt is SubworkflowErrorEvent or ExecutorFailedEvent or WorkflowErrorEvent)
+        catch (Exception ex)
         {
-            _reporter.ReportError(eventDetails, (evt as WorkflowErrorEvent)?.Exception ?? (evt as SubworkflowErrorEvent)?.Exception);
+            // A throwing formatter must never take down the run; report the failure and continue with an
+            // empty result so the event stream keeps flowing.
+            _reporter.ReportError($"Failed to process workflow event '{evt.GetType().Name}': {ex.Message}", ex);
+            return string.Empty;
         }
-        else if (evt is not WorkflowOutputEvent)
-        {
-            _reporter.ReportInfo(eventDetails);
-        }
-
-        // Return formatted text for UI display ONLY for intentionally yielded workflow output.
-        // Agent response and executor lifecycle events stay on the log/reporting channel above.
-        if (evt is WorkflowOutputEvent)
-        {
-            return eventDetails;
-        }
-
-        return string.Empty;
     }
 
 
@@ -533,7 +547,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
     private string FormatRequestInfoEvent(RequestInfoEvent evt)
     {
-        return $"Request info: {evt.Request.RequestId} {evt.Request.Data}";
+        return $"Workflow paused waiting for external input: request '{evt.Request.RequestId}' (data: {evt.Request.Data}) is unanswered. The run stays pending until a response is sent via SendResponsesAsync; if none is sent, the run may end without output.";
     }
 
 
@@ -553,19 +567,77 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
+    private string FormatSubworkflowWarningEvent(SubworkflowWarningEvent subworkflowWarning)
+    {
+        return $"Subworkflow warning: {subworkflowWarning.SubWorkflowId}, {subworkflowWarning.Data}";
+    }
 
 
+
+
+
+    /// <summary>
+    ///     Determines whether the event is a halt request. MAF keeps <c>RequestHaltEvent</c> internal to its
+    ///     assembly, so the public <see cref="WorkflowEvent" /> instance is matched by type name instead.
+    /// </summary>
+    private static bool IsRequestHaltEvent(WorkflowEvent evt)
+    {
+        return string.Equals(evt.GetType().Name, "RequestHaltEvent", StringComparison.Ordinal);
+    }
+
+
+
+
+
+    private string FormatRequestHaltEvent(WorkflowEvent requestHalt)
+    {
+        StringBuilder stringBuilder = GetStringBuilder();
+        try
+        {
+            stringBuilder.AppendLine("Workflow halt requested: an executor asked the run to halt, so no further processing will occur and the event stream will now end.");
+
+            if (requestHalt.Data is not null)
+            {
+                stringBuilder.AppendLine($"Halt context: {requestHalt.Data}");
+            }
+
+            return stringBuilder.ToString();
+        }
+        finally
+        {
+            ReturnStringBuilder(stringBuilder);
+        }
+    }
+
+
+
+
+
+
+
+
+    private string FormatProgressMarkerEvent(WorkflowEvent progressMarker)
+    {
+        return $"Executor progress: {progressMarker.Data}";
+    }
 
     private string FormatSuperStepCompletedEvent(SuperStepCompletedEvent evt)
     {
-        if (evt.CompletionInfo is null)
+        SuperStepCompletionInfo? completionInfo = evt.CompletionInfo;
+
+        if (completionInfo is null)
         {
-            return "SuperStep completed: No completion info available.";
+            return $"SuperStep {evt.StepNumber} completed: no completion info available.";
         }
 
-        _reporter.ReportDebug($"SuperStep completed: [{evt.StepNumber}] CompletionInfo:  {evt.CompletionInfo}");
-        _reporter.ReportDebug($"Activated: {evt.CompletionInfo.ActivatedExecutors} Instatiated: {evt.CompletionInfo.InstantiatedExecutors} HasPending-Msgs {evt.CompletionInfo.HasPendingMessages} requests {evt.CompletionInfo.HasPendingRequests} State Updated {evt.CompletionInfo.StateUpdated} ");
-        return $"Activated: {evt.CompletionInfo.ActivatedExecutors} Instatiated: {evt.CompletionInfo.InstantiatedExecutors} HasPending-Msgs {evt.CompletionInfo.HasPendingMessages} requests {evt.CompletionInfo.HasPendingRequests} State Updated {evt.CompletionInfo.StateUpdated} ";
+        if (completionInfo.HasPendingRequests || completionInfo.HasPendingMessages)
+        {
+            // Unresolved pending work means the run cannot complete until it is answered or drained;
+            // this is a common silent-stall shape, so surface it at warning severity.
+            _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed with unresolved work: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}. The run cannot complete until this work is answered or drained.");
+        }
+
+        return $"SuperStep {evt.StepNumber} completed: activated=[{completionInfo.ActivatedExecutors}] instantiated=[{completionInfo.InstantiatedExecutors}] stateUpdated={completionInfo.StateUpdated} pendingMessages={completionInfo.HasPendingMessages} pendingRequests={completionInfo.HasPendingRequests}";
     }
 
 
@@ -695,13 +767,27 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
     private string? GetEventDetails(WorkflowEvent evt)
     {
+        // MAF keeps RequestHaltEvent internal to its assembly, so the public WorkflowEvent instance is
+        // matched by type name rather than by a type pattern.
+        if (IsRequestHaltEvent(evt))
+        {
+            return FormatRequestHaltEvent(evt);
+        }
+
+        // A plain (non-derived) WorkflowEvent instance is an executor progress marker emitted through
+        // IWorkflowContext.AddEventAsync; the exact-type match keeps all derived event types on the switch.
+        if (evt.GetType() == typeof(WorkflowEvent))
+        {
+            return FormatProgressMarkerEvent(evt);
+        }
+
         return evt switch
         {
                 WorkflowStartedEvent startedEvent => FormatWorkflowStartedEvent(startedEvent),
                 AgentResponseEvent responseEvent => FormatAgentResponseEvent(responseEvent),
                 AgentResponseUpdateEvent => null, // buffered; flushed on AgentResponseEvent or ExecutorCompletedEvent
                 SubworkflowErrorEvent subworkflowError => FormatSubWorkflowErrorEvent(subworkflowError),
-                SubworkflowWarningEvent subworkflowWarningEvent => throw new NotImplementedException(),
+                SubworkflowWarningEvent subworkflowWarningEvent => FormatSubworkflowWarningEvent(subworkflowWarningEvent),
 
                 ExecutorCompletedEvent completedEvent => FormatExecutorCompletedEvent(completedEvent),
                 WorkflowOutputEvent outputEvent => FormatWorkflowOutputEvent(outputEvent),

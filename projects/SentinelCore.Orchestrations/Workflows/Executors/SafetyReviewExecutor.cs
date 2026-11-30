@@ -7,6 +7,7 @@
 
 
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Orchestrations.Workflows.Helpers;
 
 
 
@@ -69,8 +70,11 @@ public sealed partial class SafetyReviewExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The result of processing, or a fallback value on error.</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
 
@@ -126,6 +130,31 @@ public sealed partial class SafetyReviewExecutor : Executor
     }
 
 
+
+
+
+
+
+
+    /// <summary>
+    ///     Handles the blocked decision delivered by the safety gate: extracts the original
+    ///     prompt from the <see cref="DetectionBoolResult" /> envelope and runs it through
+    ///     the review flow. Without this handler MAF silently drops the decision (no
+    ///     matching message type), so blocked messages would never reach review.
+    /// </summary>
+    /// <param name="decision">The blocked decision returned by the safety gate.</param>
+    /// <param name="context">The workflow context for shared-state updates and output yielding.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The result of processing the wrapped prompt.</returns>
+    [MessageHandler]
+    public ValueTask<ChatMessage> HandleSafetyDecisionAsync(DetectionBoolResult decision, IWorkflowContext context, CancellationToken cancellationToken = default)
+    {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
+        ChatMessage message = decision.Prompt ?? new(ChatRole.Assistant, $"[{Name}] Safety decision carried no prompt.");
+        return HandleChatMessageAsync(message, context, cancellationToken);
+    }
 
 
 

@@ -2,8 +2,8 @@
 title: "Memory Layer Component"
 status: Active
 component: MemoryLayer
-last_updated: 2026-07-19
-version: v1.0
+last_updated: 2026-11-29
+version: v1.1
 ---
 
 # SentinelCore Memory Layer Component
@@ -15,8 +15,8 @@ This document records the pattern-memory implementation and its incomplete integ
 - `IPatternMemoryStore` and `PatternMemoryResult` define the cross-layer memory contract.
 - The case-flow module contains an EF-backed `PatternMemoryStore`; `SemanticPatternMatcher` provides the orchestration-side search/matching surface.
 - `SentinelAgentFactory.AddPresetContextProviders` currently leaves pattern-memory injection disabled, so past patterns are not injected into agent context by default.
-- The current search path must be evaluated as an in-progress implementation; do not assume native SQL vector similarity or automatic learning after case closure.
-- `StoreAsync` and some vector workflows remain incomplete or non-production paths.
+- `PatternMemoryStore.SearchAsync` loads matching rows and computes cosine similarity in memory; native SQL `VECTOR_DISTANCE` push-down is not implemented. The search path must be evaluated as an in-progress implementation; do not assume automatic learning after case closure.
+- `StoreAsync` throws `NotImplementedException` — the prior EF-backed implementation remains in the file, commented out.
 
 Use this document when changing pattern persistence, matching, embeddings, or the Core agent's context-enrichment pipeline.
 
@@ -94,67 +94,43 @@ The sections below describe the target end-to-end pattern-memory design. They ar
 public interface IPatternMemoryStore
 {
     /// <summary>
-    /// Searches for similar pattern memories using vector similarity.
+    ///     Retrieves pattern memory entries associated with a specific case.
     /// </summary>
-    /// <param name="embedding">The query embedding vector (typically 1536 dimensions).</param>
-    /// <param name="topK">Maximum number of results to return.</param>
-    /// <param name="threshold">Minimum similarity threshold (0.0-1.0).</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>List of pattern memories ordered by similarity (highest first).</returns>
-    Task<IReadOnlyList<PatternMemory>> SearchAsync(
-        ReadOnlyMemory<float> embedding,
-        int topK = 5,
-        float threshold = 0.7f,
-        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatternMemoryResult>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stores a new pattern memory with its embeddings.
+    ///     Searches pattern memory entries by cosine similarity to the provided embedding.
     /// </summary>
-    Task StoreAsync(PatternMemory memory, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatternMemoryResult>> SearchAsync(float[] embedding, int topK = 10, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retrieves pattern memory by case ID.
+    ///     Stores a pattern memory entry.
     /// </summary>
-    Task<PatternMemory?> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default);
+    Task StoreAsync(string caseId, string summary, float[] signalEmbedding, float[] summaryEmbedding, CancellationToken cancellationToken = default);
 }
 ```
 
-### PatternMemory (DTO)
+### PatternMemoryResult (DTO)
 
-**File:** `SentinelCore.Contracts/CaseFlow/PatternMemory.cs`
+**File:** `SentinelCore.Contracts/Abstractions/PatternMemoryResult.cs`
 
 ```csharp
-public sealed record PatternMemory
+public sealed class PatternMemoryResult
 {
-    /// <summary>The case this pattern memory belongs to.</summary>
-    public Case? Case { get; init; }
-
-    /// <summary>The case identifier.</summary>
-    public string CaseId { get; init; } = string.Empty;
-
-    /// <summary>Unique identifier for this pattern memory record.</summary>
-    public string Id { get; init; } = string.Empty;
-
-    /// <summary>Unique pattern identifier.</summary>
-    public string PatternId { get; init; } = string.Empty;
-
-    /// <summary>Vector embedding of the initiating signal (1536 dimensions).</summary>
-    public ReadOnlyMemory<float> SignalEmbedding { get; init; } = ReadOnlyMemory<float>.Empty;
-
-    /// <summary>Vector embedding of the investigation summary/resolution (1536 dimensions).</summary>
-    public ReadOnlyMemory<float> SummaryEmbedding { get; init; } = ReadOnlyMemory<float>.Empty;
-
-    /// <summary>When this pattern was stored.</summary>
-    public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.Now;
+    public int CaseId { get; init; }
+    public int PatternId { get; init; }
+    public float[]? SignalEmbedding { get; init; }
+    public string Summary { get; init; } = string.Empty;
+    public float[]? SummaryEmbedding { get; init; }
+    public DateTime Timestamp { get; init; }
 }
 ```
 
 **Key Design Decisions:**
 
-- **Two embeddings**: Signal (what triggered the case) + Summary (what was learned)
-- **1536 dimensions**: Matches common embedding models (e.g., `text-embedding-3-small`, `all-MiniLM-L6-v2`)
-- **ReadOnlyMemory<float>**: Zero-copy, efficient for vector operations
-- **Case reference**: Links back to full case for context retrieval
+- **Result DTO**: queries return `PatternMemoryResult`, a clean DTO without EF Core persistence attributes
+- **Float arrays**: embeddings are exchanged as `float[]`; the entity stores them as `SqlVector<float>`
+- **Numeric keys**: `CaseId` and `PatternId` are integers matching the database identity keys
 
 ---
 
@@ -398,12 +374,11 @@ public interface IEmbeddingService
 
 | Rule | Status | Notes |
 | ------ | -------- | ------- |
-| Abstraction in Contracts | ✅ | `IPatternMemoryStore`, `PatternMemory` DTO |
-| Implementation in CaseFlowEngine | ✅ | EF Core entity + DbContext |
-| Vector search via SQL Server | ✅ | `SqlVector<float>(1536)` |
-| Core agent integration | ✅ | `PatternMemoryInjector` middleware |
-| Two-embedding design (signal + summary) | ✅ | Enables both trigger and outcome matching |
-| Fixed 1536 dimensions | ⚠️ | Must match embedding model |
+| Abstraction in Contracts | ✅ | `IPatternMemoryStore`, `PatternMemoryResult` DTO |
+| Implementation in CaseFlowEngine | ✅ | EF Core entity + DbContext factory |
+| Vector-capable storage | ✅ | `SqlVector<float>?` columns (max 1024) on `PatternMemoryEntity` |
+| Core agent integration | ⚠️ | `PatternMemoryInjector` middleware exists but injection is commented out in `AddPresetContextProviders` |
+| Two-embedding design (signal + summary) | ✅ | Plus finding and conclusion embedding columns |
 | Embedding service abstraction | ❌ | Not yet defined in Contracts |
 
 ---
@@ -413,12 +388,11 @@ public interface IEmbeddingService
 | Item | Location | Status |
 | ------ | ---------- | -------- |
 | `IEmbeddingService` abstraction | Contracts | ❌ Not defined |
-| Embedding generation in `AdvanceCaseAsync` | CaseFlowEngine | ❌ NotImplementedException |
+| `PatternMemoryStore.StoreAsync` implementation | CaseFlowEngine | ❌ NotImplementedException; prior implementation commented out |
 | Embedding generation in `PatternMemoryInjector` | Orchestrations | ⚠️ Placeholder |
-| Vector index creation | DbContext migration | ⚠️ Manual SQL needed |
-| Similarity threshold tuning | SearchAsync call sites | ⚠️ Hardcoded 0.75 |
+| Native SQL vector search | `PatternMemoryStore.SearchAsync` | ⚠️ In-memory cosine similarity today; `VECTOR_DISTANCE` push-down not implemented |
+| Injection re-enablement | `SentinelAgentFactory.AddPresetContextProviders` | ❌ Commented out until pattern memory is stable |
 | Pattern memory TTL/cleanup | Store implementation | ❌ Not implemented |
-| Cross-case pattern aggregation | Search logic | ❌ Not implemented |
 
 ---
 
@@ -428,8 +402,8 @@ public interface IEmbeddingService
 | ---------- | ------------- |
 | `CaseFlowEngineComponent.md` | Case lifecycle, AdvanceCaseAsync, pattern storage trigger |
 | `DynamicAgentsComponent.md` | Core agent construction, PatternMemoryInjector middleware |
-| `PersistenceComponent.md` | SentinelCoreDbContext, all entities, SQL Server config |
-| `ContractsComponent.md` | IPatternMemoryStore, PatternMemory DTO, abstractions |
+| `PersistenceComponent.md` | SentinelCoreDBContext, all entities, SQL Server config |
+| `ContractsComponent.md` | IPatternMemoryStore, abstractions |
 
 ---
 
@@ -439,3 +413,4 @@ public interface IEmbeddingService
 |---------|------|--------|---------|
 | v1.0 | 2025-07-18 | Kyle | Initial documentation from source code analysis |
 | 2.0.0 | unknown | unknown | Added current implementation caveats for disabled injection, incomplete storage, and non-authoritative target-design sections. |
+| 1.1 | unknown | Kyle Crowder | Aligned with source: `PatternMemoryResult` DTO replaces the `PatternMemory` record, `IPatternMemoryStore` signatures updated to float arrays, pattern-memory embedding columns documented as stored in detail, and the open-item list refreshed to the current store/injection state. |

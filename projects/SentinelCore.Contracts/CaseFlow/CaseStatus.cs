@@ -18,41 +18,34 @@ namespace SentinelCore.Contracts.Cfe;
 
 /// <summary>
 ///     Status values for a case lifecycle.
+///     As a case flows through the system (workflow), it will transition through various statuses that represent its current state in the workflows lifecycle.
+///     If a workflow run is interupted for any reason (e.g. system crash, power outage, etc.), the case will not transition to the new status until the workflow is resumed and the case is processed again.
+///     This ensures that the case is always in a valid state and that no steps are skipped in the workflow.
 /// </summary>
 public enum CaseStatus
 {
 
-    /// <summary>
-    ///     The status of initialized is a queue type of state. The case has not been passed into the workflow yes
-    ///     The case has only been created and is waiting to be processed by TheCore. The system has an internal timer that
-    ///     fires and any case that is
-    ///     in this status will start being processed.
-    /// </summary>
-    Initialized,
 
     /// <summary>
+    /// A signal has been received and a case has been created. The case is now open and ready for analysis.
+    /// This is the intial state of a case. The case will remain in this status until it is analyzed and investigated.
     /// </summary>
     Open,
 
     /// <summary>
     ///     The case is being analyzed (hypotheses generation).
+    ///     The InvestigationObjective object has been created and is ready to be passed to the investigation stage (Magentic Group Orchestration Team).
     /// </summary>
     Analysis,
 
     /// <summary>
-    ///     CASE HAS BEEN TURNED OVER FOR INVESTIGATION. THE CORE IS NOW ATTEMPTING TO GATHER EVIDENCE AND TEST HYPOTHESES.
-    ///     THE CASE SHOULD ONLY BE IN THIS STATUS FOR A LIMITED TIME. IF THE CASE IS IN THIS STATUS FOR TOO LONG, IT MAY BE
-    ///     STUCK OR BLOCKED.
-    ///     BASELINE TIME LIMITS FOR INVESTIGATION ARE 1-2 HOURS. IF THE CASE IS IN THIS STATUS FOR MORE THAN 2 HOURS, IT MUST
-    ///     BE ESCALATED FOR HUMAN ATTENTION.
-    ///     THE CASE MAY BE BLOCKED BY A SAFETY RULE, IN WHICH CASE IT WILL BE AUTOMATICALLY ESCALATED.
+    ///     The case has been passed to the investigation stage (Magentic Group Orchestration Team) and is being investigated.
     /// </summary>
     Investigation,
 
     /// <summary>
-    ///     The case is awaiting review/approval BY A HUMAN
-    ///     IN THIS STATUS A HUMAN IS VALIDATING THE ANALYSIS AND INVESTIGATION RESULTS. IT CAN BE ACCEPTED OR REJECTED.
-    ///     IF ACCEPTED, THE CASE WILL PROCEED TO RESOLVED. IF REJECTED, THE CASE WILL RETURN TO INVESTIGATION.
+    ///     The case is being reviewed by the report writer (aggregation agent). The report writer is responsible for reviewing all the findings and evidence collected and generates the final report.
+    ///     
     /// </summary>
     Review,
 

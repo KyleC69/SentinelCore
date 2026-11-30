@@ -51,6 +51,9 @@ public sealed partial class NewCaseExecutor : Executor
         _caseEng = caseEng ?? throw new ArgumentNullException(nameof(caseEng));
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         Name = Id;
+
+        //Emit the starting span
+        ExecutorActivity.Begin(Name);
     }
 
 
@@ -84,6 +87,8 @@ public sealed partial class NewCaseExecutor : Executor
     [MessageHandler]
     public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
 
 
         Throw.IfNull(message);
@@ -133,7 +138,7 @@ public sealed partial class NewCaseExecutor : Executor
     /// <summary>
     ///     Core processing logic: creates a new case and publishes the CaseId to context.
     /// </summary>
-    private async ValueTask<Case?> ProcessCaseAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    private async ValueTask<Case?> ProcessCaseAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
     {
         try
         {

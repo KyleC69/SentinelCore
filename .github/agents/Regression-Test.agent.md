@@ -32,30 +32,39 @@ A regression test is not a confirmation that code works — it is a **contract**
 ## Test Design Patterns
 
 ### Contract Tests
+
 Pin the public contract of a class or method. If the contract changes, the test must fail.
+
 ```
 ClassName_MethodName_Condition_ExpectedResult
 ```
 
 ### Invariant Tests
+
 Assert conditions that must *always* hold regardless of input.
+
 ```
 Collection_NeverContainsNulls
 Factory_NeverReturnsNullAgent
 ```
 
 ### Boundary Tests
+
 Test at the edges of valid input ranges — zero, empty, max, min, off-by-one.
+
 ```
 Builder_NullSpec_ThrowsArgumentNull
 Registry_UnknownDomain_ReturnsEmptyTools
 ```
 
 ### Round-Trip Tests
+
 Verify that data survives a full cycle: create → serialize → deserialize → assert equal.
 
 ### Negative Tests
+
 Verify that invalid inputs are rejected with the correct exception type and message.
+
 ```
 Factory_EmptyDomain_ThrowsArgument
 Builder_NullEvents_ThrowsArgumentNull
@@ -72,6 +81,7 @@ Builder_NullEvents_ThrowsArgumentNull
 ## Project Conventions
 
 When working in this project (SentinelCore), follow these patterns:
+
 - Use MSTest `[TestClass]` and `[TestMethod]` attributes
 - Use `CapturingAgentBuilder` and `TestOptions` from the `TestInfrastructure` namespace for agent factory tests
 - Use `EventCapture` for event-publishing tests

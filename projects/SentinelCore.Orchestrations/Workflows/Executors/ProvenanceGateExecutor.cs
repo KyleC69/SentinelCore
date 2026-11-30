@@ -29,7 +29,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class ProvenanceGateExecutor : Executor
 {
-    private readonly ISentinelProvenanceService _provenanceService;
+    private readonly ISentinelSecurityService _provenanceService;
     private readonly IQuarantineStore _quarantineStore;
     private readonly ISystemReporter _reporter;
 
@@ -47,7 +47,7 @@ public sealed partial class ProvenanceGateExecutor : Executor
     /// <param name="provenanceService">The provenance service performing entry-point validation.</param>
     /// <param name="quarantineStore">The store receiving rejected messages, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
-    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelProvenanceService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
@@ -83,8 +83,11 @@ public sealed partial class ProvenanceGateExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The validated message, or <c>null</c> when the message was rejected.</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ExecutorActivity.Begin(Name);
+        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Validating message provenance.");
 

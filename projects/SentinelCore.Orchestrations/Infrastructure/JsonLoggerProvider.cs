@@ -37,7 +37,7 @@ public sealed class JsonLoggerProvider : ILoggerProvider, ISupportExternalScope
 
 
 
-    public JsonLoggerProvider(JsonLoggerOptions options = null!, CustomMAFFormatter formatter = null!)
+    public JsonLoggerProvider(JsonLoggerOptions? options = null!, CustomMAFFormatter? formatter = null!)
     {
         _options = options ?? new JsonLoggerOptions();
         _formatter = formatter ?? new CustomMAFFormatter();
@@ -203,13 +203,13 @@ public sealed class JsonLoggerProvider : ILoggerProvider, ISupportExternalScope
 
             LogEnvelope envelope = new()
             {
-                    Timestamp = DateTimeOffset.Now,
-                    Level = logLevel.ToString(),
-                    Category = _category,
-                    EventId = eventId.Id,
-                    Message = formattedMessage,
-                    Exception = exception?.ToString(),
-                    Scopes = scopes
+                Timestamp = DateTimeOffset.Now,
+                Level = logLevel.ToString(),
+                Category = _category,
+                EventId = eventId.Id,
+                Message = formattedMessage,
+                Exception = exception?.ToString(),
+                Scopes = scopes
             };
 
 

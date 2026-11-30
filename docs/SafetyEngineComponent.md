@@ -2,13 +2,13 @@
 title: "Safety Engine Component"
 status: Active
 component: SafetyEngine
-last_updated: 2026-09-23
-version: v1.0
+last_updated: 2026-11-29
+version: v2.0
 ---
 
 # SentinelCore Safety Engine Component
 
-This document inventories the safety-rule engine and distinguishes the implemented executor path from unfinished integration behavior.
+This document inventories the safety-rule engine and distinguishes the implemented executor path from separate integration surfaces.
 
 **Project:** `SentinelCore.Orchestrations`
 
@@ -20,9 +20,9 @@ This document inventories the safety-rule engine and distinguishes the implement
 
 Use this document when changing safety-rule evaluation, workflow routing, or safety metadata propagation.
 
-## Implementation Caveat
+## Implementation Note
 
-`SafetyExecutor` uses 13 default rules when no `ISafetyRule` services are supplied. It evaluates the message, but then derives `isBlocked` from `message.GetMetaTagByKey("IsAllowed")`. The call to `ApplySafetyTags` is currently commented out, so an ordinary incoming message does not receive the fresh verdict. A detected message can therefore proceed as if allowed. Consumers should not treat the active safety gate as enforcing rule outcomes until this defect is corrected.
+`SafetyExecutor` uses 13 default rules when no `ISafetyRule` services are supplied. It evaluates the message, stamps the fresh verdict onto the message through `ApplySafetyTags` (`IsAllowed` verdict metadata plus the safety score), and routes on the stamped metadata: an approval edge continues the pipeline and any message that is not explicitly approved — including one that never received a verdict — is held by `SafetyReviewExecutor`, which escalates through `EscalatedExecutor`. The gate therefore fails closed against unverdict messages rather than dead-ending the run.
 
 ## Purpose
 
@@ -93,8 +93,7 @@ The engine aggregates rule results into a single evaluation object with:
 - `IsAllowed`
 - `HighestSeverity`
 - `Summary`
-- `BlockingResult`
-- `RuleResults`
+- `TotalScore`
 
 ## Engine Behavior Today
 
@@ -128,15 +127,16 @@ Current behavior:
 
 - Validates null input and reports through `ISystemReporter`.
 - Builds a `SafetyEvaluationContext` from the incoming `ChatMessage`.
-- Calls `SafetyRuleEngine.EvaluateAsync(...)`.
-- Returns `DetectionBoolResult` where `IsTrue` means the message was detected/blocked.
-- Returns the original message. The metadata-tagging call is commented out, so downstream code cannot derive `IsAllowed` from message metadata without explicit state added by a future change.
+- Calls `SafetyRuleEngine.EvaluateAsync(...)` with the DI-supplied rules or the built-in defaults.
+- Stamps the verdict onto the message through `ApplySafetyTags`: the `IsAllowed` verdict key plus `SafetyScore`/`safetyScore`/`safetyResult` metadata.
+- Returns a `DetectionBoolResult`-shaped decision for route selection, where `IsTrue` means the message was detected/blocked; the workflow's conditional edges read the stamped metadata (`SafetyApproved`) so the verdict is the source of truth.
+- Publishes the validated message to `WorkFlowStateKeys.PROMPT` shared state.
 
 It is intentionally a caller of the safety engine, not the engine implementation.
 
 ## Rule Source
 
-`SafetyExecutor` defaults to 13 rules when no `ISafetyRule` services are supplied. `BlocklistRule` is one of those rules and consumes `SafetyTriggerTerms.GetAllIndicators()`; the remaining defaults cover code injection, data exfiltration, encoding evasion, harmful content, limits, PII, prompt injection, repetition, role escalation, system-prompt extraction, tokens, and URL blocking.
+`SafetyExecutor` defaults to 13 rules when no `ISafetyRule` services are supplied — null or empty DI registrations fall back to the built-in collection, because a safety gate with zero rules would silently allow everything. `BlocklistRule` is one of those rules and consumes `SafetyTriggerTerms.GetAllIndicators()`; the remaining defaults cover code injection, data exfiltration, encoding evasion, harmful content, limits, PII, prompt injection, repetition, role escalation, system-prompt extraction, tokens, and URL blocking.
 
 ## Template Alignment
 
@@ -153,12 +153,9 @@ Workflow executors should follow the conventions in [ExecutorTemplate.cs](../pro
 
 ## Known Gaps
 
-The current implementation has unresolved integration gaps:
-
-- `SafetyReviewExecutor` and a blocked-route edge from `SafetyExecutor` exist, but the current message-metadata defect prevents a fresh rule block from reliably reaching that route.
-- The review executor is not evidence of a complete human-style or remediation review pipeline.
-- Safety settings and output-sanitization options are not consistently applied across the executor path.
-- Rule evaluation is implemented, but the `ApplySafetyTags` call remains disabled, so the aggregate verdict is not propagated as trusted message metadata.
+- `safety settings and output-sanitization options are not consistently applied across the executor path` — `SafetyEngineSettings` documents switches such as `EnableOutputSanitization` and rate limiting that the executor does not consult for all paths.
+- The review executor routes to `EscalatedExecutor`; it is not evidence of a complete human-style or remediation review pipeline.
+- The middleware-oriented `SafetyEngineAgent` remains a separate surface from the executor gate.
 
 ## Documentation Scope
 
@@ -169,3 +166,4 @@ This document is the canonical reference for the current safety-engine implement
 | Version | Date | Author | Change summary |
 | --- | --- | --- | --- |
 | 2.0.0 | unknown | unknown | Corrected the active rule count, executor result shape, blocked-route destination, and disabled message-tagging status. |
+| 2.1.0 | unknown | Kyle Crowder | Aligned with source: `ApplySafetyTags` is active and stamps the `IsAllowed` verdict plus safety scores; routing reads the stamped metadata with approval/review edges (`SafetyApproved`/`SafetyReviewRequired`) that fail closed against unverdict messages; removed the stale blocked-route caveat, corrected `SafetyEvaluationResult` members, and documented the zero-rule DI fallback plus remaining gaps. |
