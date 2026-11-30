@@ -131,7 +131,7 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
 
         PatternMemoryEntity entity = new()
         {
-            PatternId = Guid.NewGuid().GetHashCode(),
+            PatternMemoryId = Guid.NewGuid().GetHashCode(),
             CaseId = caseRecordId,
             Summary = summary,
             SignalEmbedding = new SqlVector<float>(signalEmbedding),
@@ -160,23 +160,7 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
     /// <returns>The similarity score between zero and one.</returns>
     private static float CosineSimilarity(float[] a, float[] b)
     {
-        if (a.Length != b.Length || a.Length == 0)
-        {
-            return 0;
-        }
-
-        double dot = 0;
-        double normA = 0;
-        double normB = 0;
-        for (int i = 0; i < a.Length; i++)
-        {
-            dot += a[i] * b[i];
-            normA += a[i] * a[i];
-            normB += b[i] * b[i];
-        }
-
-        double denominator = Math.Sqrt(normA) * Math.Sqrt(normB);
-        return denominator == 0 ? 0 : (float)(dot / denominator);
+        return (float)VectorMath.CosineSimilarity(a, b);
     }
 
 
@@ -196,7 +180,7 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
         return new()
         {
                 CaseId = e.CaseId,
-                PatternId = e.PatternId,
+                PatternId = e.PatternMemoryId,
                 Summary = e.Summary!,
                 SignalEmbedding = e.SignalEmbedding?.Memory.ToArray(),
                 SummaryEmbedding = e.SummaryEmbedding?.Memory.ToArray(),

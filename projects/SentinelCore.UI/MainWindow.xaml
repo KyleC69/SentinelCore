@@ -79,6 +79,11 @@
                              GroupName="Nav"
                              AutomationProperties.Name="Create Case"
                              Content="Create Case" />
+                <RadioButton x:Name="NavWhitelistButton"
+                             Style="{StaticResource NavButtonStyle}"
+                             GroupName="Nav"
+                             AutomationProperties.Name="Signal Whitelist"
+                             Content="Whitelist" />
                 <RadioButton x:Name="NavMcpServersButton"
                              Style="{StaticResource NavButtonStyle}"
                              GroupName="Nav"

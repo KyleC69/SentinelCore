@@ -10,16 +10,19 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
+using SentinelCore.Contracts.CaseFlow;
 
 
 
 
-namespace SentinelCore.Contracts.CaseFlow;
+namespace SentinelCore.Orchestrations.Infrastructure;
 
 
 
 
-
+/// <summary>
+/// PURE DTO representing the outcome of an investigation. NOT Entity type.
+/// </summary>
 public sealed class InvestigationOutcome
 {
 
@@ -59,4 +62,15 @@ public sealed class InvestigationOutcome
     [JsonPropertyName("signal")]
     [Description("The original signal that was investigated.")]
     public Signal Signal { get; set; } = null!;
+
+
+
+
+
+
 }
+
+
+
+
+

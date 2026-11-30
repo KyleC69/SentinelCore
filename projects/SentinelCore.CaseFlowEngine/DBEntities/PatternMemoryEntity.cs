@@ -21,8 +21,12 @@ public partial class PatternMemoryEntity
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public int Id { get; set; }
 
+    /// <summary>
+    ///     The operator-facing pattern identifier, backed by the <c>PatternMemoryId</c> column and
+    ///     populated from <c>PatternMem_seq</c>. Named to match the database column so the model maps cleanly.
+    /// </summary>
     [Key]
-    public int PatternId { get; set; }
+    public int PatternMemoryId { get; set; }
 
     public int CaseId { get; set; }
 

@@ -25,7 +25,7 @@ public sealed class Case
     public Case()
     {
 
-        Status = CaseStatus.Initialized;
+        Status = CaseStatus.Open;
     }
 
 
@@ -42,10 +42,6 @@ public sealed class Case
 
 
     public int Id { get; set; } // DB INTERNAL tracking
-
-
-    public InvestigationObjective? InvestigationObjective { get; set; }
-    public InvestigationOutcome? InvestigationOutcome { get; set; }
 
 
     public DateTime OpenedAt { get; set; } = DateTime.Now;

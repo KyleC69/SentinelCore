@@ -5,15 +5,15 @@ SentinelCore is an AI-assisted forensic investigation platform: it turns **Signa
 ## Signals and Routing
 
 **Signal**:
-Anything the platform can observe or a person can describe — a log line, an alert, an error code, a failing service, or a typed question. A substantive signal opens a **Case**.
-_Avoid_: message, event, ticket
+Anything the host system can generate, telemetry or an observed condition(when 'X' occurs, 'Y' happens), described by operator — a log line, event log entry, an alert, an error code, a service log entry, when the source is substantive a **case** may be opened. If the source cannot be traced back, it is escalated to the human operator.
+_Avoid_: message, ticket
 
-**Message**:
+**Message**: (ChatMessage)
 A unit of conversation travelling through the platform. Messages carry **Provenance**; a **Signal** is the domain trigger a message may carry.
 _Avoid_: prompt, signal
 
 **Signal Source**:
-The registered origin of a **Signal** — event log, security alert, application log, file log, anomaly detector, or the operator console.
+A valid source of information for the current domain it cannot be fabricated.-  origin of a **Signal** — event log, security alert, application log, file log, anomaly detector, or the operator console.
 _Avoid_: origin, feed
 
 **Signal Severity**:
@@ -24,7 +24,7 @@ A conversational reply from **The Core** that answers a message without opening 
 _Avoid_: chat, quick answer
 
 **Investigation Objective**:
-The structured statement of what a **Case** must answer, derived from its **Signal**: a summary, the **Signal Severity**, the source, and the questions the investigation should answer.
+The structured statement of what a **Case** must answer, derived from its **Signal**: a summary, the **Signal Severity**, the source, and the questions the investigation should answer. This is handed to the **Investigation Team** to guide the evidence gathering and analysis.
 _Avoid_: plan, hypothesis
 
 ## Cases and Lifecycle
@@ -41,21 +41,14 @@ _Avoid_: orchestrator, workflow
 The process a **Case** goes through — evidence gathering, research, hypothesis testing, **Adversarial Review**, and reporting. Also the **Case Status** naming the stage where the **Investigation Team** is actively working the case.
 _Avoid_: analysis (that is the earlier stage)
 
-**Initialized**:
-The queue state of a case that has been created but not yet handed to the workflow.
-_Avoid_: open
-
 **Open**:
-A created case awaiting analysis.
+The initial state of a created case awaiting analysis.
 _Avoid_: new, initialized
 
 **Analysis**:
 The stage where the signal is analyzed and the **Investigation Objective** and initial hypotheses are formed.
 _Avoid_: triage
 
-**Review**:
-The stage where a human validates the analysis and investigation results; acceptance moves the case toward **Complete**, rejection sends it back to **Investigation**. Not the same activity as **Adversarial Review**.
-_Avoid_: approval, audit
 
 **Awaiting Input**:
 The platform cannot continue until the **Operator** supplies information or clarification; the case resumes **Investigation** once it arrives.
@@ -217,8 +210,16 @@ _Avoid_: user, analyst, end user
 ## Memory and Knowledge
 
 **Signal Whitelist**:
-An operator-curated list of benign, expected signals; whitelisted signals are logged but open no **Case**.
+An operator-curated list of benign, expected signals; whitelisted signals are logged but open no **Case**. The list is scoped globally, matched semantically against the verbatim signal text, and every suppression is recorded as a **Whitelist Hit**.
 _Avoid_: allowlist, ignore list, suppression list
+
+**Whitelist Hit**:
+The audit record of a signal that matched the **Signal Whitelist**: it was received, recognised as benign, logged, and deliberately not investigated. A hit is evidence of a decision, never a **Case**.
+_Avoid_: suppression, drop, discard
+
+**Fail-Open**:
+The stance of the **Signal Whitelist** and other non-trust components: if the component cannot do its job — no embedding, store unreachable — the **Signal** continues to normal investigation. Only the trust boundaries (**Provenance**, **Safety Gate**) fail closed.
+_Avoid_: permissive, silent failure
 
 **Pattern Memory**:
 The platform's memory of past cases — how a signal looked and how its case resolved. A present signal that matches a past pattern may reuse that conclusion, but only after the **Adversarial Analyst** re-verifies it; a near-miss is investigated fresh.

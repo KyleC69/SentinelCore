@@ -29,6 +29,9 @@ namespace SentinelCore.CaseFlowEngine.Migrations
             modelBuilder.HasSequence<int>("Signal_ID_seq")
                 .HasMin(1L);
 
+            modelBuilder.HasSequence<int>("SignalWhitelist_seq")
+                .HasMin(1L);
+
             modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.ArtifactEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -327,6 +330,9 @@ namespace SentinelCore.CaseFlowEngine.Migrations
                     b.Property<DateTime>("FirstSeen")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("IsWhitelisted")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
@@ -339,6 +345,10 @@ namespace SentinelCore.CaseFlowEngine.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("SignalTextHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -350,6 +360,119 @@ namespace SentinelCore.CaseFlowEngine.Migrations
                         .IsUnique();
 
                     b.ToTable("SignalEntity");
+                });
+
+            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.SignalWhitelistEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AddedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("EmbeddingModelId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("HitCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastHitAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<Microsoft.Data.SqlTypes.SqlVector<float>>("SignalEmbedding")
+                        .HasMaxLength(1024)
+                        .HasColumnType("vector(1024)");
+
+                    b.Property<string>("SignalText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SignalTextHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("SignalWhitelistId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValueSql("NEXT VALUE FOR SignalWhitelist_seq");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_SignalWhitelist");
+
+                    b.HasIndex(new[] { "SignalTextHash" }, "IX_SignalWhitelist_SignalTextHash");
+
+                    b.HasIndex(new[] { "SignalWhitelistId" }, "AK_SignalWhitelist_SignalWhitelistId")
+                        .IsUnique();
+
+                    b.ToTable("SignalWhitelist");
+                });
+
+            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.SignalWhitelistHitEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("DetectedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("EmbeddingModelId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("MatchKind")
+                        .HasColumnType("int");
+
+                    b.Property<double>("MatchScore")
+                        .HasColumnType("float");
+
+                    b.Property<string>("SignalText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SignalWhitelistId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_SignalWhitelistHit");
+
+                    b.HasIndex(new[] { "DetectedAt" }, "IX_SignalWhitelistHit_DetectedAt");
+
+                    b.HasIndex(new[] { "SignalWhitelistId" }, "IX_SignalWhitelistHit_SignalWhitelistId");
+
+                    b.ToTable("SignalWhitelistHit");
                 });
 
             modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.ArtifactEntity", b =>
@@ -432,4 +555,3 @@ namespace SentinelCore.CaseFlowEngine.Migrations
         }
     }
 }
-

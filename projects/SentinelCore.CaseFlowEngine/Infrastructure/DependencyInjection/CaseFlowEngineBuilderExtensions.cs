@@ -70,6 +70,11 @@ public static class CaseFlowEngineBuilderExtensions
         services.RemoveAll<ISignalRepository>();
         services.AddTransient<ISignalRepository, SignalRepository>();
 
+        // Optional whitelist component: its store is always available so the operator can curate the list
+        // even when the workflow gate is disabled.
+        services.RemoveAll<IWhitelistStore>();
+        services.AddTransient<IWhitelistStore, WhitelistStore>();
+
         return services;
     }
 

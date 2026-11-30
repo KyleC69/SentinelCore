@@ -90,7 +90,7 @@ public sealed partial class CaseListViewModel : ObservableObject, INavigationAwa
     /// <summary>
     ///     Available case statuses for the filter combo box.
     /// </summary>
-    public IReadOnlyList<CaseStatus> AvailableStatuses { get; } = Enum.GetValues<CaseStatus>().Where(s => s != CaseStatus.Initialized).ToList();
+    public IReadOnlyList<CaseStatus> AvailableStatuses { get; } = Enum.GetValues<CaseStatus>().ToList();
 
 
 

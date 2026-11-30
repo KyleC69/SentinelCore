@@ -76,7 +76,7 @@ public sealed partial class NewCaseExecutor : Executor
 
 
     /// <summary>
-    ///     Handles the creation of a new case from a signal hypothesis.
+    ///     Handles the creation of a new case from a signal.
     ///     Provides uniform cross-cutting concerns: logging, null validation,
     ///     cooperative cancellation propagation, and structured error handling.
     /// </summary>
@@ -89,26 +89,21 @@ public sealed partial class NewCaseExecutor : Executor
     {
 
         using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-
         Throw.IfNull(message);
 
         // --- Status: Executor start ---
         _reporter.ReportInfo($"[{Name}] Starting execution.");
 
-        // --- Save Envelope to state ---
-        // await context.QueueStateUpdateAsync(WorkFlowStateKeys.PROMPT, envelope, "SharedState", cancellationToken).ConfigureAwait(false);
-        // _reporter.ReportDebug($"[{Name}] Saved envelope to state: {envelope}");
-
         try
         {
             Case? result = await ProcessCaseAsync(message, context, cancellationToken).ConfigureAwait(false);
-            if (!ReferenceEquals(result, null))
+            if (result != null)
             {
-                //       envelope.Case = result;
+                _reporter.ReportInfo($"New case generation completed for case ID: {result.Id}.");
             }
 
-            //   await context.SendMessageAsync(message, cancellationToken);
+            await context.YieldOutputAsync(message, cancellationToken).ConfigureAwait(false);
+
 
         }
         catch (OperationCanceledException)
@@ -148,18 +143,9 @@ public sealed partial class NewCaseExecutor : Executor
             {
                 Signal sig = new(message.Text, "UIPrompt");
 
-
-                // Create a new case using the prompt text as the initial signal. Set the source to "UIPrompt" to indicate it originated from the user interface instead of an automated system
                 int caseId = await _caseEng.CreateCaseAsync(sig, cancellationToken).ConfigureAwait(false);
-
-                // Starts new case, saves caseid to context.
-                // Log action and publish to UI.
                 _reporter.ReportInfo($"Case created with ID: {caseId}.");
                 Case? caseFile = await _caseEng.GetCaseByIdAsync(caseId, cancellationToken).ConfigureAwait(false);
-
-
-
-                // Set caseid so it can be picked up by future steps.
                 await context.QueueStateUpdateAsync(WorkFlowStateKeys.CASE_ID, caseFile?.Id, "SharedState", cancellationToken).ConfigureAwait(false);
 
                 return caseFile;

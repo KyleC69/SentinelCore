@@ -24,6 +24,7 @@ using SentinelCore.Orchestrations.Agents.Core.Tools;
 using SentinelCore.Orchestrations.Agents.Middleware;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
+using SentinelCore.Orchestrations.Infrastructure.Embeddings;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
 using SentinelCore.Orchestrations.Services;
@@ -87,11 +88,28 @@ public static class SentinelCoreServiceExtensions
                     opt.OrchestrationType = options.OrchestrationType;
                     opt.SqlConnectionString = options.SqlConnectionString;
 
+                    opt.SafetyEngine = options.SafetyEngine;
+                    opt.SignalWhitelist = options.SignalWhitelist;
+
                     foreach (KeyValuePair<ModelTier, ModelProfile> entry in options.TierModels)
                     {
                         opt.TierModels[entry.Key] = entry.Value;
                     }
                 });
+
+        // -- Optional signal whitelist component --
+        // The options are bound by name so the workflow gate, the embedder, and the admin service all read
+        // the same settings instance. The component is inert when Enabled is false.
+        services.Configure<SignalWhitelistOptions>(opt =>
+        {
+            opt.Enabled = options.SignalWhitelist.Enabled;
+            opt.SimilarityThreshold = options.SignalWhitelist.SimilarityThreshold;
+            opt.EmbeddingModelId = options.SignalWhitelist.EmbeddingModelId;
+            opt.EmbeddingEndpoint = options.SignalWhitelist.EmbeddingEndpoint;
+            opt.OperatorIdentity = options.SignalWhitelist.OperatorIdentity;
+        });
+        services.AddSingleton<ISignalEmbedder, OllamaSignalEmbedder>();
+        services.AddTransient<IWhitelistAdminService, WhitelistAdminService>();
 
         // -- Always-on core services --
 

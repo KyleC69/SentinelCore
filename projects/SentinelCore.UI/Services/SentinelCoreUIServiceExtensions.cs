@@ -54,6 +54,7 @@ public static class SentinelCoreUiServiceExtensions
         services.AddTransient<CreateCaseViewModel>();
         services.AddTransient<McpServersViewModel>();
         services.AddTransient<ModelConfigViewModel>();
+        services.AddTransient<SignalWhitelistViewModel>();
 
         // Views (each page is resolved from DI so its ViewModel is injected)
         services.AddTransient<CoreChatPage>();
@@ -62,6 +63,7 @@ public static class SentinelCoreUiServiceExtensions
         services.AddTransient<CreateCasePage>();
         services.AddTransient<McpServersPage>();
         services.AddTransient<ModelConfigPage>();
+        services.AddTransient<SignalWhitelistPage>();
 
         // Navigation — ViewLocator holds the ViewModel→Page type map
         Dictionary<string, Type> pageTypeMap = new()
@@ -71,7 +73,8 @@ public static class SentinelCoreUiServiceExtensions
                 [typeof(CaseDetailViewModel).FullName!] = typeof(CaseDetailPage),
                 [typeof(CreateCaseViewModel).FullName!] = typeof(CreateCasePage),
                 [typeof(McpServersViewModel).FullName!] = typeof(McpServersPage),
-                [typeof(ModelConfigViewModel).FullName!] = typeof(ModelConfigPage)
+                [typeof(ModelConfigViewModel).FullName!] = typeof(ModelConfigPage),
+                [typeof(SignalWhitelistViewModel).FullName!] = typeof(SignalWhitelistPage)
         };
 
         services.AddSingleton<IViewLocator>(sp => new ViewLocator(sp, pageTypeMap));

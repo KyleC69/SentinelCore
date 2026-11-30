@@ -44,6 +44,7 @@ public static class SignalMappingExtensions
                 SignalText = entity.SignalText ?? string.Empty,
                 Source = entity.Source ?? string.Empty,
                 Notes = entity.Notes ?? string.Empty,
+                IsWhitelisted = entity.IsWhitelisted,
                 Timestamp = entity.FirstSeen
         };
     }
@@ -60,6 +61,10 @@ public static class SignalMappingExtensions
     /// </summary>
     /// <param name="signal">The source signal DTO to map from.</param>
     /// <returns>A new <see cref="SignalEntity" /> populated with values from <paramref name="signal" />.</returns>
+    /// <remarks>
+    ///     The signal text is copied verbatim. The fingerprint is a derived value stored alongside it so the
+    ///     whitelist can recognise the exact same signal later without normalising the text itself.
+    /// </remarks>
     public static SignalEntity ToEntity(this Signal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
@@ -69,6 +74,8 @@ public static class SignalMappingExtensions
                 Id = signal.Id,
                 CaseId = 0, // or map if the contract exposes CaseId
                 SignalText = signal.SignalText,
+                SignalTextHash = SignalTextFingerprint.Compute(signal.SignalText),
+                IsWhitelisted = signal.IsWhitelisted,
                 Source = signal.Source,
                 FirstSeen = signal.Timestamp,
                 Notes = signal.Notes

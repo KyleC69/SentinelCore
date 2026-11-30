@@ -355,10 +355,11 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // messages yield a user-visible notice and end here — they never reach a model.
         WorkflowBuilder builder = new(executors.ProvenanceGateExecutor);
 
+        // WIP: Reseach combinining multiple safety checks into a single step for efficiency
         builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SafetyExecutor, ProvenanceGatePassed); // only validated messages continue
         builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.SafetyReviewExecutor, SafetyReviewRequired); // flagged or unverdict messages are held for review
-        builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.WhiteListExecutor, SafetyApproved); // approved messages continue to the whitelist
-        builder.AddEdge(executors.WhiteListExecutor, executors.PatternCheckExecutor);
+        builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.WhiteListExecutor, SafetyApproved); // WIP: approved messages continue to the whitelist
+        builder.AddEdge<ChatMessage>(executors.WhiteListExecutor, executors.PatternCheckExecutor, WhiteListNotSuppressed); // WIP: a whitelisted signal is logged and dead-ends; only non-suppressed signals continue
         builder.AddEdge(executors.PatternCheckExecutor, executors.SecurityGate); // Check whitelist for pattern - Operator created list to ignore
 
         builder.AddEdge(executors.SafetyReviewExecutor, executors.EscalatedExecutor);
@@ -366,20 +367,20 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         /* -- ------- Chat-type routing -------------------------
          *
-         * TheCoreSwitchExec has re-validated provenance at the model boundary. ChatTypeRouterExecutor
+         * ChatTypeRouterExecutor
          * selects the branch deterministically from the host-stamped chat type (no model contact), so a
          * non-investigation message can never fall into case creation and an investigation request can
          * never be silently answered from memory. A null return (missing/unrecognised type) dead-ends.
          */
         builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.ChatTypeRouterExecutor, ProvenanceGatePassed); // message passed the model-boundary integrity re-check; null (quarantined) dead-ends
         builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, directAnswerAgentExec, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Chat))); // TheCore direct answer branch
-        builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, executors.SignalClassifierExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
+        builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, executors.NewCaseExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
 
         // -- ------- Investigate Branch -------------------------
-        //Open case send to TheCore
-        builder.AddEdge(executors.SignalClassifierExecutor, executors.NewCaseExecutor) // TheCore generate the initial hypothesis objective
-                .AddEdge(executors.NewCaseExecutor, subWorkflowExecutor) // NewCase creates a new case and sends objective to the sub-workflow for evidence gathering
-                .AddEdge(subWorkflowExecutor, executors.PersistEvidenceExecutor); // Sub-workflow evidence gathering Magnetic orchestration
+        //Open case send to the
+        builder.AddEdge(executors.NewCaseExecutor, executors.SignalClassifierExecutor) // The classifier generates a summary of the signal.
+                .AddEdge(executors.SignalClassifierExecutor, subWorkflowExecutor) // Next step: sub-workflow for evidence gathering
+                .AddEdge(subWorkflowExecutor, executors.PersistEvidenceExecutor); // WIP: Evidence persistence after sub-workflow completion
 
 
 
@@ -583,6 +584,22 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <param name="output">The output produced by a provenance-validating executor.</param>
     /// <returns><c>true</c> when the message was validated and may proceed.</returns>
     private static bool ProvenanceGatePassed(object? output) => output is not null;
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Condition for the whitelist edge. The whitelist gate returns the message when the signal is not
+    ///     whitelisted and <see langword="null" /> when the operator has declared it benign, so a suppressed
+    ///     signal dead-ends instead of opening a case.
+    /// </summary>
+    /// <param name="output">The output produced by <see cref="WhiteListExecutor" />.</param>
+    /// <returns><c>true</c> when the signal was not suppressed and may proceed.</returns>
+    private static bool WhiteListNotSuppressed(object? output) => output is not null;
 
 
 

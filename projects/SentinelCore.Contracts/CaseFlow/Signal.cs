@@ -48,10 +48,21 @@ public sealed class Signal
 
 
     public int Id { get; set; }
+
+    /// <summary>
+    ///     Whether this signal is on the operator's signal whitelist. A whitelisted signal is logged and audited
+    ///     but never opens a <c>Case</c>.
+    /// </summary>
+    public bool IsWhitelisted { get; set; }
+
     public string Notes { get; set; }
     public string OrigPrompt { get; set; }
     public int SignalId { get; set; }
 
+    /// <summary>
+    ///     The signal text exactly as received from its source. This value is never normalized, summarized,
+    ///     or rewritten by a model — it is the source of truth for matching and audit.
+    /// </summary>
     public string SignalText { get; set; }
 
     public string Source { get; set; }

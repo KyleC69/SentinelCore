@@ -87,22 +87,19 @@ public sealed partial class SignalClassifierExecutor : Executor
         _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.ForJsonSchema<InvestigationObjective>(), token);
         Throw.IfNull(_agent);
 
-        AgentSession session = await _agent.CreateSessionAsync(token);
-        string classify = "The following signal should be classified and an InvestigationObjective should be generated based on its content. Provide as much information as you can on the signal, and be sure to respond with a Json object, no wrapping or additional commentary allowed.";
 
-        msgs.Add(new ChatMessage(ChatRole.Assistant, classify));
-        msgs.Add(message);
 
         // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
         await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", token).ConfigureAwait(false);
 
         // Use the AI agent to generate an initial InvestigationObjective from the message
         // Classifier will extrapolate the signal and generate an objective based on the message content.
-        AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(msgs, session, null, null, token).WaitAsync(WorkflowBase.AgentCallTimeout, token);
+        var session = await _agent.CreateSessionAsync(token);
+        AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(message, session, null, null, token).WaitAsync(WorkflowBase.AgentCallTimeout, token);
 
         await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Classifier agent responded with the investigation objective.", token).ConfigureAwait(false);
 
-        if (response.Result.OriginalSignal.IsWhiteSpace() || response.Result.OriginalSignal == null)
+        if (response.Result.OriginalSignal.IsWhiteSpace())
         {
             _reporter.ReportError($"Failed to generate InvestigationObjective from message: {message.Text}");
             var errmsg = new ChatMessage(ChatRole.Assistant, $"Failed to generate InvestigationObjective from message: {message.Text}");
@@ -110,8 +107,10 @@ public sealed partial class SignalClassifierExecutor : Executor
             return errmsg;
         }
 
+// Stamp internal messasge for tracking and provenance within the workflow
         ChatMessage msg = new(ChatRole.User, response.Text);
         msg.WithMessageSource(SentinelSources.Internal);
+        //Yield the internal message to the workflow context for use in subsequent workflow steps
         await context.YieldOutputAsync(msg, token);
         await context.SendMessageAsync(new TurnToken(true), cancellationToken: token);
         return msg;
