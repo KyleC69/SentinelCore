@@ -21,7 +21,7 @@ Detailed strategies for finding code, tracing execution paths, and answering com
 
 ### Question: "Where is the Manager agent?"
 
-1. Manager preset comes from `AgentPresetDefinition` (via `ISentinelAgentFactory`) — **the Manager must have zero tools** (PL-3)
+1. Manager preset comes from `AgentPresetDefinition` (via `ISentinelAgentFactory`) — **the Manager must have zero tools**
 2. `Orchestrations\Orchestrations\ApprovalBasedManager.cs` — `RoundRobinGroupChatManager` subclass (approval gate)
 3. Manager prompts: `Orchestrations\Orchestrations\MagenticDefaultPrompts.cs` and `MagenticPromptOverrides.cs`
 4. The Manager's **team workflow** is built with MAF `MagenticWorkflowBuilder` inside `Orchestrations\Workflows\TheCoreWorkflow.cs` (workers: evidence collector, adversarial analyst, researcher, final report writer)
@@ -46,7 +46,7 @@ AgentPresetDefinition (immutable preset)
       → ChatClientAgent(chatClient, options) → AIAgent
 ```
 
-**Key rule**: Never construct `ChatClientAgent` directly. Always go through `ISentinelAgentFactory` with an `AgentPresetDefinition` (PL-3). Presets may be overridden at the call site for instructions, tools, and response format.
+**Key rule**: Never construct `ChatClientAgent` directly. Always go through `ISentinelAgentFactory` with an `AgentPresetDefinition`. Presets may be overridden at the call site for instructions, tools, and response format.
 
 ---
 
@@ -267,7 +267,7 @@ Two layers of middleware exist:
 | Tool groups and selection | `docs\ToolingComponent.md` + `SentinelCore.MCPTools\Docs\ToolingComponent.md` |
 | MCP server spec | `SentinelCore.MCPTools\Docs\MCPServerToolStandardSpecification.md` |
 | Terminology | `.github\instructions\ProjectTerminology.instructions.md` or `docs\ProjectTerminology.md` |
-| Architectural rules | `.github\instructions\drift-prevention.instructions.md` + `architecture\pattern-lock.md` (authoritative) |
+| Architectural rules | `.github\agents\SentinelCore.agent.md` (Architectural Invariants) — verify each against local source |
 | ADRs | `docs\ADR\` (001–008) |
 | Case management | `docs\CaseManagement.md` |
 | Example case schema | `docs\ExampleCaseSchema.md` |

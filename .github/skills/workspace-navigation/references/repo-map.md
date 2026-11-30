@@ -122,7 +122,7 @@ SentinelCore.Orchestrations/
 │   ├── IChatClientFactory.cs          # Chat client factory interface
 │   ├── IOrchestration.cs              # Orchestration interface (BuildWorkflow, ExecuteAsync)
 │   ├── IOrchestrationControl.cs       # Control interface for investigations
-│   └── ISentinelAgentFactory.cs       # THE agent factory contract — all agents via presets (PL-3)
+ │   └── ISentinelAgentFactory.cs       # THE agent factory contract — all agents via presets
 ├── Agents/
 │   ├── AgentInstructionConstants.cs   # Static role instruction texts
 │   ├── ModelResolver.cs               # Resolves ModelProfile per tier/role
@@ -159,7 +159,7 @@ SentinelCore.Orchestrations/
 │   ├── SentinelCoreWorkflowException.cs
 │   └── SentinelOrchestrationException.cs
 ├── Infrastructure/
-│   ├── Attributes.cs                  # [YieldsOutput], [MessageHandler], etc. (PL-9)
+ │   ├── Attributes.cs                  # [YieldsOutput], [MessageHandler], etc.
 │   ├── CustomMAFFormatter.cs          # Log/message formatting helpers
 │   ├── Diagnostics/                   # Diagnostic helpers
 │   ├── InvestigationObjective.cs      # DTO
@@ -231,7 +231,7 @@ SentinelCore.Orchestrations/
 
 > **Notes:**
 > - `Tools/` no longer exists under Orchestrations — all Windows diagnostic tools moved to `SentinelCore.MCPTools` (delivered via MCP server).
-> - `AgentRole.cs`, `AgentProfile.cs`, `AgentProfileBuilder.cs`, `AgentMiddlewarePipeline.cs`, `TheCoreRunner.cs`, `ModelNoiseSafety.cs`, `SentinelChatClientBuilderExtensions.cs`, `CaseGenerator.cs`, and `ToolRegistry.cs` have been removed or moved: construction now goes through `AgentPresetDefinition` + `SentinelAgentFactory` per PL-3.
+> - `AgentRole.cs`, `AgentProfile.cs`, `AgentProfileBuilder.cs`, `AgentMiddlewarePipeline.cs`, `TheCoreRunner.cs`, `ModelNoiseSafety.cs`, `SentinelChatClientBuilderExtensions.cs`, `CaseGenerator.cs`, and `ToolRegistry.cs` have been removed or moved: construction now goes through `AgentPresetDefinition` + `SentinelAgentFactory`.
 > - `MagneticOrchestration.cs` no longer exists — the Manager runs a MAF `MagenticWorkflowBuilder` group (see `TheCoreWorkflow.cs`) with `ApprovalBasedManager`.
 > - `CoreRoutingDecision.cs` was replaced by `NextStep.cs` and `Models\CoreSwitchDecision.cs`.
 
@@ -333,7 +333,7 @@ SentinelCoreService/
 
 **Path**: `F:\Solutions\SentinelCoreSecurity\` — sibling of the workspace root; **solution member** of `SentinelCore.slnx` via `../SentinelCoreSecurity/SentinelCore.Security.csproj`
 **Type**: Class library | **TFM**: `net10.0` | **Root namespace**: `SentinelCore.Security`
-**Project refs**: → Contracts only (module boundary per PL-1; see ADR-008)
+**Project refs**: → Contracts only (module boundary; see ADR-008)
 
 ```
 SentinelCoreSecurity/
@@ -358,7 +358,7 @@ Executors/
 ├── DirectAnswerExecutor.cs
 ├── EscalatedExecutor.cs
 ├── EvaluationExec.cs
-├── ExecutorEnvelope.cs               # Executor wrapper/envelope (PL-9 support)
+ ├── ExecutorEnvelope.cs               # Executor wrapper/envelope (executor convention support)
 ├── ExecutorTemplate.cs               # Reference template for new executors
 ├── GenerateInvestigationObjective.cs
 ├── HarnessTest.cs
@@ -427,4 +427,4 @@ All in `docs/`:
     └── regression-Test.agent.md       # Regression testing agent
 ```
 
-> **Note:** `.github/prompts/` is empty — the create-adr prompt referenced by `pattern-lock.md` and `create-adr/SKILL.md` does not currently exist.
+> **Note:** `.github/prompts/` is empty — the create-adr prompt referenced by `create-adr/SKILL.md` does not currently exist.

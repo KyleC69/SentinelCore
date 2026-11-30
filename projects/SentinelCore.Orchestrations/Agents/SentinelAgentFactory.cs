@@ -405,7 +405,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="contextProviders">The context providers that enrich agent invocations.</param>
     /// <returns>A fully configured <see cref="ChatClientAgent" />.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when a role invariant such as PL-3 is violated.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a role invariant such as the Manager having no tools is violated.</exception>
     private ChatClientAgent BuildChatClientAgent(AgentPreset presetKind, AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
     {
         IReadOnlyList<AITool> tools = ResolveTools(presetKind, preset, toolSelection);
@@ -582,7 +582,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Enforces PL-3: the Manager agent must never be given a toolset.
+    ///     Enforces the Manager role invariant: the Manager agent must never be given a toolset.
     /// </summary>
     /// <param name="presetKind">The preset enum that identifies the agent's role.</param>
     /// <param name="tools">The tools that were resolved for the agent.</param>
@@ -596,7 +596,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     {
         if (presetKind == AgentPreset.ManagerAgent && tools.Count > 0)
         {
-            throw new InvalidOperationException("PL-3 forbids tools on the Manager agent. The Manager only coordinates the magnetic orchestration workflow and must never reason or call tools.");
+            throw new InvalidOperationException("The Manager agent must never carry tools. The Manager only coordinates the magnetic orchestration workflow and must never reason or call tools.");
         }
     }
 

@@ -4,11 +4,13 @@ description: "Create an Architectural Decision Record (ADR) for SentinelCore. Gu
 disable-model-invocation: true
 argument-hint: "ADR title and brief description of the decision"
 ---
+
 Create a new Architectural Decision Record (ADR) for the SentinelCore project.
 
 ## Inputs
 
 The user provides:
+
 - **Title**: A concise decision title (from the prompt argument or chat)
 - **Decision**: What was decided
 - **Rationale**: Why this decision was made
@@ -20,7 +22,7 @@ If any of these are missing, ask the user to provide them before proceeding.
 
 1. **Read the ADR manifest** at `/docs/decisions/ADR-Manifest.md` to find the highest existing ADR number. The next ADR number is that + 1, zero-padded to 4 digits (e.g. `0001`, `0002`).
 
-2. **Read the pattern-lock** at `/architecture/pattern-lock.md` and identify which sections or rules the ADR affects. List them as `violations` in the frontmatter if the decision breaks a locked pattern. If the decision reinforces or adds a pattern, note it in the rationale.
+2. **Check the architectural invariants** in `.github/agents/SentinelCore.agent.md` and confirm each against the local source. List in the `violations` frontmatter any invariant the decision breaks. If the decision reinforces or adds an invariant, note it in the rationale.
 
 3. **Identify affected paths** — search the codebase for files impacted by the decision and list them in the `affected_paths` frontmatter field.
 
@@ -45,11 +47,11 @@ violations: []
 
 # Rationale
 
-{Why this decision was made — reference pattern-lock sections if relevant}
+{Why this decision was made — reference the relevant architectural invariant if applicable}
 
 # Consequences
 
-{Impact on codebase, tests, future work — note any pattern-lock updates needed}
+{Impact on codebase, tests, future work — note any invariant list updates needed}
 ```
 
 5. **Update the ADR manifest** at `/docs/decisions/ADR-Manifest.md` — append a new row to the table:
@@ -61,5 +63,5 @@ violations: []
 6. **Report back** to the user:
    - The ADR file path created
    - The ADR number and title
-   - Whether it breaks any pattern-lock rules
-   - Whether the pattern-lock needs updating as a follow-up
+   - Whether it breaks any architectural invariants
+   - Whether the invariant list needs updating as a follow-up

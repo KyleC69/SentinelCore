@@ -183,7 +183,7 @@ namespace SentinelCore.CaseFlowEngine.Migrations
                     b.ToTable("EvidenceEntity");
                 });
 
-            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjective", b =>
+            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjectiveEntity", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -488,7 +488,7 @@ namespace SentinelCore.CaseFlowEngine.Migrations
 
             modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.CaseEntity", b =>
                 {
-                    b.HasOne("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjective", "InvestigationObjective")
+                    b.HasOne("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjectiveEntity", "InvestigationObjective")
                         .WithOne("CaseEntity")
                         .HasForeignKey("SentinelCore.CaseFlowEngine.DBEntities.CaseEntity", "InvestigationObjectiveId");
 
@@ -542,7 +542,7 @@ namespace SentinelCore.CaseFlowEngine.Migrations
                     b.Navigation("RemediationEntities");
                 });
 
-            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjective", b =>
+            modelBuilder.Entity("SentinelCore.CaseFlowEngine.DBEntities.InvestigationObjectiveEntity", b =>
                 {
                     b.Navigation("CaseEntity");
                 });

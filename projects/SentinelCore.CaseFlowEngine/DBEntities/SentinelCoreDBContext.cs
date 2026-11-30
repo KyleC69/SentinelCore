@@ -53,8 +53,6 @@ public partial class SentinelCoreDBContext : DbContext
 
     public virtual DbSet<EvidenceEntity> EvidenceEntities { get; set; }
 
-    public virtual DbSet<InvestigationObjective> InvestigationObjectives { get; set; }
-
 
     public virtual DbSet<PatternMemoryEntity> PatternMemoryEntities { get; set; }
 

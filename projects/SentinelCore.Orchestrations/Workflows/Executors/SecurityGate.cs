@@ -23,7 +23,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 /// <summary>
 ///     Model-boundary provenance re-check for The Core graph. Runs after the safety, pattern, and whitelist filters
-///     and immediately before routing, re-verifying message integrity (PL-10) without consuming the nonce — the entry
+///     and immediately before routing, re-verifying message integrity without consuming the nonce — the entry
 ///     gate already consumed it. Validated messages are forwarded unchanged; rejected messages are quarantined
 ///     unchanged, a rejection notice is yielded to the UI, and <see langword="null" /> is returned so no outgoing
 ///     conditional edge matches and the message dead-ends. Fail-closed by design.

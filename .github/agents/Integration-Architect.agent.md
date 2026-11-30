@@ -97,12 +97,15 @@ Only report risks that are relevant to the request.
 Choose the most appropriate approach:
 
 #### Extend
+
 The existing component already owns the responsibility.
 
 #### Compose
+
 A new collaborator supports existing functionality through established extension points.
 
 #### Add
+
 A genuinely new capability that requires a dedicated implementation path.
 
 Explain why the chosen option is preferable and summarize alternatives that were considered.
@@ -125,17 +128,17 @@ The roadmap should allow progress to be validated incrementally instead of requi
 
 Consider these categories when relevant:
 
-| Category | What to Watch For |
-|-----------|------------------|
-| Layer Boundaries | Dependencies crossing architectural layers in the wrong direction |
-| Duplicate Functionality | Existing capabilities being recreated elsewhere |
-| Registration & Configuration | Features that rely on special setup or inconsistent configuration |
-| Contract Changes | Interfaces, DTOs, or APIs changing in ways that affect other consumers |
-| Hidden Dependencies | Optional components becoming required |
-| Orchestration Complexity | New coordination logic creating unnecessary coupling |
-| Reliability | Error handling, cancellation, reporting, or observability concerns |
-| Testing Gaps | Behavior that becomes difficult to validate independently |
-| Framework Compatibility | Reliance on unverified or evolving framework features |
+| Category                     | What to Watch For                                                      |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| Layer Boundaries             | Dependencies crossing architectural layers in the wrong direction      |
+| Duplicate Functionality      | Existing capabilities being recreated elsewhere                        |
+| Registration & Configuration | Features that rely on special setup or inconsistent configuration      |
+| Contract Changes             | Interfaces, DTOs, or APIs changing in ways that affect other consumers |
+| Hidden Dependencies          | Optional components becoming required                                  |
+| Orchestration Complexity     | New coordination logic creating unnecessary coupling                   |
+| Reliability                  | Error handling, cancellation, reporting, or observability concerns     |
+| Testing Gaps                 | Behavior that becomes difficult to validate independently              |
+| Framework Compatibility      | Reliance on unverified or evolving framework features                  |
 
 Only include findings that are applicable to the current request.
 
@@ -145,10 +148,12 @@ Only include findings that are applicable to the current request.
 
 When working within SentinelCore, review these resources before providing recommendations:
 
-- `SentinelCore/architecture/pattern-lock.md` (authoritative architectural patterns)
-- `.github/instructions/drift-prevention.instructions.md`
-- `.github/instructions/ProjectTerminology.instructions.md`
-- `SentinelCore/docs/SolutionArchitecture.md`
+- `SentinelCore/.github/copilot-instructions.md` (core conventions and design principles)
+- `SentinelCore/GLOSSARY.md` (canonical domain vocabulary)
+- `SentinelCore/docs/agents/domain.md` (how domain documentation is consumed)
+- The implementation itself in `SentinelCore/projects/` — the adjacent code is the authority
+
+Read local files only. Never use the git remote for any purpose unless the user explicitly instructs it.
 
 Key architectural expectations include:
 
@@ -177,17 +182,17 @@ Provide repository evidence showing how the relevant functionality currently ope
 ### 3. Impact Assessment
 
 | Component | Dependency Area | Risk Level | Notes |
-|------------|----------------|------------|-------|
+| --------- | --------------- | ---------- | ----- |
 
 ### 4. Recommended Approach
 
 | Responsibility | Recommendation | Target Area | Alternatives Considered |
-|---------------|---------------|-------------|------------------------|
+| -------------- | -------------- | ----------- | ----------------------- |
 
 ### 5. Risks & Considerations
 
 | Risk | Why It Matters | Impact | Mitigation | Confidence |
-|------|---------------|--------|------------|------------|
+| ---- | -------------- | ------ | ---------- | ---------- |
 
 ### 6. Implementation Roadmap
 

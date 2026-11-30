@@ -36,7 +36,12 @@ using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;
 
+
+
+
 #pragma warning disable MAAI001
+
+
 
 
 namespace SentinelCore.UI;
@@ -113,13 +118,13 @@ public sealed partial class App
         // without configuration are gated at the factory.
         SentinelCoreSettings sentinelSettings = new()
         {
-            SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
-            TraceEnabled = true,
-            ChatClientLoggingEnabled = false,
-            OpenTelemetryTracingEnabled = true,
-            OpenTelemetryLoggingEnabled = false,
-            TraceLogLevel = LogLevel.Trace,
-            OrchestrationType = OrchestrationType.TheCore
+                SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
+                TraceEnabled = true,
+                ChatClientLoggingEnabled = false,
+                OpenTelemetryTracingEnabled = true,
+                OpenTelemetryLoggingEnabled = false,
+                TraceLogLevel = LogLevel.Trace,
+                OrchestrationType = OrchestrationType.TheCore
         };
 
         // Seed Model profile cards from persisted configuration document so the
@@ -140,7 +145,7 @@ public sealed partial class App
 
 
 
-        // Case Flow Engine — optional module (PL-4/PL-5). The UI host opts in to the
+        // Case Flow Engine — optional module. The UI host opts in to the
         // real EF Core-backed engine; this overload also registers the DbContext factory
         // it requires, so the host never references EF entity or context types.
         services.AddCaseFlowEngine(Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty);
@@ -184,14 +189,7 @@ public sealed partial class App
 #pragma warning disable MAAI001 // OpenTelemetryAgent.DefaultSourceName is experimental but is the only public accessor for the name.
     private static TracerProvider CreateTracerProvider()
     {
-        return Sdk.CreateTracerProviderBuilder()
-                .SetResourceBuilder(SentinelCoreDiagnostics.CreateResourceBuilder())
-                .AddSource(SentinelCoreDiagnostics.ActivitySourceName)
-                .AddSource(SentinelCoreDiagnostics.ExecutorsActivitySourceName)
-                .AddSource(OpenTelemetryAgent.DefaultSourceName)
-                .AddConsoleExporter()
-                .AddInstrumentation(Sdk.CreateMeterProviderBuilder())
-                .Build();
+        return Sdk.CreateTracerProviderBuilder().SetResourceBuilder(SentinelCoreDiagnostics.CreateResourceBuilder()).AddSource(SentinelCoreDiagnostics.ActivitySourceName).AddSource(SentinelCoreDiagnostics.ExecutorsActivitySourceName).AddSource(OpenTelemetryAgent.DefaultSourceName).AddConsoleExporter().AddInstrumentation(Sdk.CreateMeterProviderBuilder()).Build();
     }
 #pragma warning restore MAAI001
 
@@ -548,7 +546,6 @@ public sealed partial class App
 
                     logging.SetMinimumLevel(LogLevel.Trace);
                 })
-
                 .Build();
 
 

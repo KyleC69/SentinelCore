@@ -13,7 +13,7 @@
 // Copy the pattern into a new executor file and replace TIn/TOut with your
 // actual message types, then implement ProcessMessageAsync with domain logic.
 //
-// MANDATORY CONVENTION (see pattern-lock PL-9):
+// MANDATORY CONVENTION (every executor in this folder follows this shape):
 //
 //   1. Class extends Executor (non-generic, no type params).
 //   2. [YieldsOutput(typeof(TOut))] on the class for compile-time type validation.
