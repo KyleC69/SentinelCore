@@ -8,7 +8,7 @@
 
 [The problem](#the-problem) · [How it works](#how-it-works) · [Why it is different](#what-makes-sentinel-core-different) · [Where we are](#where-we-are-today) · [For engineers](#for-engineers)
 
-![The Sentinel Core investigation console](assets/ChatWindow.png)
+
 
 </div>
 
@@ -82,7 +82,7 @@ This is the part that matters most. A leading explanation is not accepted becaus
 **5. You get a report, not a verdict.**
 What happened. What supports that conclusion. What argues against it. What is still unknown. And, where possible, what to do next.
 
-Then a human decides. Always. Sentinel Core will never make a change to your systems on its own. It investigates, it recommends, it never acts. 
+Then a human decides. Always. Sentinel Core will never make a change to your systems on its own. It investigates, it recommends, it never acts.
 
 > **A successful investigation is not one that always finds a root cause.** It is one that accurately characterises the evidence, states its uncertainty honestly, and gives you a defensible basis for action. "Inconclusive" is a valid — and respected — outcome.
 
@@ -167,11 +167,11 @@ Sentinel Core is a **working early-stage platform**, not a finished commercial p
 **In active development**
 
 - **Knowledge retrieval** — keyword and fuzzy search are live; vector search is designed and waiting on an embedding provider
-- **Pattern memory** — Sentinel Core learns from every case, by saving every case report with details and creates searchable index vectors that allows the system to bypass investigations when the parameters match, this saves your token costs and storage overhead. The case details are passed on and verified by the adversarial analyst before giving the report to operator. No guess work is acceptable. If a parameter is slightly off from a past case it is run through the team again. So the system does not learn from incorrect conclusions. 
+- **Pattern memory** — Sentinel Core learns from every case, by saving every case report with details and creates searchable index vectors that allows the system to bypass investigations when the parameters match, this saves your token costs and storage overhead. The case details are passed on and verified by the adversarial analyst before giving the report to operator. No guess work is acceptable. If a parameter is slightly off from a past case it is run through the team again. So the system does not learn from incorrect conclusions.
 - **Safety hardening** — rules evaluate correctly, but the block-routing path is not yet fully wired. This is a known gap and is prioritised, not hidden
 - **Persistence and packaging** — database-backed case storage is in place; installer and deployment experience are not, schema is still evolving
 - **Operator defined signal whitelisting** - Does your environment produce signals that are benign or expected? You can define a list of those signals so that they are logged but no case opens.
-- **Alternate Orchestration Strategies** - The current orchestration strategy is a single team of agents. Framework is in place for multiple ochestration patterns, patterns themselves are not. We may include one or two others if time permits. To keep local model requirements low, agent operations are serialized and not parallelized. 
+- **Alternate Orchestration Strategies** - The current orchestration strategy is a single team of agents. Framework is in place for multiple ochestration patterns, patterns themselves are not. We may include one or two others if time permits. To keep local model requirements low, agent operations are serialized and not parallelized.
 
 ---
 
