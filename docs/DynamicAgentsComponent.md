@@ -619,7 +619,7 @@ public sealed class ModelSettings
 ## Version History
 
 | Version | Date | Author | Changes |
-|---------|------|--------|---------|
+| --------- | ------ | -------- | --------- |
 | v1.0 | 2025-07-18 | Kyle | Initial documentation from source code analysis |
 | 2.0.0 | unknown | unknown | Added the verified preset/factory construction summary and classified the removed spec/builder pipeline as historical. |
 | 2.0.1 | unknown | Kyle Crowder | Aligned with source: expanded the preset summary to all ten `AgentPreset` values and corrected the chat-client factory claim — every declared `ModelProfile.ModelProvider` has an active constructor. |

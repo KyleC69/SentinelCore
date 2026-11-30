@@ -39,7 +39,6 @@ The Orchestrations project supplies a small set of in-process `AIFunction` tools
   definition. Tool names can change by the MCP server without notice, but the preset definition
   always resolves the correct tools for the agent from the group names it declares.
 
-
 ---
 
 ## Architecture Position
@@ -69,8 +68,8 @@ The Orchestrations project supplies a small set of in-process `AIFunction` tools
 │  │    selection != null  → override (replaces, never unions)      │  │
 │  └────────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────────┘
-							  ▲
-							  │ IMpcServerRegistry.GetToolsFromCache()
+         ▲
+         │ IMpcServerRegistry.GetToolsFromCache()
 ┌──────────────────────────────────────────────────────────────────────┐
 │  McpServerRegistry  — StartAsync completes discovery before returning │
 └──────────────────────────────────────────────────────────────────────┘

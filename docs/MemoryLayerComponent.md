@@ -410,7 +410,7 @@ public interface IEmbeddingService
 ## Version History
 
 | Version | Date | Author | Changes |
-|---------|------|--------|---------|
+| --------- | ------ | -------- | --------- |
 | v1.0 | 2025-07-18 | Kyle | Initial documentation from source code analysis |
 | 2.0.0 | unknown | unknown | Added current implementation caveats for disabled injection, incomplete storage, and non-authoritative target-design sections. |
 | 1.1 | unknown | Kyle Crowder | Aligned with source: `PatternMemoryResult` DTO replaces the `PatternMemory` record, `IPatternMemoryStore` signatures updated to float arrays, pattern-memory embedding columns documented as stored in detail, and the open-item list refreshed to the current store/injection state. |

@@ -193,7 +193,7 @@ public static IServiceCollection AddCaseFlowEngine(this IServiceCollection servi
 ## Version History
 
 | Version | Date | Author | Changes |
-|---------|------|--------|---------|
+| --------- | ------ | -------- | --------- |
 | v1.0 | 2025-07-18 | Kyle | Initial documentation from source code analysis |
 | 2.0.0 | unknown | unknown | Added factory-based context and optional-module status; labeled earlier direct-context and entity examples as non-authoritative. |
 | 2.1.0 | unknown | Kyle Crowder | Replaced the obsolete direct-context samples with the generated seven-DbSet model reference and current `AddCaseFlowEngine` DI registration; documented factory-per-operation lifetimes, pattern-memory embedding columns, real store shapes, and the current open-item list. |

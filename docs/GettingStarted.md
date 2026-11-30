@@ -23,22 +23,22 @@ Create `SentinelCoreSettings` and assign model profiles by `ModelTier`. Agent pr
 ```csharp
 var settings = new SentinelCoreSettings
 {
-	SqlConnectionString = "Server=.;Database=SentinelCore;Integrated Security=true;TrustServerCertificate=true",
-	OrchestrationType = OrchestrationType.TheCore,
-	RagSearch = RagSearchOptions.Default,
-	SafetyEngine = new SafetyEngineSettings { IsEnabled = true },
-	TraceEnabled = true,
-	TraceLogLevel = LogLevel.Trace
+ SqlConnectionString = "Server=.;Database=SentinelCore;Integrated Security=true;TrustServerCertificate=true",
+ OrchestrationType = OrchestrationType.TheCore,
+ RagSearch = RagSearchOptions.Default,
+ SafetyEngine = new SafetyEngineSettings { IsEnabled = true },
+ TraceEnabled = true,
+ TraceLogLevel = LogLevel.Trace
 };
 
 var ollama = new ModelProfile(
-	endpoint: "http://127.0.0.1:11434",
-	modelId: "llama3.2",
-	temperature: 0.2f,
-	maxOutputTokens: 16000,
-	topK: 1,
-	topP: 0.1f,
-	provider: ModelProfile.ModelProvider.Ollama);
+ endpoint: "http://127.0.0.1:11434",
+ modelId: "llama3.2",
+ temperature: 0.2f,
+ maxOutputTokens: 16000,
+ topK: 1,
+ topP: 0.1f,
+ provider: ModelProfile.ModelProvider.Ollama);
 
 settings.TierModels[ModelTier.Core] = ollama;
 settings.TierModels[ModelTier.Manager] = ollama;
@@ -66,13 +66,13 @@ var events = serviceProvider.GetRequiredService<ISentinelCoreEvents>();
 
 events.SentinelOutputEvent += (args) =>
 {
-	// args.AgentName, args.Message, args.ActivityType
-	Console.WriteLine($"[{args.ActivityType}] {args.AgentName}: {args.Message}");
+ // args.AgentName, args.Message, args.ActivityType
+ Console.WriteLine($"[{args.ActivityType}] {args.AgentName}: {args.Message}");
 };
 
 events.ErrorOccurred += (message, exception) =>
 {
-	Console.Error.WriteLine($"ERROR: {message}", exception);
+ Console.Error.WriteLine($"ERROR: {message}", exception);
 };
 ```
 
@@ -84,8 +84,8 @@ var orchestrationControl = serviceProvider.GetRequiredService<IOrchestrationCont
 await orchestrationControl.InitializeOrchestrationAsync(cancellationToken);
 
 IAsyncEnumerable<WorkflowEvent> events = await orchestrationControl.ExecuteStreamingAsync(
-	new ChatMessage(ChatRole.User, "Investigate Event log error 123456"),
-	cancellationToken);
+ new ChatMessage(ChatRole.User, "Investigate Event log error 123456"),
+ cancellationToken);
 ```
 
 `InitializeOrchestrationAsync` is idempotent. Callers consume the returned workflow-event stream to process output and progress.
@@ -97,17 +97,17 @@ IAsyncEnumerable<WorkflowEvent> events = await orchestrationControl.ExecuteStrea
 ```csharp
 public sealed class BusinessHoursRule : ISafetyRule
 {
-	public string Name => "BusinessHours";
-	public string Description => "Blocks high-risk operations outside business hours.";
+ public string Name => "BusinessHours";
+ public string Description => "Blocks high-risk operations outside business hours.";
 
-	public Task<SafetyRuleResult> EvaluateAsync(
-		SafetyEvaluationContext context,
-		CancellationToken cancellationToken = default)
-	{
-		return Task.FromResult(IsOutsideBusinessHours()
-			? SafetyRuleResult.Block(Name, SafetySeverity.High, "Outside approved operating hours.")
-			: SafetyRuleResult.Allow(Name));
-	}
+ public Task<SafetyRuleResult> EvaluateAsync(
+  SafetyEvaluationContext context,
+  CancellationToken cancellationToken = default)
+ {
+  return Task.FromResult(IsOutsideBusinessHours()
+   ? SafetyRuleResult.Block(Name, SafetySeverity.High, "Outside approved operating hours.")
+   : SafetyRuleResult.Allow(Name));
+ }
 }
 
 services.AddSingleton<ISafetyRule, BusinessHoursRule>();
@@ -124,10 +124,10 @@ MCP servers are registered at runtime and their tools are injected into agents b
 var registry = serviceProvider.GetRequiredService<IMcpServerRegistry>();
 
 await registry.RegisterAsync(new McpServerDefinition(
-	id: "windows-toolkit",
-	displayName: "Windows Troubleshooting Toolkit",
-	transportType: McpServerTransportType.Stdio,
-	commandOrEndpoint: "SentinelCore.Mcp.Windows"));
+ id: "windows-toolkit",
+ displayName: "Windows Troubleshooting Toolkit",
+ transportType: McpServerTransportType.Stdio,
+ commandOrEndpoint: "SentinelCore.Mcp.Windows"));
 
 await registry.StartAsync("windows-toolkit", cancellationToken);
 ```
@@ -214,50 +214,50 @@ The `CaseFlowEngine` is the **single owner** of case state. No agent, orchestrat
 
 ```mermaid
 stateDiagram-v2
-	[*] --> Open : CreateCaseAsync(signal)
-	Open --> Analysis
-	Open --> Cancelled
+ [*] --> Open : CreateCaseAsync(signal)
+ Open --> Analysis
+ Open --> Cancelled
 
-	Analysis --> Investigation
-	Analysis --> AwaitingInput
-	Analysis --> Blocked
-	Analysis --> Cancelled
+ Analysis --> Investigation
+ Analysis --> AwaitingInput
+ Analysis --> Blocked
+ Analysis --> Cancelled
 
-	Investigation --> Review
-	Investigation --> AwaitingInput
-	Investigation --> Blocked
-	Investigation --> Escalated
-	Investigation --> Alerted
-	Investigation --> Cancelled
+ Investigation --> Review
+ Investigation --> AwaitingInput
+ Investigation --> Blocked
+ Investigation --> Escalated
+ Investigation --> Alerted
+ Investigation --> Cancelled
 
-	Review --> Complete
-	Review --> Investigation
-	Review --> AwaitingInput
-	Review --> Escalated
-	Review --> Cancelled
+ Review --> Complete
+ Review --> Investigation
+ Review --> AwaitingInput
+ Review --> Escalated
+ Review --> Cancelled
 
-	AwaitingInput --> Investigation
-	AwaitingInput --> Escalated
-	AwaitingInput --> Cancelled
+ AwaitingInput --> Investigation
+ AwaitingInput --> Escalated
+ AwaitingInput --> Cancelled
 
-	Escalated --> Investigation
-	Escalated --> AwaitingInput
-	Escalated --> Blocked
-	Escalated --> Alerted
-	Escalated --> Cancelled
+ Escalated --> Investigation
+ Escalated --> AwaitingInput
+ Escalated --> Blocked
+ Escalated --> Alerted
+ Escalated --> Cancelled
 
-	Alerted --> Escalated
-	Alerted --> Blocked
-	Alerted --> Cancelled
+ Alerted --> Escalated
+ Alerted --> Blocked
+ Alerted --> Cancelled
 
-	Blocked --> AwaitingInput
-	Blocked --> Escalated
-	Blocked --> Alerted
-	Blocked --> Cancelled
+ Blocked --> AwaitingInput
+ Blocked --> Escalated
+ Blocked --> Alerted
+ Blocked --> Cancelled
 
-	Complete --> Closed
-	Cancelled --> Closed
-	Closed --> [*]
+ Complete --> Closed
+ Cancelled --> Closed
+ Closed --> [*]
 ```
 
 Every transition is validated against the `AllowedTransitions` dictionary in `CaseFlowEngine`. The diagram reflects the current transition table. Case identifiers are `int` database identity keys, and `CreateCase`/`CreateCaseAsync` return the created case identifier.
