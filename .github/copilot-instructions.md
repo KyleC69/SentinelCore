@@ -48,26 +48,13 @@ When developing or reviewing code, do not introduce code that may violate establ
 - **Single Responsibility**: Each class should have one clear responsibility.
 - **Encapsulation**: Keep implementation details private and expose only necessary public APIs.
 - **Strong Typing**: Use strong typing to ensure that code is self-documenting and to catch errors at compile time.
-- **Inheritance-based architecture**: Use inheritance-based architecture to encode workflow invariants.
-Shared behavior, required steps, and execution guarantees must be implemented in abstract base classes, not duplicated across derived components.
-Derived classes should only supply variable behavior, never redefine the invariant structure.
 
 ## Version Pinning
 
 This release is intended to be compatible with Windows 10 and .NET 10 Do Not install .NET 11 packages.
 
-## Structural Mandates
 
-Some components in this repository are intended to be optional or add-ons to the original program and must be implemented in a specific way. These components must adhere to the following structural mandates:
-
-- It is mandatory for their seams to be clearly defined. Their implementation must be isolated and cause zero friction for the rest of the system. 
-- They must not introduce any breaking changes to the system when added or when taken out. The system must be able to function without them.
-- They must not introduce any new dependencies to the system.
-- They must be clearly documented as optional components.
-- While working in this repository, you may encounter optional components that are *NOT* implemented according to this mandate, you should take steps to correct any issues you find. If you are unsure, alert the user and explain your findings so a decision can be made. 
-
-
-## Unit Testing 
+## Unit Testing
 
 Generate behavior-focused tests.
 

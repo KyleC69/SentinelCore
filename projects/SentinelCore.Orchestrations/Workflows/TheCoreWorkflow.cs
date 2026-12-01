@@ -343,7 +343,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         ExecutorBinding safetyAgentBinding = _safetyAgent.BindAsExecutor(true);
 
         // ── Create agent executors ─────────────────────────────────────────────────────────────
-        ClassifierAgentExec classifierExec = new(_classifierAgent, _reporter);
+        //ClassifierAgentExec classifierExec = new(_classifierAgent, _reporter);
         // TheCore agent with session
         TheCoreExec theCoreExec = new(_theCoreAgent, _theCoreSession, _reporter);
         DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, _reporter);

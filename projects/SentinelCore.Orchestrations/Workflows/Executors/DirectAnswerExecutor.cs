@@ -31,10 +31,9 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     AgentResponse and yields the resulting text to the workflow via IWorkflowContext.YieldOutputAsync.
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class DirectAnswerExecutor : Executor
+public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 {
     private readonly AIAgent _agent;
-    private readonly ISystemReporter _reporter;
     private readonly AgentSession _session;
 
 
@@ -50,17 +49,13 @@ public sealed partial class DirectAnswerExecutor : Executor
     /// <param name="agent">Model-backed AIAgent used to generate the answer for the workflow step.</param>
     /// <param name="session">The persistent agent session for conversational consistency.</param>
     /// <param name="reporter">ISystemReporter used to emit informational and error reports during execution.</param>
-    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
-
         // Instance of TheCore agent used to generate answers for the workflow step. Must be non-null.
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
 
         // Persistent session for the agent, ensuring conversational context is maintained across invocations. Must be non-null.
         _session = session ?? throw new ArgumentNullException(nameof(session));
-        // ISystemReporter used to emit informational and error reports during execution. Must be non-null.
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        Name = Id;
     }
 
 
@@ -71,21 +66,10 @@ public sealed partial class DirectAnswerExecutor : Executor
 
 
     /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Main executor entry point called by the MAF dispatcher. Provides uniform cross-cutting
-    ///     concerns: logging, null validation, cooperative cancellation propagation, and structured
-    ///     error handling. Domain logic lives in <see cref="ProcessMessageAsync" />.
+    ///     Main executor entry point called by the MAF dispatcher. The canonical executor
+    ///     scaffolding (tracing, reporting, null validation, cancellation propagation, and
+    ///     fallback semantics) is supplied by the <see cref="SentinelExecutorBase" /> envelope;
+    ///     domain logic lives in <see cref="ProcessMessageAsync" />.
     /// </summary>
     /// <param name="input">The <see cref="ChatMessage" /> containing the prompt for the agent.</param>
     /// <param name="context">The <see cref="IWorkflowContext" /> for yielding output.</param>
@@ -97,49 +81,15 @@ public sealed partial class DirectAnswerExecutor : Executor
     ///     fallback message and returns early; it never falls through to a null response dereference.
     /// </remarks>
     [MessageHandler]
-    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
-
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: received prompt message.", cancellationToken).ConfigureAwait(false);
-
-        try
+        return RunAsync<ChatMessage?, ChatMessage?>(input, context, async (ctx, ct) =>
         {
-            if (input is null)
-            {
-                _reporter.ReportWarning($"[{Name}] received null input.");
-                return await YieldFallbackAsync(context, "I am unable to process your request due to missing information.", cancellationToken).ConfigureAwait(false);
-            }
+            // The envelope validated non-null input before invoking this body.
+            ChatMessage answer = await ProcessMessageAsync(input!, ctx, ct).ConfigureAwait(false);
 
-            ChatMessage result = await ProcessMessageAsync(input, context, cancellationToken).ConfigureAwait(false);
-
-            _reporter.ReportInfo($"[{Name}] Completed successfully. Output type: {nameof(ChatMessage)}");
-
-            return result;
-        }
-        catch (TimeoutException timeoutEx)
-        {
-            // The per-call agent budget expired while the caller was still active — a hung agent call, not
-            // a cancellation. Report it and yield the fallback so the run stays alive and visible.
-            _reporter.ReportError($"[{Name}] The agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
-            return await YieldFallbackAsync(context, "The request took too long and was answered with a fallback response.", cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            _reporter.ReportError($"[CRITICAL WORKFLOW ERROR] Failed at {Name}", ex);
-            _reporter.ReportError($"Exception Type: {ex.GetType().Name}", ex);
-            _reporter.ReportError($"Stack Trace: {ex.StackTrace}", ex);
-            return await YieldFallbackAsync(context, "An error occurred while processing your request.", cancellationToken).ConfigureAwait(false);
-        }
+            return answer;
+        }, reason => new ChatMessage(ChatRole.Assistant, reason == FallbackReason.NullInput ? "I am unable to process your request due to missing information." : reason == FallbackReason.Timeout ? "The request took too long and was answered with a fallback response." : "An error occurred while processing your request."), cancellationToken);
     }
 
 
@@ -161,18 +111,18 @@ public sealed partial class DirectAnswerExecutor : Executor
     /// <returns>The agent's answer, or a user-visible fallback message.</returns>
     private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        string prompt = input.Text ?? string.Empty;
+        string prompt = !string.IsNullOrEmpty(input.Text) ? input.Text : string.Empty;
         if (string.IsNullOrWhiteSpace(prompt))
         {
             ChatMessage? storedPrompt = await context.ReadStateAsync<ChatMessage>(WorkFlowStateKeys.PROMPT, "SharedState", cancellationToken).ConfigureAwait(false);
             prompt = storedPrompt?.Text ?? string.Empty;
         }
 
-        _reporter.ReportInfo($"[{Name}] Prompt resolved. Length: {prompt.Length}");
+        Reporter.ReportInfo($"[{Id}] Prompt resolved. Length: {prompt.Length}");
 
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            _reporter.ReportWarning($"[{Name}] had no prompt on the message or in shared state.");
+            Reporter.ReportWarning($"[{Id}] had no prompt on the message or in shared state.");
             return await YieldFallbackAsync(context, "I am unable to provide a response at this time.", cancellationToken).ConfigureAwait(false);
         }
 
@@ -188,15 +138,15 @@ public sealed partial class DirectAnswerExecutor : Executor
         ];
 
         // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking agent for the direct answer (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
+        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Invoking agent for the direct answer (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
 
         AgentResponse agResponse = await _agent.RunAsync(instructions, _session, null, cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
 
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Agent responded with the direct answer.", cancellationToken).ConfigureAwait(false);
+        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Agent responded with the direct answer.", cancellationToken).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(agResponse.Text))
         {
-            _reporter.ReportWarning($"[{Name}] agent returned an empty response.");
+            Reporter.ReportWarning($"[{Id}] agent returned an empty response.");
             return await YieldFallbackAsync(context, "I am unable to provide a response at this time.", cancellationToken).ConfigureAwait(false);
         }
 

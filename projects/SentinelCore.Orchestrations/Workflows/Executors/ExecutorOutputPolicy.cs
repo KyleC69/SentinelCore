@@ -9,7 +9,8 @@
 namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
-
+/// HACK: This class implements a workaround to suppress MAF's automatic yield of message-handler return values.
+/// WHY was this implemented?
 
 
 /// <summary>

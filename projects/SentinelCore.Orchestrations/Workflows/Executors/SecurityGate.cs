@@ -1,6 +1,6 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
-// File:         TheCoreSwitchExec.cs
+// File:         SecurityGate.cs
 // Author: Kyle L. Crowder
 // Build Num:  112518
 
@@ -33,11 +33,10 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     so this executor remains a single-responsibility security check with no model contact.
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class SecurityGate : Executor
+public sealed partial class SecurityGate : SentinelExecutorBase
 {
     private readonly ISentinelSecurityService _provenanceService;
     private readonly IQuarantineStore _quarantineStore;
-    private readonly ISystemReporter _reporter;
 
 
 
@@ -47,31 +46,17 @@ public sealed partial class SecurityGate : Executor
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TheCoreSwitchExec" /> class.
+    ///     Initializes a new instance of the <see cref="SecurityGate" /> class.
     /// </summary>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <param name="provenanceService">The provenance service for model-boundary integrity re-validation.</param>
     /// <param name="quarantineStore">The store receiving messages that fail re-validation, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
-    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
-        Name = Id;
     }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
 
 
 
@@ -96,53 +81,27 @@ public sealed partial class SecurityGate : Executor
     ///     including reporting the issue and yielding an error message to the workflow context.
     /// </remarks>
     [MessageHandler]
-    public async ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+        return RunAsync(message, context, async (ctx, ct) =>
+                {
+                    // The envelope validated non-null input before invoking this body.
+                    ChatMessage inbound = message!;
 
-        // --- Status: Executor start ---
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(ChatMessage)}");
+                    // --- Defense in depth: integrity re-check before routing and any model contact.
+                    // The entry gate already consumed the nonce, so calling Validate here would reject every
+                    // message as a replay — only the non-consuming integrity check runs. ---
+                    if (!ValidateIntegrity(inbound))
+                    {
+                        await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ Message rejected: provenance validation failed. The message has been quarantined.").WithMessageSource(SentinelSources.Internal), ct).ConfigureAwait(false);
+                        return null;
+                    }
 
-        // --- Null validation ---
-        if (message is null)
-        {
-            _reporter.ReportError($"[{Name}] Input message was null.");
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"[{Name}] Input message was null.").WithMessageSource(SentinelSources.Internal), cancellationToken).ConfigureAwait(false);
-            return null;
-        }
+                    Reporter.ReportInfo($"[{Id}] Integrity re-check passed. Forwarding message to the chat-type router.");
 
-        try
-        {
-            // --- Defense in depth: integrity re-check before routing and any model contact.
-            // The entry gate already consumed the nonce, so calling Validate here would reject every
-            // message as a replay — only the non-consuming integrity check runs. ---
-            if (!ValidateIntegrity(message))
-            {
-                await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ Message rejected: provenance validation failed. The message has been quarantined.").WithMessageSource(SentinelSources.Internal), cancellationToken).ConfigureAwait(false);
-                return null;
-            }
-
-            _reporter.ReportInfo($"[{Name}] Integrity re-check passed. Forwarding message to the chat-type router.");
-
-            return message;
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // --- Robust error handling: report, surface to the user, and dead-end ---
-            _reporter.ReportError($"[{Name}] Exception: {ex.Message}", ex);
-
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ An internal error occurred in {Name}: {ex.Message}").WithMessageSource(SentinelSources.Internal), cancellationToken).ConfigureAwait(false);
-
-            _reporter.ReportInfo($"[{Name}] Message not forwarded due to error.");
-            return null;
-        }
+                    return inbound;
+                }, _ => null, // Gate is fail-closed: null dead-ends the message on every failure path.
+                cancellationToken);
     }
 
 
@@ -170,7 +129,7 @@ public sealed partial class SecurityGate : Executor
         catch (Exception ex)
         {
             _quarantineStore.Quarantine(message, ProvenanceFailure.InternalError, $"Integrity validation threw: {ex.Message}");
-            _reporter.ReportError($"[{Name}] Integrity validation threw; message quarantined. {ex.Message}", ex);
+            Reporter.ReportError($"[{Id}] Integrity validation threw; message quarantined. {ex.Message}", ex);
             return false;
         }
 
@@ -180,7 +139,7 @@ public sealed partial class SecurityGate : Executor
         }
 
         _quarantineStore.Quarantine(message, integrity.Failure, integrity.Detail);
-        _reporter.ReportError($"[{Name}] Message quarantined at model boundary. Reason: {integrity.Failure}. Detail: {integrity.Detail}");
+        Reporter.ReportError($"[{Id}] Message quarantined at model boundary. Reason: {integrity.Failure}. Detail: {integrity.Detail}");
         return false;
     }
 }

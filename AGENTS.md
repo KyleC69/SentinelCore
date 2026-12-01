@@ -31,4 +31,4 @@ Single-context: root `GLOSSARY.md` plus `docs/ADR/`. See `docs/agents/domain.md`
 - `.github/copilot-instructions.md` — core conventions, design principles, and MAF platform notes that apply to every change in this repo
 - `GLOSSARY.md` — canonical domain vocabulary
 
-Architectural intent is expressed by the implementation itself: study the adjacent code and follow what it actually does. Do not treat any external or historical rule set as authority over the local files.
+

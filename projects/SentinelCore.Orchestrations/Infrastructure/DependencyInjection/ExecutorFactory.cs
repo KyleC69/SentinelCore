@@ -75,12 +75,9 @@ internal sealed class ExecutorFactory
             SafetyExecutor = Create<SafetyExecutor>(),
             PatternCheckExecutor = Create<PatternCheckExecutor>(),
             EscalatedExecutor = Create<EscalatedExecutor>(),
-            HumanOperatorExecutor = Create<HumanOperatorExecutor>(),
             PersistEvidenceExecutor = Create<PersistEvidence>(),
             NewCaseExecutor = Create<NewCaseExecutor>(),
             MoreInformationExecutor = Create<MoreInformationExecutor>(),
-            CriticalAlert = Create<CriticalAlert>(),
-            TerminateWorkflow = Create<TerminateWorkflow>(),
             SafetyReviewExecutor = Create<SafetyReviewExecutor>(),
             WhiteListExecutor = Create<WhiteListExecutor>(),
             SignalClassifierExecutor = Create<SignalClassifierExecutor>(),
@@ -101,9 +98,7 @@ internal sealed class ExecutorFactory
 internal sealed class ExecutorCollection
 {
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
-    public required CriticalAlert CriticalAlert { get; init; }
     public required EscalatedExecutor EscalatedExecutor { get; init; }
-    public required HumanOperatorExecutor HumanOperatorExecutor { get; init; }
     public required MoreInformationExecutor MoreInformationExecutor { get; init; }
     public required NewCaseExecutor NewCaseExecutor { get; init; }
     public required PatternCheckExecutor PatternCheckExecutor { get; init; }
@@ -112,7 +107,6 @@ internal sealed class ExecutorCollection
     public required SafetyExecutor SafetyExecutor { get; init; }
     public required SafetyReviewExecutor SafetyReviewExecutor { get; init; }
     public required SignalClassifierExecutor SignalClassifierExecutor { get; init; }
-    public required TerminateWorkflow TerminateWorkflow { get; init; }
     public required SecurityGate SecurityGate { get; init; }
     public required WhiteListExecutor WhiteListExecutor { get; init; }
 

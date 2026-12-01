@@ -118,13 +118,13 @@ public sealed partial class App
         // without configuration are gated at the factory.
         SentinelCoreSettings sentinelSettings = new()
         {
-                SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
-                TraceEnabled = true,
-                ChatClientLoggingEnabled = false,
-                OpenTelemetryTracingEnabled = true,
-                OpenTelemetryLoggingEnabled = false,
-                TraceLogLevel = LogLevel.Trace,
-                OrchestrationType = OrchestrationType.TheCore
+            SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
+            TraceEnabled = false,
+            ChatClientLoggingEnabled = false,
+            OpenTelemetryTracingEnabled = false,
+            OpenTelemetryLoggingEnabled = true,
+            TraceLogLevel = LogLevel.Trace,
+            OrchestrationType = OrchestrationType.TheCore
         };
 
         // Seed Model profile cards from persisted configuration document so the
@@ -525,6 +525,8 @@ public sealed partial class App
                     // -- Custom Logging --
                     // Register CustomMAFFormatter and JsonLoggerProvider for structured logging
                     logging.AddFileLogger();
+
+
                     if (_sentinelSettings.OpenTelemetryLoggingEnabled)
                     {
                         logging.AddOpenTelemetry(builder =>

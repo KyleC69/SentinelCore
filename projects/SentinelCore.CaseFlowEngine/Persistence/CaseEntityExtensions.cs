@@ -71,7 +71,6 @@ public static class CaseEntityExtensions
                     CaseTranscript = dto.CaseTranscript,
                     EvidenceEntities = null,
                     RemediationEntities = null,
-                    InvestigationObjective = null,
                     Notes = null
                     // ... other properties ...
             };

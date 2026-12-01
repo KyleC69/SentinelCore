@@ -44,14 +44,13 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     </para>
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class WhiteListExecutor : Executor
+public sealed partial class WhiteListExecutor : SentinelExecutorBase
 {
     private const string InvestigationChatType = nameof(ChatType.Investigation);
     private const string DefaultSignalSource = "OperatorConsole";
 
     private readonly ISignalEmbedder _embedder;
     private readonly IOptions<SignalWhitelistOptions> _options;
-    private readonly ISystemReporter _reporter;
     private readonly IWhitelistStore _store;
 
 
@@ -68,26 +67,13 @@ public sealed partial class WhiteListExecutor : Executor
     /// <param name="store">The whitelist store used to look up and audit suppressions.</param>
     /// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
     /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
-    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options)
+        : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
         _options = options ?? throw new ArgumentNullException(nameof(options));
-        Name = Id;
     }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
 
 
 
@@ -112,52 +98,31 @@ public sealed partial class WhiteListExecutor : Executor
     ///     was recognised as whitelisted, and the suppression is recorded for later review.
     /// </remarks>
     [MessageHandler]
-    public async ValueTask<ChatMessage?> HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
+    public ValueTask<ChatMessage?> HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-        // --- Status: Executor start ---
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
-
-        // --- Null validation ---
-        if (message is null)
-        {
-            _reporter.ReportError($"[{Name}] Input message was null; no signal to evaluate.");
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"[{Name}] Input message was null; no signal to evaluate."), ct).ConfigureAwait(false);
-            return null;
-        }
-
-        try
-        {
-            ChatMessage? result = await ProcessMessageAsync(message, context, ct).ConfigureAwait(false);
-
-            if (result is null)
+        return RunAsync(
+            message,
+            context,
+            async (ctx, token) =>
             {
-                _reporter.ReportInfo($"[{Name}] Signal suppressed by the operator whitelist; flow ends here.");
-            }
-            else
-            {
-                _reporter.ReportInfo($"[{Name}] Signal is not whitelisted; passing through.");
-            }
+                // The envelope validated non-null input before invoking this body.
+                ChatMessage signal = message!;
+                ChatMessage? result = await ProcessMessageAsync(signal, ctx, token).ConfigureAwait(false);
 
-            return result;
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
+                if (result is null)
+                {
+                    Reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
+                }
+                else
+                {
+                    Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
+                }
+
+                return result;
+            },
             // --- Fail open: a whitelist fault must never suppress an investigation ---
-            _reporter.ReportError($"[{Name}] Exception while evaluating the whitelist: {ex.Message}. Passing the signal through.", ex);
-
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ The signal whitelist could not be evaluated in {Name}: {ex.Message}. The signal continues to investigation."), ct).ConfigureAwait(false);
-
-            return message;
-        }
+            _ => message,
+            ct);
     }
 
     /// <summary>
@@ -173,21 +138,21 @@ public sealed partial class WhiteListExecutor : Executor
 
         if (!options.Enabled)
         {
-            _reporter.ReportDebug($"[{Name}] Whitelist is disabled; passing the signal through.");
+            Reporter.ReportDebug($"[{Id}] Whitelist is disabled; passing the signal through.");
             return message;
         }
 
         // A conversational message is not a signal and must never be suppressed.
         if (!string.Equals(message.GetChatType(), InvestigationChatType, StringComparison.OrdinalIgnoreCase))
         {
-            _reporter.ReportDebug($"[{Name}] Message is not an investigation signal; passing through.");
+            Reporter.ReportDebug($"[{Id}] Message is not an investigation signal; passing through.");
             return message;
         }
 
         string signalText = message.Text;
         if (string.IsNullOrWhiteSpace(signalText))
         {
-            _reporter.ReportWarning($"[{Name}] Signal carried no text to compare; passing the signal through.");
+            Reporter.ReportWarning($"[{Id}] Signal carried no text to compare; passing the signal through.");
             return message;
         }
 
@@ -206,7 +171,7 @@ public sealed partial class WhiteListExecutor : Executor
         // Audit first: the operator must be able to see the suppression even if the notice cannot be shown.
         SignalWhitelistHit hit = await _store.RecordHitAsync(match, signalText, source, modelId, ct).ConfigureAwait(false);
 
-        _reporter.ReportInfo($"[{Name}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " +
+        Reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " +
                              $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
 
         ChatMessage notice = new(ChatRole.Assistant, $"ℹ️ This signal matches whitelist entry #{match.SignalWhitelistId} and is benign by operator definition. " +

@@ -41,10 +41,8 @@ public static class ExecutorRegistrations
         services.AddTransient<MoreInformationExecutor>();
         services.AddTransient<PatternCheckExecutor>();
         services.AddTransient<SafetyExecutor>();
-        services.AddTransient<HumanOperatorExecutor>();
         services.AddTransient<DirectAnswerExecutor>();
         services.AddTransient<SecurityGate>();
-        services.AddTransient<CriticalAlert>();
         services.AddTransient<SignalClassifierExecutor>();
         services.AddTransient<ChatTypeRouterExecutor>();
         return services;

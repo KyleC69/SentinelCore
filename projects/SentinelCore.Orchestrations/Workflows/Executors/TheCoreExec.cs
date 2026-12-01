@@ -30,10 +30,9 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </summary>
 [YieldsOutput(typeof(InvestigationObjective))]
 [Experimental("SCWF001")]
-internal sealed partial class TheCoreExec : Executor
+internal sealed partial class TheCoreExec : SentinelExecutorBase
 {
     private readonly AIAgent _agent;
-    private readonly ISystemReporter _reporter;
     private readonly AgentSession _session;
 
 
@@ -86,25 +85,12 @@ internal sealed partial class TheCoreExec : Executor
     /// <param name="agent">The Core AI agent.</param>
     /// <param name="session">The persistent agent session.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public TheCoreExec(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("TheCoreExec")
+    public TheCoreExec(AIAgent agent, AgentSession session, ISystemReporter reporter)
+        : base("TheCoreExec", reporter)
     {
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
         _session = session ?? throw new ArgumentNullException(nameof(session));
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        Name = Id;
     }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
 
 
 
@@ -127,13 +113,13 @@ internal sealed partial class TheCoreExec : Executor
         // This will be the original message received, which is a InvestigationObjective. We need to convert it to an InvestigationObjective for the agent.
         //Phasing out the signal hypo object in favor of new shape
         // Log the received message
-        _reporter.ReportInfo($"Handling InvestigationObjective: {message}");
+        Reporter.ReportInfo($"Handling InvestigationObjective: {message}");
 
         ChatMessage? prompt = await context.ReadStateAsync<ChatMessage>(WorkFlowStateKeys.PROMPT, "SharedState", cancellationToken).ConfigureAwait(false);
         //compare prompt to message and if they are different, log a warning
         if (prompt != null && !prompt.Text.Equals(message.Text, StringComparison.OrdinalIgnoreCase))
         {
-            _reporter.ReportWarning($"Prompt mismatch: Retrieved prompt from state ({prompt}) does not match current message content ({message.Text}).");
+            Reporter.ReportWarning($"Prompt mismatch: Retrieved prompt from state ({prompt}) does not match current message content ({message.Text}).");
         }
 
         // If the prompt from the context is null or empty, use the current message content as the prompt.
@@ -141,7 +127,7 @@ internal sealed partial class TheCoreExec : Executor
         ChatMessage effectivePrompt = prompt ?? message;
 
         // Log the effective prompt being used
-        _reporter.ReportInfo($"Using prompt for agent: {effectivePrompt.Text}");
+        Reporter.ReportInfo($"Using prompt for agent: {effectivePrompt.Text}");
 
         // Construct the full instruction set for the agent.
         // We include the platform domain, the general Sentinel Core instructions, and the task-specific instructions.
@@ -161,14 +147,14 @@ internal sealed partial class TheCoreExec : Executor
         AgentRunOptions aro = new();
 
         // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Invoking Core agent for the structured decision (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
+        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Invoking Core agent for the structured decision (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
 
         AgentResponse<InvestigationObjective> result = await _agent.RunAsync<InvestigationObjective>(cms, _session, null, aro, cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
 
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Core agent responded with a structured decision.", cancellationToken).ConfigureAwait(false);
+        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Core agent responded with a structured decision.", cancellationToken).ConfigureAwait(false);
 
         // Log the result
-        _reporter.ReportInfo($"Execution completed with result: {result.Text}");
+        Reporter.ReportInfo($"Execution completed with result: {result.Text}");
 
         //ChatMessage outMsg = new(ChatRole.Assistant, result.Text);
 
@@ -195,66 +181,20 @@ internal sealed partial class TheCoreExec : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The agent's response as a <see cref="InvestigationObjective" />.</returns>
     [MessageHandler]
-    public async ValueTask<InvestigationObjective> HandleInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask<InvestigationObjective> HandleInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+        return RunAsync(
+            message,
+            context,
+            async (ctx, ct) =>
+            {
+                await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: received {nameof(InvestigationObjective)}.", ct).ConfigureAwait(false);
 
-        // --- Status: Executor start ---
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(InvestigationObjective)}");
+                InvestigationObjective result = await GenerateDecisionAsync(message, ctx, ct).ConfigureAwait(false);
 
-        await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Entry: received {nameof(InvestigationObjective)}.", cancellationToken).ConfigureAwait(false);
-
-
-        // --- Null validation ---
-        if (message is null)
-        {
-            _reporter.ReportError($"[{Name}] Input message was null. Gracefully falling back to {nameof(InvestigationObjective)}.");
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"[{Name}] Input message was null. Returning fallback {nameof(InvestigationObjective)}."), cancellationToken).ConfigureAwait(false);
-            return new() { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" };
-        }
-
-        try
-        {
-            // --- Status: Begin processing ---
-            _reporter.ReportInfo($"[{Name}] Processing message...");
-
-            InvestigationObjective result = await GenerateDecisionAsync(message, context, cancellationToken).ConfigureAwait(false);
-
-
-
-            // --- Status: Final output ---
-            _reporter.ReportInfo($"[{Name}] Completed successfully. Output type: {nameof(InvestigationObjective)}");
-
-            return result;
-
-
-
-        }
-        catch (TimeoutException timeoutEx)
-        {
-            // The per-call agent budget expired while the caller was still active — a hung agent call, not
-            // a cancellation. Report it and return the fallback objective so the run stays alive and visible.
-            _reporter.ReportError($"[{Name}] The Core agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
-            await ExecutorProgress.EmitAsync(context, _reporter, $"[{Name}] Agent call exceeded its per-call budget; returning fallback.", cancellationToken).ConfigureAwait(false);
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ {Name}: the agent call timed out; returning a fallback result."), cancellationToken).ConfigureAwait(false);
-            return new() { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" };
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // --- Robust error handling ---
-            _reporter.ReportError($"[{Name}] Exception: {ex.Message}", ex);
-
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ An internal error occurred in {Name}: {ex.Message}"), cancellationToken).ConfigureAwait(false);
-
-            _reporter.ReportInfo($"[{Name}] Returning fallback {nameof(InvestigationObjective)} due to error.");
-            return new() { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" };
-        }
+                return result;
+            },
+            _ => new InvestigationObjective { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" },
+            cancellationToken);
     }
 }

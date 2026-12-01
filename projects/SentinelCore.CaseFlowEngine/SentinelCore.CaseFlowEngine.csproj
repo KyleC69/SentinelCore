@@ -3,22 +3,11 @@
   <PropertyGroup>
 	<!-- Windows 10 (build 17763) and above is the ONLY supported platform.
 	     Build against Windows SDK 22621; declare the runtime floor as 17763. -->
-	<TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
-	<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+	<TargetFramework>net10.0-windows</TargetFramework>
 	<ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>
 	  <RootNamespace>SentinelCore.CaseFlowEngine</RootNamespace>
   </PropertyGroup>
-
-  <ItemGroup>
-    <Compile Remove="Migrations\**" />
-    <EmbeddedResource Remove="Migrations\**" />
-    <None Remove="Migrations\**" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Remove="migration.sql" />
-  </ItemGroup>
 
 
 

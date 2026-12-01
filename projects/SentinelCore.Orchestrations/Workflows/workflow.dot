@@ -12,20 +12,20 @@ digraph Workflow {
   "EscalatedExecutor" [label="EscalatedExecutor"];
   "ChatTypeRouterExecutor" [label="ChatTypeRouterExecutor"];
   "DirectAnswer" [label="DirectAnswer"];
-  "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
   "CreateNewCase" [label="CreateNewCase"];
+  "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
   "SubWorkflowExecutor" [label="SubWorkflowExecutor"];
   "PersistEvidence" [label="PersistEvidence"];
   "ProvenanceGateExecutor" -> "SafetyExecutor" [style=dashed, label="conditional"];
   "SafetyExecutor" -> "SafetyReviewExecutor" [style=dashed, label="conditional"];
   "SafetyExecutor" -> "WhitelistExecutor" [style=dashed, label="conditional"];
-  "WhitelistExecutor" -> "PatternCheckExecutor";
+  "WhitelistExecutor" -> "PatternCheckExecutor" [style=dashed, label="conditional"];
   "PatternCheckExecutor" -> "SecurityGate";
   "SafetyReviewExecutor" -> "EscalatedExecutor";
   "SecurityGate" -> "ChatTypeRouterExecutor" [style=dashed, label="conditional"];
   "ChatTypeRouterExecutor" -> "DirectAnswer" [style=dashed, label="conditional"];
-  "ChatTypeRouterExecutor" -> "SignalClassifierExecutor" [style=dashed, label="conditional"];
-  "SignalClassifierExecutor" -> "CreateNewCase";
-  "CreateNewCase" -> "SubWorkflowExecutor";
+  "ChatTypeRouterExecutor" -> "CreateNewCase" [style=dashed, label="conditional"];
+  "CreateNewCase" -> "SignalClassifierExecutor";
+  "SignalClassifierExecutor" -> "SubWorkflowExecutor";
   "SubWorkflowExecutor" -> "PersistEvidence";
 }
