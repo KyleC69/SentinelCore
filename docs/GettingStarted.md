@@ -32,13 +32,13 @@ The UI explicitly registers the EF Core-backed CFE with `AddCaseFlowEngine(...)`
 
 ## Start the model provider
 
-Agent profiles are persisted under:
+Model profiles are persisted under:
 
 ```text
 %LOCALAPPDATA%\SentinelCore\model-configuration.json
 ```
 
-The model configuration UI saves one `ModelProfile` per model tier. At startup, those profiles are copied into `SentinelCoreSettings.TierModels`. The selected `AgentPresetDefinition` supplies the tier; `ModelResolver` requires a matching profile and has no fallback profile.
+The UI starts with a model card for every tier, configured to use Ollama's `gpt-oss:120b-cloud` model at the local Ollama endpoint. Saved profiles override these defaults tier by tier, so a first-run profile file is not required. The Model Configuration page can be used to review or change the defaults and save them. The selected `AgentPresetDefinition` supplies the tier; `ModelResolver` requires a matching profile, which the UI host provides.
 
 Supported provider values are implemented in `SentinelChatClientFactory`:
 
@@ -51,7 +51,7 @@ Supported provider values are implemented in `SentinelChatClientFactory`:
 - Azure AI inference endpoint
 - ONNX Runtime GenAI
 
-For Ollama, the default chat and embedding endpoint is `http://127.0.0.1:11434`. The whitelist defaults to the `nomic-embed-text` embedding model.
+For Ollama, the default chat and embedding endpoint is `http://127.0.0.1:11434`. The whitelist defaults to the `nomic-embed-text` embedding model. The default chat model is an Ollama cloud model; Ollama must be running, signed in to an account with cloud access, and able to reach the cloud service.
 
 ## Build and run
 
@@ -101,7 +101,7 @@ An MCP server failure is logged; it does not prevent the rest of the host from s
 
 ## First operator action
 
-1. Open **Model Configuration** and provide complete profiles for the tiers required by the workflow.
+1. Review the prefilled profiles on **Model Configuration** and save any changes. Ensure the local Ollama service and cloud access are available.
 2. Configure MCP servers on the **MCP Servers** page.
 3. Use **Chat** mode for a direct answer.
 4. Use **Investigation** mode to create a case and invoke the investigation graph.
