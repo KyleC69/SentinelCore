@@ -41,7 +41,16 @@ Option definitions do not establish that every feature is wired. Current auto-in
 
 ## Pattern memory
 
-Pattern memory is stored in SQL through `PatternMemoryStore`. Each entry can retain:
+Pattern memory has two distinct roles in the design. They are related, but they are not the same component or the same availability guarantee:
+
+1. **Local case-pattern store** - case-linked summaries and embeddings persisted in the installation's SQL database. Its intended use is to find similar resolved cases and reduce repeated investigation.
+2. **Community-curated resolution library** - a distributive, shared collection of reviewed resolutions that SentinelCore installations could reuse. Its goal is to reduce cold-start effort and let validated investigative knowledge benefit multiple installations.
+
+The second role is design intent only. The repository has no community service, synchronization protocol, curation workflow, or shared-library integration. Do not treat local SQL entries as community-shared data.
+
+### Local case-pattern store
+
+The local store is implemented through `PatternMemoryStore`. Each entry can retain:
 
 - numeric case id;
 - summary;
@@ -49,7 +58,7 @@ Pattern memory is stored in SQL through `PatternMemoryStore`. Each entry can ret
 - summary embedding;
 - timestamp.
 
-The store loads all entries, calculates cosine similarity in process, orders by score, and selects top-K. The calculation handles numeric vector edge cases through `VectorMath`.
+Although embeddings are stored in SQL vector columns, the current query loads all entries and calculates cosine similarity in process before selecting top-K. It does not use a SQL semantic vector index. SQL-backed semantic indexing is part of the design intent, not the current query implementation.
 
 ```mermaid
 flowchart LR
@@ -66,12 +75,13 @@ The final three stages are target design, not current active behavior.
 
 ### Current implementation state
 
-- Storage and embedding search are implemented.
+- Local storage and a basic embedding query are implemented; the query scans stored entries and calculates cosine similarity in process.
 - `SemanticPatternMatcher.SearchAsync` returns an empty result for keyword searches.
 - `SemanticPatternMatcher.SearchByEmbeddingAsync` can query the store and currently assigns a placeholder relevance score.
 - `PatternMemoryInjector` does not extract a prompt, call the matcher, or inject context.
 - `PatternCheckExecutor` passes messages through.
 - The Core preset's pattern-memory provider is intentionally disabled in `SentinelAgentFactory` until stable.
+- No community-shared resolution library or cross-installation distribution mechanism is implemented.
 
 Pattern memory must not be documented as influencing an investigation today.
 
