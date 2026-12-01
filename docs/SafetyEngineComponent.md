@@ -45,7 +45,7 @@ Each rule returns one of Allow, Warn, or Block semantics represented by `SafetyA
 - merges matched safety indicators;
 - summarizes warnings or the first blocking rule.
 
-Rules are evaluated sequentially. With the default options, a block stops further evaluation and rule exceptions are converted into blocks.
+Rules are evaluated sequentially and rule exceptions are converted into blocks by default. In the active async path, a blocking result alone does not stop later rules: `StopOnFirstBlock` currently only logs a warning. Short-circuiting on a Block result is implemented only in the synchronous `Evaluate` method.
 
 ## Workflow decision
 
