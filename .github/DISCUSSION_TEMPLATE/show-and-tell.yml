@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: project
+    attributes:
+      label: What would you like to share?
+      description: Describe what you made and how it relates to Sentinel Core.
+    validations:
+      required: true
+  - type: textarea
+    id: links
+    attributes:
+      label: Links or details
+      description: Add a demo, screenshots, or other context, if useful. Do not include sensitive data.

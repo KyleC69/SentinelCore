@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Poll context
+      description: What are you asking the community to decide, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional details
+      description: Add any useful background or links. Configure the poll choices separately.

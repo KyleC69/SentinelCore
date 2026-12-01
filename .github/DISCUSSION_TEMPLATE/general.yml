@@ -1,0 +1,8 @@
+body:
+  - type: textarea
+    id: topic
+    attributes:
+      label: What would you like to discuss?
+      description: Share the topic and any helpful context. Do not include sensitive data.
+    validations:
+      required: true

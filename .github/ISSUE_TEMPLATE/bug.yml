@@ -1,0 +1,23 @@
+name: Bug report
+description: Report something that is not working as expected.
+body:
+  - type: markdown
+    attributes:
+      value: Do not include secrets, personal information, or sensitive investigation data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Share the smallest useful example, if available.
+  - type: textarea
+    id: context
+    attributes:
+      label: Environment and context
+      description: Include the Sentinel Core version, Windows version, sanitized logs, or other relevant details.

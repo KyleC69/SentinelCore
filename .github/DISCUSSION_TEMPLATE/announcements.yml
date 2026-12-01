@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: update
+    attributes:
+      label: Update
+      description: Share the announcement and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and next steps
+      description: Add relevant links, dates, or actions, if applicable.
