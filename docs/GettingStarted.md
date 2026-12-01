@@ -26,7 +26,7 @@ The current host validates `REMOTEKB` but does not show a complete remote knowle
 
 ## Database readiness
 
-The UI explicitly registers the EF Core-backed CFE with `AddCaseFlowEngine(...)`. A SQL Server database and the modelled tables/sequences must exist before case creation or querying.
+The Case Flow Engine is registered by `AddSentinelCore(...)` itself — it is a required part of the platform, not an opt-in module. A SQL Server database and the modelled tables/sequences must exist before case creation or querying.
 
 `projects/SentinelCore.CaseFlowEngine/migration.sql` currently contains only EF migration-history setup; it does not provision the complete SentinelCore schema. Schema deployment is therefore an external prerequisite in the current codebase.
 
@@ -78,14 +78,12 @@ SentinelCoreSettings settings = new()
 };
 
 services.AddSentinelCore(settings);
-services.AddCaseFlowEngine(caseFlowConnectionString);
 services.AddSentinelCoreUi();
 ```
 
 Other hosts should preserve the same separation:
 
-- `AddSentinelCore(...)` for platform services.
-- `AddCaseFlowEngine(...)` for the EF-backed case subsystem.
+- `AddSentinelCore(...)` for the platform **and** the required Case Flow Engine (`SqlConnectionString` must be set).
 - Host-owned presentation services only in the host.
 
 ## Startup order

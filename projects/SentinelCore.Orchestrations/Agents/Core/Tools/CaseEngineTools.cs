@@ -8,7 +8,7 @@
 
 using System.ComponentModel;
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.CaseFlow;
 
 

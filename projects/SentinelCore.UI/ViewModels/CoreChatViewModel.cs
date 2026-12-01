@@ -17,7 +17,7 @@ using Microsoft.Agents.AI.Workflows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Cfe;
 using SentinelCore.Contracts.Events;

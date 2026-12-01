@@ -2,7 +2,7 @@
 
 ## Purpose
 
-SentinelCore is a Windows desktop application for evidence-oriented investigations. A WPF operator host submits a signed `ChatMessage`; the orchestration layer validates it, applies safety controls, selects either a chat or investigation route, and streams visible workflow output back to the host. Investigation records are owned by the Case Flow Engine (CFE).
+SentinelCore is a Windows desktop application for evidence-oriented investigations. A WPF operator host submits a signed `ChatMessage` known as a `signal`; the orchestration layer validates it, applies safety controls, selects either a chat or investigation route base on interface switch, and streams visible workflow output back to the host. Investigation records are owned by the Case Flow Engine (CFE).
 
 The architecture is intentionally layered, but the current executable composition root is the WPF application.
 
@@ -46,41 +46,71 @@ The application starts in `projects/SentinelCore.UI/App.xaml.cs`.
 
 1. Validate `SENTINEL_CORE` and `REMOTEKB`.
 2. Load model-tier profiles from `%LOCALAPPDATA%\SentinelCore\model-configuration.json`.
-3. Call `AddSentinelCore(...)` to register orchestration, agents, events, safety, RAG, MCP, local tools, and security.
-4. Call `AddCaseFlowEngine(...)` with the SQL connection string to opt the host into EF-backed persistence.
-5. Call `AddSentinelCoreUi()` to register WPF services, view-models, views, and navigation mappings.
-6. Build and start the generic host, load/start registered MCP servers, show `MainWindow`, and initialize the selected orchestration.
+3. Call `AddSentinelCore(...)` to register the platform **and the Case Flow Engine**: orchestration, agents, events, safety, RAG, MCP, local tools, security, plus the EF-backed case subsystem (context factory and stores).
+4. Call `AddSentinelCoreUi()` to register WPF services, view-models, views, and navigation mappings.
+5. Build and start the generic host, load/start registered MCP servers, show `MainWindow`, and initialize the selected orchestration.
 
-`AddSentinelCore` in `SentinelCoreServiceExtensions` is the single public registration entry point for the library. Host-specific persistence and UI registrations remain outside it.
+`AddSentinelCore` in `SentinelCoreServiceExtensions` is the single public registration entry point for the library, and it is complete by itself: a host that calls only `AddSentinelCore` has a resolvable service graph.
+
+The Case Flow Engine's registration lives in the CFE project (`CaseFlowEngineBuilderExtensions`) rather than in `AddSentinelCore`, because the CFE owns its own EF model, context factory, and store implementations. `AddSentinelCore` calls it and passes `SentinelCoreSettings.SqlConnectionString`; the seam stays with its owner while the dependency stays explicit. `SqlConnectionString` is therefore **required** — registration throws if it is empty.
 
 ## Primary runtime flow
 
 ```mermaid
 sequenceDiagram
-    participant O as Operator/UI
+    autonumber
+    participant O as Operator<br/>CoreChatViewModel
     participant C as OrchestrationControl
-    participant W as TheCoreWorkflow
-    participant P as Provenance/Safety gates
-    participant R as Router
-    participant M as Model agents
-    participant D as Case Flow + SQL
+    participant W as TheCoreWorkflow<br/>(MAF streaming run)
+    participant P as ProvenanceGateExecutor
+    participant S as SafetyExecutor
+    participant X as "SafetyReview → EscalatedExecutor"
+    participant F as "WhiteList → PatternCheck → SecurityGate"
+    participant R as ChatTypeRouterExecutor
+    participant A as DirectAnswerExecutor
+    participant N as NewCaseExecutor
+    participant K as SignalClassifierExecutor
+    participant T as "SubWorkflowExecutor (Magentic team)"
+    participant V as "PersistEvidenceExecutor (stub)"
 
-    O->>O: Add source and chat type; sign message
-    O->>C: ExecuteStreamingAsync(message)
-    C->>W: Start MAF streaming run
-    W->>P: Entry provenance -> safety -> whitelist -> model-boundary integrity
-    P->>R: Validated, approved message
-    alt Chat mode
-        R->>M: Direct answer
-    else Investigation mode
-        R->>D: Create case
-        D-->>R: Case id
-        R->>M: Generate investigation objective
-        M->>M: Magentic team: manager, evidence collector, researcher, adversarial analyst, report writer
-        M-->>W: Report / yielded workflow output
+    O->>O: stamp source and chat type, sign the nonce
+    O->>C: ExecuteStreamingAsync(message, token)
+    C->>W: ExecuteStreamingAsync → RunStreamingAsync
+    W->>P: ChatMessage
+    Note over W: run bounded by ExecutionTimeout,<br/>each agent call by AgentCallTimeout
+
+    P->>S: validated message<br/>(null = quarantined, graph dead-ends)
+    alt safety verdict is not approved
+        S->>X: SafetyReviewRequired
+        X-->>W: no output — branch ends silently<br/>(escalation notice not yet implemented)
+    else SafetyApproved
+        S->>F: approved message
+        F->>R: whitelist may dead-end (null),<br/>pattern check and integrity gate always pass a message
+        alt ChatType.Chat
+            R->>A: RoutesTo("Chat")
+            A-->>W: yielded answer
+        else ChatType.Investigation
+            R->>N: RoutesTo("Investigation")
+            N->>K: case id published to shared state
+            K->>T: investigation objective
+            T->>V: evidence report
+            V-->>W: yielded report (pass-through)
+        end
     end
-    W-->>O: WorkflowEvent stream
+
+    W-->>C: async stream of WorkflowEvent
+    C-->>O: workflow events
+    O->>O: WorkflowEventProcessor → assistant text in chat
 ```
+
+Reading the diagram:
+
+- **Every exit is a dead-end, not an error.** A gate that rejects returns `null`, which matches no conditional edge; the run completes rather than faults. Only `OperationCanceledException` propagates out of the executor envelope.
+- **Only explicitly yielded output reaches the UI.** Every executor wired into this graph is constructed with `ExecutorOutputPolicy.CreateExplicitYieldsOnly()`, so MAF's handler-return auto-yield is suppressed; only `YieldOutputAsync` calls surface. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
+- **Deterministic routing.** `ChatTypeRouterExecutor` reads the host stamp only; a missing or unknown chat type yields a notice and halts, so no model can choose a branch.
+- **Safety-flagged messages currently reach no one.** `SafetyReviewExecutor` passes the prompt through and `EscalatedExecutor` is an empty terminal sink that yields nothing, so a flagged message ends the run without a user-visible escalation notice. The diagram shows this as a silent exit because that is the implemented behavior, not the intended one.
+- **Only the whitelist and the two provenance gates can dead-end.** `WhiteListExecutor`, `ProvenanceGateExecutor`, and `SecurityGate` return `null` on rejection. `PatternCheckExecutor` cannot: its fallback is `PassThroughFallback`, a message, so it always forwards something.
+- **The stream is produced by the run, consumed by the host.** `WatchWorkflowStreamAsync` yields events and `CoreChatViewModel` converts them to chat text; the workflow itself never writes to the UI.
 
 ### Trust path
 
@@ -141,4 +171,3 @@ OpenTelemetry tracing is configured in the UI host and applied to agent/workflow
 - The UI still exposes the CFE for manual case creation and lookup outside the investigation workflow.
 
 These boundaries are design constraints, not completed capabilities.
-

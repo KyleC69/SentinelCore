@@ -213,6 +213,7 @@ Full setup, dependency-injection wiring, model tier configuration, MCP server re
 
 | Document | Contents |
 | --- | --- |
+| [docs/Documentation-Manifest.md](docs/Documentation-Manifest.md) | Index and authority register for the design documentation |
 | [docs/GettingStarted.md](docs/GettingStarted.md) | Setup, DI registration, events, and first investigation |
 | [docs/SolutionArchitecture.md](docs/SolutionArchitecture.md) | Full architecture overview |
 | [docs/OrchestrationComponent.md](docs/OrchestrationComponent.md) | Orchestration layer details |

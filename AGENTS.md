@@ -24,7 +24,7 @@ Default label vocabulary — the five canonical roles, label strings as-is (`nee
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` plus `docs/ADR/`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (created lazily), design docs indexed by `docs/Documentation-Manifest.md`. See `docs/agents/domain.md`.
 
 ## Related constraint documentation
 

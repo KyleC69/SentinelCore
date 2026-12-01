@@ -5,7 +5,7 @@
 // Build Num:  112518
 
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.CaseFlowEngine.Lifecycle;
 
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;

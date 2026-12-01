@@ -12,8 +12,7 @@ using Microsoft.Extensions.Options;
 
 using ModelContextProtocol.Authentication;
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
-using SentinelCore.CaseFlowEngine.Persistence;
+using SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Events;
@@ -113,8 +112,10 @@ public static class SentinelCoreServiceExtensions
 
         // -- Always-on core services --
 
-        services.AddSingleton<ICaseFlowEngine, CaseFlowEngine.CaseFlow.CaseFlowEngine>();
-        services.AddSingleton<IPatternMemoryStore, PatternMemoryStore>();
+        // The Case Flow Engine is required, not optional: case lifecycle state and every SQL-backed
+        // store live there. Its registration (context factory + stores) is owned by the CFE project so
+        // the seam stays honest — this call is the dependency, and it keeps EF types out of this file.
+        services.AddCaseFlowEngine(options.SqlConnectionString ?? throw new InvalidOperationException($"{nameof(SentinelCoreSettings.SqlConnectionString)} is required: the Case Flow Engine is not optional."));
         services.AddTransient<IPatternMatcher, SemanticPatternMatcher>();
 
         // -- RAG Search Services --

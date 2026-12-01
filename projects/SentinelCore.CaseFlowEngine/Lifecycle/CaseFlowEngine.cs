@@ -18,7 +18,7 @@ using SentinelCore.Contracts.Cfe;
 
 
 
-namespace SentinelCore.CaseFlowEngine.CaseFlow;
+namespace SentinelCore.CaseFlowEngine.Lifecycle;
 
 
 

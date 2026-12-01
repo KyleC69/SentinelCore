@@ -24,7 +24,7 @@ namespace SentinelCore.CaseFlowEngine.DBEntities;
 ///     partial-model hook so regenerating the context cannot erase it.
 /// </summary>
 /// <remarks>
-///     The whitelist is an optional, additive component: it adds two tables, one sequence, and two columns on
+///     The whitelist is NOT an optional, additive component: it adds two tables, one sequence, and two columns on
 ///     <see cref="SignalEntity" />. Nothing here alters an existing table shape or relationship.
 /// </remarks>
 public partial class SentinelCoreDBContext

@@ -12,8 +12,15 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 /// <summary>
-///     Performs a search in pattern memory for similar signals that may have been solved before.
-///     Will prepend relevant information that may help initial hypothesis.
+///     Executor responsible for performing pattern checks on incoming chat messages.
+///     A Pattern memory search performs semantic analysis to identify previously encountered patterns that may be relevant to the current message.
+///     It performs this search on vector columns Signal, Findings, and Summary embeddings. We may only use 2 or 3 cases to inject into the InvestigationObjective Executor.
+///     (Executor that prescreens the incoming signal and prepared the objective for the investigation team.) By feeding this agent the previous case information,
+///     we aim to enhance the investigation team's situational awareness and decision-making process. This should reduce the time and effort required to analyze each new signal by providing relevant historical context upfront.
+///     an efficient pattern check mechanism is crucial for maintaining the quality and relevance of the investigation process. The evidence must still be verified and validated against the
+///     current running environment to ensure accuracy and reliability of the investigation outcomes. We must never make any assumptions solely based on the pattern check results from previous cases; they are meant to assist, not replace, human judgment.
+///     This is meant to reduce tools calls in areas that may not be relevant, focusing resources on signals that have a higher likelihood of requiring investigation.
+///
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
 public sealed partial class PatternCheckExecutor : SentinelExecutorBase

@@ -6,7 +6,7 @@
 
 
 
-namespace SentinelCore.CaseFlowEngine.CaseFlow;
+namespace SentinelCore.CaseFlowEngine.Lifecycle;
 
 
 

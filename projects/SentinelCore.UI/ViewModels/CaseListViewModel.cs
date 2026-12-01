@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.UI
 // File:         CaseListViewModel.cs
 // Author: Kyle L. Crowder
@@ -13,7 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using Microsoft.Extensions.Logging;
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Cfe;
 using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;

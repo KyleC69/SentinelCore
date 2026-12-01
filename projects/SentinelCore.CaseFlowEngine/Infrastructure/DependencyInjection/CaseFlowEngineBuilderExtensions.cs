@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Persistence;
 using SentinelCore.Contracts.Abstractions;
@@ -25,41 +25,51 @@ namespace SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
 
 
 /// <summary>
-///     Extension methods for registering the Case Flow Engine and its internal services.
+///     Registers the Case Flow Engine's persistence seam.
 ///     <para>
-///         The Case Flow Engine (CFE) is the single owner of case lifecycle state.
-///         This registration method wires both the public <see cref="ICaseFlowEngine" /> facade
-///         and its internal persistence layer. External consumers should depend only on
-///         <see cref="ICaseFlowEngine" /> — never on the internal repository.
+///         The Case Flow Engine (CFE) is <b>required</b>: it owns case lifecycle state and every
+///         SQL-backed store in the platform. There is no disconnected mode and no null-object
+///         implementation — a host that cannot reach the database cannot run the platform.
 ///     </para>
 ///     <para>
-///         CFE is an OPTIONAL module: <c>AddSentinelCore</c>
-///         registers null-object defaults so the system runs without persistence.
-///         Calling this method opts the host in to the real EF Core-backed engine,
-///         overriding those defaults via <c>RemoveAll&lt;T&gt;() + Add&lt;T&gt;()</c>.
-///         The host must also register the DbContext factory via
-///         <c>AddDbContextFactory&lt;SentinelCoreDBContext&gt;</c>.
+///         This lives in the CFE project rather than in <c>AddSentinelCore</c> to keep the seam
+///         honest: the CFE owns its own EF model, its own context factory, and its own store
+///         implementations, so the dependency points CFE → Contracts and never
+///         Orchestrations → CFE internals. <c>AddSentinelCore</c> depends on this method because
+///         the workflow layer resolves <see cref="ICaseFlowEngine" /> and <see cref="IWhitelistStore" />.
 ///     </para>
 /// </summary>
 public static class CaseFlowEngineBuilderExtensions
 {
     /// <summary>
-    ///     Registers the EF Core-backed Case Flow Engine and its persistence services,
-    ///     replacing the null-object defaults registered by <c>AddSentinelCore</c>.
-    ///     Requires a matching <c>AddDbContextFactory&lt;SentinelCoreDBContext&gt;</c>
-    ///     registration in the host's composition root.
+    ///     Registers the EF Core-backed Case Flow Engine, its persistence stores, and the
+    ///     <see cref="SentinelCoreDBContext" /> factory they all resolve through.
     /// </summary>
     /// <param name="services">The service collection to register into.</param>
+    /// <param name="connectionString">
+    ///     The SQL Server connection string for the case-flow database.
+    /// </param>
     /// <returns>The updated service collection.</returns>
-    public static IServiceCollection AddCaseFlowEngine(this IServiceCollection services)
+    /// <remarks>
+    ///     Transient lifetimes are deliberate: each store injects the singleton context factory and
+    ///     creates a short-lived <see cref="SentinelCoreDBContext" /> per operation, so a transient
+    ///     store never captures a scoped dependency and resolves safely from any scope.
+    ///     The registrations are idempotent — <c>RemoveAll</c> first means a repeated call replaces
+    ///     rather than duplicates.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="services" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="connectionString" /> is empty or whitespace.</exception>
+    public static IServiceCollection AddCaseFlowEngine(this IServiceCollection services, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        // Transient so persistence services do not capture scoped/transient
-        // dependencies and can be resolved safely from any scope. The DbContext
-        // factory they inject is a singleton, making this lifetime safe.
+        // The factory is the seam every store resolves through. It is registered in the same call as
+        // the stores so the persistence graph can never be partially wired.
+        services.AddDbContextFactory<SentinelCoreDBContext>(options => options.UseSqlServer(connectionString));
+
         services.RemoveAll<ICaseFlowEngine>();
-        services.AddTransient<ICaseFlowEngine, CaseFlow.CaseFlowEngine>();
+        services.AddTransient<ICaseFlowEngine, Lifecycle.CaseFlowEngine>();
 
         services.RemoveAll<IEvidenceStore>();
         services.AddTransient<IEvidenceStore, EvidenceStore>();
@@ -70,44 +80,12 @@ public static class CaseFlowEngineBuilderExtensions
         services.RemoveAll<ISignalRepository>();
         services.AddTransient<ISignalRepository, SignalRepository>();
 
-        // Optional whitelist component: its store is always available so the operator can curate the list
-        // even when the workflow gate is disabled.
+        // The whitelist store is always registered: enablement of the workflow gate is a runtime
+        // option, not a registration decision, and the operator must be able to curate the list
+        // even when the gate is switched off.
         services.RemoveAll<IWhitelistStore>();
         services.AddTransient<IWhitelistStore, WhitelistStore>();
 
         return services;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Opts the host in to the EF Core-backed Case Flow Engine and registers the
-    ///     <see cref="SentinelCoreDBContext" /> factory it requires,
-    ///     in a single call.
-    /// </summary>
-    /// <param name="services">The service collection to register into.</param>
-    /// <param name="connectionString">
-    ///     The SQL Server connection string for the case-flow database.
-    /// </param>
-    /// <returns>The updated service collection.</returns>
-    /// <remarks>
-    ///     This overload exists so hosts never have to reference the persistence
-    ///     project's DbContext type or EF entity namespaces. <c>AddDbContextFactory</c>
-    ///     registers both <c>IDbContextFactory&lt;SentinelCoreDBContext&gt;</c>
-    ///     (singleton) and the scoped context required by the stores.
-    /// </remarks>
-    public static IServiceCollection AddCaseFlowEngine(this IServiceCollection services, string connectionString)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-
-        services.AddDbContextFactory<SentinelCoreDBContext>(options => { options.UseSqlServer(connectionString); });
-
-        return services.AddCaseFlowEngine();
     }
 }

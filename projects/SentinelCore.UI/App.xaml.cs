@@ -25,7 +25,6 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
-using SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
 using SentinelCore.Orchestrations.Application;
@@ -150,14 +149,11 @@ public sealed partial class App
         }
 
         _sentinelSettings = sentinelSettings;
+
+        // AddSentinelCore registers the platform *and* the Case Flow Engine, because the CFE is
+        // required — it owns case lifecycle state and every SQL-backed store. The connection string
+        // travels on the settings object so the host does not reference EF context types.
         services.AddSentinelCore(sentinelSettings);
-
-
-
-        // Case Flow Engine — optional module. The UI host opts in to the
-        // real EF Core-backed engine; this overload also registers the DbContext factory
-        // it requires, so the host never references EF entity or context types.
-        services.AddCaseFlowEngine(Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty);
 
         // UI layer — services, ViewModels, Views, and navigation
         services.AddSentinelCoreUi();

@@ -2,6 +2,8 @@
 
 These documents describe the application that is present in this repository. They distinguish implemented behavior from extension seams and known stubs.
 
+This manifest is the **index and authority register** for the design documentation: it lists every design document, states its scope, and carries the evidence convention that decides which source wins when documents and code disagree.
+
 ## Start here
 
 - [Solution Architecture](SolutionArchitecture.md) - system boundaries, dependency direction, runtime topology, and principal data flows.
@@ -23,4 +25,8 @@ These documents describe the application that is present in this repository. The
 ## Evidence convention
 
 Each component document identifies the source types that establish the design. When implementation and product wording differ, the implementation is the authority for current behavior. A TODO or pass-through executor is not treated as a completed feature.
+
+## ADRs
+
+Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`. That directory is created lazily the first time a decision is recorded; its absence means no decision has been recorded yet, not that decisions are undocumented elsewhere.
 

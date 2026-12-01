@@ -11,6 +11,52 @@ The CFE project also owns the EF Core implementation of:
 - `ISignalRepository`
 - `IWhitelistStore`
 
+## Namespaces
+
+Every CFE type lives in a namespace whose name differs from every type it contains, so a type name
+never shadows the segment it sits in:
+
+| Namespace | Contents |
+| --- | --- |
+| `SentinelCore.CaseFlowEngine.Lifecycle` | `ICaseFlowEngine`, `CaseFlowEngine`, `CaseFlowException` |
+| `SentinelCore.CaseFlowEngine.Persistence` | The EF-backed stores, mapping extensions, and design-time factory |
+| `SentinelCore.CaseFlowEngine.DBEntities` | The generated entities and `SentinelCoreDBContext` |
+| `SentinelCore.CaseFlowEngine.Infrastructure` | `Throw` |
+| `SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection` | `AddCaseFlowEngine` |
+
+The lifecycle namespace was previously `SentinelCore.CaseFlowEngine.CaseFlow`, which made the type
+`CaseFlowEngine` share a name with its own namespace segment — `namespace SentinelCore.CaseFlowEngine.CaseFlow`
+contained `class CaseFlowEngine`, and a `using SentinelCore.CaseFlowEngine.CaseFlow;` in a file that also
+referenced `CaseFlowEngine` resolved ambiguously. Type and namespace names are now disjoint.
+
+## Two databases
+
+The solution targets **two separate databases**, one per project:
+
+| Connection setting | Purpose | Project | Status |
+| --- | --- | --- | --- |
+| `SENTINEL_CORE` | Case Flow Engine and internal case data | `SentinelCore.CaseFlowEngine` | Wired end to end |
+| `REMOTEKB` | Remote knowledge source, locally indexed; entity types stay external to minimise local overhead | `SentinelCore.RemoteKb` | Scaffolded, not yet wired to callers |
+
+The databases are deliberately kept in **separate projects**. Knowledge retrieval references
+`SentinelCore.RemoteKb` only; it never takes a transitive dependency on the case lifecycle engine, and
+Power Tools regeneration for the RemoteKB database is scoped to its own project and its own
+`efpt.config.json`.
+
+`SentinelCore.RemoteKb` mirrors the CFE pattern on purpose: its own context
+(`SentinelRAGDBContext`), its own design-time factory, and its own registration seam
+(`AddRemoteKb(connectionString)`), which registers `IDbContextFactory<SentinelRAGDBContext>` together
+with the stores it feeds — the same "register the factory with its stores" rule `AddCaseFlowEngine`
+follows.
+
+Because the contexts are per-project, `DbContextExtensions` and `OutputParameter<TValue>` exist twice,
+once in each project. That duplication is intentional: each is generated for its own database. Do not
+consolidate them.
+
+`REMOTEKB` is a **required** startup setting, so its persistence scaffolding is planned-work seed, not
+dead code. Unwired code in an actively built system is intent: absence of callers is never evidence
+that something is unused.
+
 ## Aggregate
 
 The current contract aggregate is:
@@ -109,10 +155,20 @@ Every store uses `IDbContextFactory<SentinelCoreDBContext>` and creates a short-
 `AddCaseFlowEngine(connectionString)`:
 
 1. registers `IDbContextFactory<SentinelCoreDBContext>` with SQL Server;
-2. replaces/removes any existing service for the CFE interfaces;
+2. removes any existing registration for the CFE interfaces;
 3. registers transient EF-backed implementations.
 
-This overload keeps EF types out of a typical host's source code. The current WPF host opts into the CFE explicitly.
+The CFE is **required**, not optional. `AddSentinelCore(...)` calls this method with
+`SentinelCoreSettings.SqlConnectionString`, so a host that registers the platform in one call gets
+a complete, resolvable service graph. There is no disconnected mode and no null-object
+fallback: a host that cannot reach the database cannot run the platform.
+
+The seam lives in this project rather than in `AddSentinelCore` because the CFE owns its own EF
+model, context factory, and stores; keeping it here means the dependency direction stays
+CFE → Contracts and EF types never appear in the orchestration layer's registration.
+
+The method is idempotent: each registration is preceded by `RemoveAll`, so a repeated call
+replaces rather than duplicates.
 
 ## Evidence and reports
 

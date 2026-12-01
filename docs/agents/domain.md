@@ -40,7 +40,11 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 
 ## Repo note
 
-This repo is single-context: a root `GLOSSARY.md` defines the canonical domain language (Signals, Cases, the Investigation Team, safety vocabulary), and ADRs live in `docs/ADR/` (uppercase, matching this repo's existing convention) alongside the component documents in `docs/`. Both resolve on Windows without case adjustment. Component documents under `docs/` (for example `SolutionArchitecture.md`, `SafetyEngineComponent.md`) are the detailed implementation references; see `docs/Documentation-Manifest.md` for their authority status.
+This repo is **single-context**: a root `GLOSSARY.md` defines the canonical domain language (Signals, Cases, the Investigation Team, safety vocabulary). There is no `GLOSSARY-MAP.md` and no per-context glossary.
+
+ADRs live in **`docs/ADR/`** (uppercase, to match the PascalCase naming used by every other file in `docs/`). The directory does not exist yet — `/domain-modeling` creates it lazily when a decision is first recorded. Do not treat its absence as a problem, and do not invent decision records to fill it.
+
+The detailed design references are the component documents under `docs/` (for example `SolutionArchitecture.md`, `SafetyEngineComponent.md`). **`docs/Documentation-Manifest.md`** is the index and authority register for them: it lists every design document, its scope, and the evidence convention (implementation is the authority for current behavior; a TODO or pass-through executor is not a completed feature). Read it before citing a component document as authoritative.
 
 ## Use the glossary's vocabulary
 
