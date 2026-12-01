@@ -58,8 +58,8 @@ For Ollama, the default chat and embedding endpoint is `http://127.0.0.1:11434`.
 From the repository root:
 
 ```powershell
-dotnet restore SentinelCore.slnx
-dotnet build SentinelCore.slnx --tl:off
+dotnet restore ../SentinelCore.slnx
+dotnet build ../SentinelCore.slnx --tl:off
 dotnet run --project projects/SentinelCore.UI/SentinelCore.UI.csproj
 ```
 
