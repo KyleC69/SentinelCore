@@ -1,0 +1,26 @@
+# SentinelCore Design Documentation
+
+These documents describe the application that is present in this repository. They distinguish implemented behavior from extension seams and known stubs.
+
+## Start here
+
+- [Solution Architecture](SolutionArchitecture.md) - system boundaries, dependency direction, runtime topology, and principal data flows.
+- [Getting Started](GettingStarted.md) - host prerequisites, required environment variables, persistence, model configuration, and MCP startup.
+- [Project Terminology](ProjectTerminology.md) - the compact design vocabulary; the canonical glossary is [`GLOSSARY.md`](../GLOSSARY.md).
+
+## Component designs
+
+| Document | Scope |
+| --- | --- |
+| [Orchestration](OrchestrationComponent.md) | MAF workflows, agents, routing graph, sessions, events, and timeouts |
+| [Case Flow Engine](CaseFlowEngineComponent.md) | Case aggregate, state transitions, persistence, evidence, and whitelist storage |
+| [Safety Engine](SafetyEngineComponent.md) | Rule evaluation, routing verdicts, and current review-path behavior |
+| [Security](SecurityComponent.md) | Message stamps, HMAC validation, replay protection, and quarantine |
+| [MCP Server Registry](McpServerRegistryComponent.md) | MCP definitions, transports, lifecycle, persistence, and tool cache |
+| [Memory Layer](MemoryLayerComponent.md) | In-memory RAG, pattern memory, and whitelist embeddings |
+| [Tooling](ToolingComponent.md) | Local/MCP tool catalog, groups, selection, and agent presets |
+
+## Evidence convention
+
+Each component document identifies the source types that establish the design. When implementation and product wording differ, the implementation is the authority for current behavior. A TODO or pass-through executor is not treated as a completed feature.
+
