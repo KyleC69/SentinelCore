@@ -113,9 +113,8 @@ public sealed partial class App
     private void ConfigureServices(HostBuilderContext context, IServiceCollection services)
     {
         // SentinelCore orchestration, events, and case-flow.
-        // Model configuration is owned by the Model Configuration page — loaded
-        // from the persisted document. There is no hardcoded fallback: agents
-        // without configuration are gated at the factory.
+        // The Model Configuration page starts with Ollama cloud defaults, which
+        // are overridden by profiles from the persisted document.
         SentinelCoreSettings sentinelSettings = new()
         {
             SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
@@ -127,8 +126,18 @@ public sealed partial class App
             OrchestrationType = OrchestrationType.TheCore
         };
 
-        // Seed Model profile cards from persisted configuration document so the
-        // first orchestration after startup uses the user's saved configuration.
+        // Seed every tier so the first orchestration can start with the default
+        // profiles; saved profiles override the corresponding defaults.
+        foreach (ModelTier tier in Enum.GetValues<ModelTier>())
+        {
+            sentinelSettings.TierModels[tier] = new(
+                endpoint: "http://127.0.0.1:11434",
+                modelId: "gpt-oss:120b-cloud",
+                temperature: 0.1f,
+                provider: ModelProfile.ModelProvider.Ollama,
+                alias: tier.ToString());
+        }
+
         FileModelConfigStore seedStore = new(NullLogger<FileModelConfigStore>.Instance);
         ModelConfigDocument? document = seedStore.Load();
 
