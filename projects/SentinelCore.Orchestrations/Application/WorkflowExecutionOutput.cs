@@ -47,7 +47,7 @@ public sealed class WorkflowExecutionOutput
     /// <summary>
     ///     A chronological log of all workflow events captured during execution.
     /// </summary>
-    public IList<WorkflowEvent> EventLog { get; }
+    public IList<WorkflowEvent> EventLog { get; } = new List<WorkflowEvent>();
 
     /// <summary>
     ///     Whether the workflow produced output messages.
@@ -79,5 +79,9 @@ public sealed class WorkflowExecutionOutput
     /// <summary>
     ///     The final output messages from the workflow, if any were produced.
     /// </summary>
-    public List<ChatMessage>? OutputMessages { get; }
+    /// <remarks>
+    ///     Reserved for the streaming engine's aggregated outputs; the constructor does not
+    ///     populate it, so it stays <see langword="null" /> until a writer assigns it.
+    /// </remarks>
+    public List<ChatMessage>? OutputMessages { get; internal set; }
 }

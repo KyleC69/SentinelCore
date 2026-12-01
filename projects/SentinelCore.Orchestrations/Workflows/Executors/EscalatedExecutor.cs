@@ -7,7 +7,6 @@
 
 
 using SentinelCore.CaseFlowEngine.CaseFlow;
-using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Cfe;
 
@@ -21,15 +20,14 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 /// <summary>
-///     Handles the EscalateToHumanOperator branch: advances the case (if any) to
-///     <see cref="CaseStatus.Escalated" /> and yields a user-visible escalation notice.
-///     The hypothesis is passed through to the next executor.
+///     Handles the EscalateToHumanOperator branch. Case advancement to
+///     <see cref="CaseStatus.Escalated" /> and the user-visible escalation notice are still
+///     pending implementation; today the branch acts as a terminal sink so the run ends
+///     visibly instead of silently.
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
-internal sealed partial class EscalatedExecutor : Executor
+internal sealed partial class EscalatedExecutor : SentinelExecutorBase
 {
-    private readonly ICaseFlowEngine _caseFlowEngine;
-    private readonly ISystemReporter _reporter;
 
 
 
@@ -41,13 +39,12 @@ internal sealed partial class EscalatedExecutor : Executor
     /// <summary>
     ///     Initializes a new instance of the <see cref="EscalatedExecutor" /> class.
     /// </summary>
-    /// <param name="caseFlowEngine">The case flow engine used to advance the case lifecycle.</param>
+    /// <param name="caseFlowEngine">The case flow engine used to advance the case lifecycle; reserved for the pending escalation flow.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public EscalatedExecutor(ICaseFlowEngine caseFlowEngine, ISystemReporter reporter) : base("EscalatedExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public EscalatedExecutor(ICaseFlowEngine caseFlowEngine, ISystemReporter reporter) : base("EscalatedExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
-        _caseFlowEngine = caseFlowEngine ?? throw new ArgumentNullException(nameof(caseFlowEngine));
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        Name = Id;
+        // The engine is reserved for the pending escalation advancement; the stub handler
+        // acts as a terminal sink today.
     }
 
 
@@ -57,10 +54,7 @@ internal sealed partial class EscalatedExecutor : Executor
 
 
 
-    /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
+
 
 
 
@@ -79,49 +73,11 @@ internal sealed partial class EscalatedExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The hypothesis, passed through unchanged.</returns>
     [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-        // --- Status: Executor start ---
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {nameof(ChatMessage)}");
-
-        // --- Null validation ---
-        Throw.IfNull(message);
-
-
-        try
-        {
-            // --- Status: Begin processing ---
-            _reporter.ReportInfo($"[{Name}] Processing message...");
-
-            ChatMessage result = null; // await ProcessMessageAsync(message, context, cancellationToken).ConfigureAwait(false);
-
-            if (result is null)
-            {
-                _reporter.ReportError($"[{Name}] ProcessMessageAsync returned null. Using fallback {nameof(ChatMessage)}.");
-            }
-
-            // --- Status: Final output ---
-            _reporter.ReportInfo($"[{Name}] Completed successfully. Output type: {nameof(ChatMessage)}");
-
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // --- Robust error handling ---
-            _reporter.ReportError($"[{Name}] Exception: {ex.Message}", ex);
-
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ An internal error occurred in {Name}: {ex.Message}"), cancellationToken).ConfigureAwait(false);
-
-            _reporter.ReportInfo($"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
-
-        }
+        // The envelope owns identity, reporting, tracing, null validation, cancellation
+        // propagation, and fault handling. The pending escalation behavior is expressed
+        // here as an empty body until the flow is wired.
+        return RunAsync<ChatMessage?>(message, context, static (_, _) => default(ValueTask), cancellationToken);
     }
 }

@@ -14,12 +14,10 @@ using Microsoft.Extensions.Logging;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
-using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
-using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Infrastructure;
 
@@ -47,7 +45,7 @@ namespace SentinelCore.Orchestrations.Workflows;
 public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 {
 
-    private AIAgent _adversarialAnalystAgent;
+    private AIAgent? _adversarialAnalystAgent;
     private readonly ISentinelAgentFactory _agentFactory;
     private bool _agentInitialized;
 
@@ -56,21 +54,17 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 
 
     // --------------  Agents  -------------------
-    private AIAgent _classifierAgent;
+    private AIAgent? _classifierAgent;
 
-    private IList<WorkflowOutputEvent> _events = new List<WorkflowOutputEvent>();
-    private AIAgent _evidenceCollectorAgent;
-    private readonly IWorkflowEventProcessor _eventProcessor;
-    private readonly ExecutorFactory _executorFactory;
-    private AIAgent _finalReportWriterAgent;
+    private AIAgent? _evidenceCollectorAgent;
+    private AIAgent? _finalReportWriterAgent;
 
     /// <summary>Serializes lazy agent initialization so concurrent executions cannot create duplicate agents.</summary>
     private readonly SemaphoreSlim _initializationGate = new(1, 1);
 
-    private Workflow _magSubworkflow;
-    private AIAgent _magWorkflowAgent;
-    private AIAgent _managerAgent;
-    private AIAgent _researcherAgent;
+    private Workflow? _magSubworkflow;
+    private AIAgent? _managerAgent;
+    private AIAgent? _researcherAgent;
 
 
 
@@ -96,25 +90,9 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(eventProcessor);
         Throw.IfNull(logger);
 
-        _executorFactory = new(serviceProvider);
         _agentFactory = agentFactory;
         _eventProcessor = eventProcessor;
         _agentInitialized = false;
-
-
-        _managerAgent = null!;
-        _evidenceCollectorAgent = null!;
-        _adversarialAnalystAgent = null!;
-        _researcherAgent = null!;
-
-        _classifierAgent = null!;
-        _finalReportWriterAgent = null!;
-
-
-
-
-
-
     }
 
 
@@ -202,7 +180,9 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
                 {
                     // Route every event through the shared event pipeline so the harness reports with the
                     // same conventions as the production orchestrations; the harness writers below stay.
-                    _eventProcessor.ProcessEvent(workflowEvent);
+                    // The ctor validated the processor non-null; field-level null-flow is not
+                    // tracked across methods, so the access is explicitly non-null here.
+                    _eventProcessor!.ProcessEvent(workflowEvent);
 
                     switch (workflowEvent)
                     {
@@ -331,12 +311,20 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Builds the forensics investigation team workflow.
+    ///     Builds the forensics investigation team workflow. Callers must have completed
+    ///     agent initialization — the participants are verified non-null in
+    ///     <see cref="CreateAgentsAsync" /> before this builder runs.
     /// </summary>
     /// <returns>The configured forensics investigation workflow.</returns>
     [Experimental("MAAI001")]
     private Workflow BuildSubWorkflow()
     {
+        Throw.IfNull(_managerAgent);
+        Throw.IfNull(_evidenceCollectorAgent);
+        Throw.IfNull(_adversarialAnalystAgent);
+        Throw.IfNull(_researcherAgent);
+        Throw.IfNull(_finalReportWriterAgent);
+
         MagenticPromptOverrides over = new() { FinalAnswerPrompt = Orchestrations.MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerFactsPrompt };
         //-------------------  Magentic Group workflow  -------------------
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAnalystAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
@@ -361,29 +349,6 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 
 
 
-
-    [Experimental("MAAI001")]
-    private async Task<Workflow> BuildWorkflow(CancellationToken token)
-    {
-        //========================  Agents and Executors  =========================
-        ExecutorCollection executors = _executorFactory.CreateAllExecutors();
-
-        //  SubWorkflowExecutor sub = new SubWorkflowExecutor(magSubworkflow, _reporter);
-
-
-        //------------------- PARENT Mixed workflow  -------------------
-        Workflow classflow = new WorkflowBuilder(_classifierAgent) //Create New case
-                .AddEdge(_classifierAgent, _magWorkflowAgent) // Mag group executes and hands to final reporter
-                //   .AddEdge(_magSubworkflow, _finalReportWriterAgent) // Consolodates and creates final report and sends to evaluation executor
-                .WithName("InvestigationWorkflow") //Final report is sent to the manager for review and approval
-                .WithDescription("Coordinates the investigation workflow by connecting the classifier, investigation group, and evaluation executor.")
-                .WithOpenTelemetry(activitySource: SentinelCoreDiagnostics.SharedActivitySource)
-                .Build();
-
-        return classflow;
-
-
-    }
 
 
 
@@ -420,7 +385,7 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
                 break;
 
             case AgentResponse agentResponse:
-                transcript = agentResponse.Messages?.ToList();
+                transcript = agentResponse.Messages.ToList();
                 reportText = agentResponse.Text;
                 break;
 

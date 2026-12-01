@@ -8,6 +8,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.Logging;
 
@@ -48,12 +49,12 @@ namespace SentinelCore.Orchestrations.Workflows;
 /// </remarks>
 public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 {
-    private AIAgent _adversarialAgent;
-    private AIAgent _evidenceCollectorAgent;
-    private AIAgent _finalReportWriterAgent;
+    private AIAgent? _adversarialAgent;
+    private AIAgent? _evidenceCollectorAgent;
+    private AIAgent? _finalReportWriterAgent;
 
-    private AIAgent _managerAgent;
-    private AIAgent _researcherAgent;
+    private AIAgent? _managerAgent;
+    private AIAgent? _researcherAgent;
 
     private bool _agentInitialized;
 
@@ -67,7 +68,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private readonly object _initLock = new();
     private SemaphoreSlim _initializationGate = new(1, 1);
     private volatile bool _isInitialized;
-
 
 
 
@@ -180,7 +180,11 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         try
         {
-            StreamingRun run = await InProcessExecution.RunStreamingAsync(_theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(RunStartupTimeout, executionCts.Token).ConfigureAwait(false);
+            // Initialization is a precondition of this method, not a nullable-flow fact the
+            // compiler can see; fail fast with a named error rather than passing null into MAF.
+            Workflow theCoreWorkflow = _theCoreWorkflow ?? throw new InvalidOperationException($"{nameof(TheCoreWorkflow)} is not initialized. Call {nameof(InitializeAsync)} before {nameof(ExecuteStreamingAsync)}.");
+
+            StreamingRun run = await InProcessExecution.RunStreamingAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(RunStartupTimeout, executionCts.Token).ConfigureAwait(false);
 
             // The workflow's executors receive the input directly from RunStreamingAsync; no executor
             // here accepts a TurnToken (agents are invoked inside handler bodies), so a TurnToken send
@@ -283,6 +287,13 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     [Experimental("MAAI001")]
     private Workflow BuildEvidenceGatheringSubWorkflow()
     {
+        // Fail fast with named errors instead of passing nullable participants into the builder.
+        Throw.IfNull(_managerAgent);
+        Throw.IfNull(_evidenceCollectorAgent);
+        Throw.IfNull(_adversarialAgent);
+        Throw.IfNull(_researcherAgent);
+        Throw.IfNull(_finalReportWriterAgent);
+
         MagenticPromptOverrides over = new() { FinalAnswerPrompt = Orchestrations.MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerFactsPrompt };
         //-------------------  Magentic Group workflow  -------------------
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
@@ -537,7 +548,9 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
     /// <returns><see langword="true" /> when the safety gate approved the message.</returns>
     private static bool SafetyApproved(object? output) =>
-        output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+            output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+
+
 
 
 
@@ -668,7 +681,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <param name="executionCts">The linked cancellation source backing the run's token.</param>
     /// <param name="callerToken">The caller's cancellation token, used to distinguish user cancellation from budget expiry.</param>
     /// <returns>The workflow event stream.</returns>
-    private async IAsyncEnumerable<WorkflowEvent> WatchWorkflowStreamAsync(StreamingRun run, WorkflowRunTracker runTracker, CancellationTokenSource executionCts, CancellationToken callerToken)
+    private async IAsyncEnumerable<WorkflowEvent> WatchWorkflowStreamAsync(StreamingRun run, WorkflowRunTracker runTracker, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken callerToken)
     {
         IAsyncEnumerator<WorkflowEvent> stream = run.WatchStreamAsync(false, executionCts.Token).GetAsyncEnumerator(callerToken);
 

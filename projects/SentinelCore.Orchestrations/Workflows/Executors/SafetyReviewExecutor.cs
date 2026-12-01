@@ -1,4 +1,4 @@
-// Solution: SentinelCore
+﻿// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyReviewExecutor.cs
 // Author: Kyle L. Crowder
@@ -11,130 +11,54 @@ using SentinelCore.Orchestrations.Workflows.Helpers;
 
 
 
-
 namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 
-
-
+/// <summary>
+///     Conditional review branch: holds a prompt flagged by the safety gate for manual
+///     review, keeps the run visibly alive, and passes the prompt through unchanged until
+///     the actual review flow is implemented.
+/// </summary>
 [YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class SafetyReviewExecutor : Executor
+public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
 {
-    private readonly ISystemReporter _reporter;
-
-
-
-
-
-
-
-
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ExecutorTemplate" /> class.
+    ///     Initializes a new instance of the <see cref="SafetyReviewExecutor" /> class.
     /// </summary>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <c>null</c>.</exception>
-    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        Name = Id;
     }
 
-
-
-
-
-
-
-
     /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Main executor entry point called by the MAF dispatcher.
-    ///     Provides uniform cross-cutting concerns: logging, null validation,
-    ///     cooperative cancellation propagation, and structured error handling.
+    ///     Main executor entry point called by the MAF dispatcher. Tracing, reporting,
+    ///     null validation, cancellation propagation, and fault fallbacks are owned by
+    ///     the <see cref="SentinelExecutorBase" /> envelope.
     /// </summary>
     /// <param name="message">The input message to process.</param>
     /// <param name="context">The workflow context for shared-state updates and output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The result of processing, or a fallback value on error.</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
+        return RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+                {
+                    // The envelope validated non-null input before invoking this body.
+                    await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"Processing your request in {Id}..."), ct).ConfigureAwait(false);
 
-        // --- Status: Executor start ---
-        _reporter.ReportInfo($"[{Name}] Starting execution. Input type: {typeof(ChatMessage).Name}");
-
-        // Send a user-visible message back to the UI
-        await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"Processing your request in {Name}..."), cancellationToken).ConfigureAwait(false);
-
-        // --- Null validation ---
-        if (message is null)
-        {
-            _reporter.ReportError($"[{Name}] Input message was null. Returning fallback {nameof(ChatMessage)}.");
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"[{Name}] Input message was null. Returning fallback {nameof(ChatMessage)}."), cancellationToken).ConfigureAwait(false);
-            return new(ChatRole.Assistant, $"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
-        }
-
-        try
-        {
-            // --- Status: Begin processing ---
-            _reporter.ReportInfo($"[{Name}] Processing message...");
-
-            // --- Core logic ---
-            ChatMessage result = await ProcessMessageAsync(message, context, cancellationToken).ConfigureAwait(false);
-
-            if (result is null)
+                    return await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
+                },
+            static reason => reason switch
             {
-                _reporter.ReportError($"[{Name}] ProcessMessageAsync returned null. Using fallback {nameof(ChatMessage)}.");
-                result = new(ChatRole.Assistant, $"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
-            }
-
-            // --- Status: Final output ---
-            _reporter.ReportInfo($"[{Name}] Completed successfully. Output type: {nameof(ChatMessage)}");
-
-            return result;
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            _reporter.ReportInfo($"[{Name}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // --- Robust error handling ---
-            _reporter.ReportError($"[{Name}] Exception: {ex.Message}", ex);
-
-            // Yield a user-visible message
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"⚠️ An internal error occurred in {Name}: {ex.Message}"), cancellationToken).ConfigureAwait(false);
-
-            // --- Status: fallback output ---
-            _reporter.ReportInfo($"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
-
-            return new(ChatRole.Assistant, $"[{Name}] Returning fallback {nameof(ChatMessage)} due to error.");
-        }
+                FallbackReason.NullInput => new ChatMessage(ChatRole.Assistant, "Nothing was supplied to review."),
+                FallbackReason.Timeout => new ChatMessage(ChatRole.Assistant, "The review did not complete in its budget and returned a fallback result."),
+                _ => new ChatMessage(ChatRole.Assistant, "An error occurred while processing the review request."),
+            },
+            cancellationToken);
     }
-
-
-
-
-
-
-
 
     /// <summary>
     ///     Handles the blocked decision delivered by the safety gate: extracts the original
@@ -149,27 +73,18 @@ public sealed partial class SafetyReviewExecutor : Executor
     [MessageHandler]
     public ValueTask<ChatMessage> HandleSafetyDecisionAsync(DetectionBoolResult decision, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-        ChatMessage message = decision.Prompt ?? new(ChatRole.Assistant, $"[{Name}] Safety decision carried no prompt.");
-        return HandleChatMessageAsync(message, context, cancellationToken);
+        // Tracing, reporting, null validation, and fallback semantics run in the same
+        // envelope as the primary handler; only the message extraction differs.
+        return HandleChatMessageAsync(decision.Prompt, context, cancellationToken);
     }
 
-
-
-
-
-
     /// <summary>
-    ///     Core processing logic for the review path. This executor is intentionally a small,
-    ///     conditional workflow branch used when a prompt is flagged for manual review.
+    ///     Core processing logic for the review path. Not Yet Implemented: placeholder for
+    ///     the actual safety review logic — the prompt passes through unchanged.
     /// </summary>
-    private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    private static async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
         await Task.Delay(10, cancellationToken).ConfigureAwait(false);
-
-        // Not Yet Implemented: This is a placeholder for the actual safety review logic.
 
         return message;
     }

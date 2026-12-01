@@ -141,7 +141,7 @@ public abstract class SentinelExecutorBase : Executor
         {
             TResult result = await handlerBody(context, cancellationToken).ConfigureAwait(false);
 
-            Reporter.ReportInfo($"[{Id}] Completed successfully.");
+            ReportCompleted();
 
             return result;
         }
@@ -149,8 +149,8 @@ public abstract class SentinelExecutorBase : Executor
         {
             // The per-call agent budget expired — a hung agent call, not a cancellation.
             // Report it and return the fallback so the run stays alive and visible.
-            Reporter.ReportError($"[{Id}] The agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
-            await YieldErrorNoticeAsync(context, $"⚠️ {Id}: the agent call timed out; returning a fallback result.", cancellationToken).ConfigureAwait(false);
+            Reporter.ReportError(TimeoutReport, timeoutEx);
+            await YieldErrorNoticeAsync(context, TimeoutNotice, cancellationToken).ConfigureAwait(false);
             return createFallback(FallbackReason.Timeout);
         }
         catch (OperationCanceledException)
@@ -162,7 +162,7 @@ public abstract class SentinelExecutorBase : Executor
         catch (Exception ex)
         {
             Reporter.ReportError($"[{Id}] Exception: {ex.Message}", ex);
-            await YieldErrorNoticeAsync(context, $"⚠️ An internal error occurred in {Id}: {ex.Message}", cancellationToken).ConfigureAwait(false);
+            await YieldErrorNoticeAsync(context, FaultNotice(ex), cancellationToken).ConfigureAwait(false);
             return createFallback(FallbackReason.Fault);
         }
     }
@@ -176,7 +176,8 @@ public abstract class SentinelExecutorBase : Executor
 
     /// <summary>
     ///     Void-result variant of the handler execution envelope for handlers that produce no
-    ///     in-graph return value. Semantics match the result-returning envelope.
+    ///     in-graph return value. Delegates to the result-returning envelope with a discarded
+    ///     fallback so every scaffolding invariant is implemented exactly once.
     /// </summary>
     /// <typeparam name="TInput">The handler's input message type.</typeparam>
     /// <param name="input">The inbound message or <see langword="null" />.</param>
@@ -185,40 +186,12 @@ public abstract class SentinelExecutorBase : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     protected async ValueTask RunAsync<TInput>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask> handlerBody, CancellationToken cancellationToken)
     {
-        ExecutorActivity.Begin(Id);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Id);
-
-        Reporter.ReportInfo($"[{Id}] Starting execution. Input type: {input?.GetType().Name ?? "null"}.");
-
-        if (input is null)
-        {
-            Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
-            await YieldErrorNoticeAsync(context, $"⚠️ {Id} received a null input; nothing was processed.", cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        try
-        {
-            await handlerBody(context, cancellationToken).ConfigureAwait(false);
-
-            Reporter.ReportInfo($"[{Id}] Completed successfully.");
-        }
-        catch (TimeoutException timeoutEx)
-        {
-            Reporter.ReportError($"[{Id}] The agent call did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung agent call).", timeoutEx);
-            await YieldErrorNoticeAsync(context, $"⚠️ {Id}: the agent call timed out; returning a fallback result.", cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Cooperative cancellation must propagate — never swallow it.
-            Reporter.ReportInfo($"[{Id}] Execution canceled.");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Reporter.ReportError($"[{Id}] Exception: {ex.Message}", ex);
-            await YieldErrorNoticeAsync(context, $"⚠️ An internal error occurred in {Id}: {ex.Message}", cancellationToken).ConfigureAwait(false);
-        }
+        await RunAsync<TInput, object?>(input, context, async (ctx, ct) =>
+                {
+                    await handlerBody(ctx, ct).ConfigureAwait(false);
+                    return null!;
+                }, static _ => null!, cancellationToken)
+                .ConfigureAwait(false);
     }
 
 
@@ -249,16 +222,53 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     Handles a null input uniformly: reports, yields a user-visible notice, and returns
-    ///     the caller's fallback value.
+    ///     Handles a null input uniformly: reports why the run halts, yields the canonical
+    ///     null-input notice, and returns the caller's fallback value. This is the single
+    ///     place the null-input invariant is expressed for both envelope variants.
     /// </summary>
     private async ValueTask<TResult> NullInputFallbackAsync<TResult>(IWorkflowContext context, Func<FallbackReason, TResult> createFallback, CancellationToken cancellationToken)
     {
-        Reporter.ReportError($"[{Id}] Input message was null. Returning fallback.");
-        await YieldErrorNoticeAsync(context, $"[{Id}] Input message was null. Returning fallback.", cancellationToken).ConfigureAwait(false);
+        Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
+        await YieldErrorNoticeAsync(context, NullInputNotice, cancellationToken).ConfigureAwait(false);
 
         return createFallback(FallbackReason.NullInput);
     }
+
+
+
+
+
+
+
+
+    /// <summary>User-visible notice yielded when the inbound message is <see langword="null" />.</summary>
+    private string NullInputNotice => $"⚠️ {Id} received a null input; nothing was processed.";
+
+    /// <summary>User-visible notice yielded when the handler body exceeds its per-call budget.</summary>
+    private string TimeoutNotice => $"⚠️ {Id}: the call timed out; returning a fallback result.";
+
+    /// <summary>Reporter text for a timed-out handler body — a hung call, never a cancellation.</summary>
+    private string TimeoutReport => $"[{Id}] The handler did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung call).";
+
+
+
+
+
+
+
+
+    /// <summary>User-visible notice yielded when the handler body faults with an unexpected exception.</summary>
+    private string FaultNotice(Exception exception) => $"⚠️ An internal error occurred in {Id}: {exception.Message}";
+
+
+
+
+
+
+
+
+    /// <summary>Reports terminal completion once per successful handler body.</summary>
+    private void ReportCompleted() => Reporter.ReportInfo($"[{Id}] Completed successfully.");
 
 
 

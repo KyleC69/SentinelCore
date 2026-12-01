@@ -125,13 +125,21 @@ internal static class WorkflowActivityBridge
 
     private static void OnActivityStarted(Activity activity)
     {
+        // Activity.Id is nullable in the OpenTelemetry API; a span without an id cannot be
+        // tracked or released, so it is excluded from the in-flight registry entirely.
+        if (activity.Id is null)
+        {
+            return;
+        }
+
         InFlightSpans[activity.Id] = new(activity.OperationName, DateTime.Now, Stopwatch.StartNew());
         _reporter?.ReportDebug($"Span started: {activity.OperationName}");
     }
 
     private static void OnActivityStopped(Activity activity)
     {
-        if (!InFlightSpans.TryRemove(activity.Id, out InFlightSpan? span))
+        // Mirrors OnActivityStarted: untracked (null-id) spans have nothing to release.
+        if (activity.Id is null || !InFlightSpans.TryRemove(activity.Id, out InFlightSpan? span))
         {
             return;
         }

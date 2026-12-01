@@ -23,7 +23,7 @@ namespace SentinelCore.UI.Services;
 
 internal sealed class FileLoggerServiceStore : ILogger
 {
-    private readonly string? _category;
+    private readonly string _category;
 
 
 
@@ -42,7 +42,8 @@ internal sealed class FileLoggerServiceStore : ILogger
 
     public FileLoggerServiceStore(string categoryName)
     {
-        _category = categoryName;
+        // The logger factory always supplies a category name; the guard keeps the invariant explicit.
+        _category = categoryName ?? throw new ArgumentNullException(nameof(categoryName));
     }
 
 

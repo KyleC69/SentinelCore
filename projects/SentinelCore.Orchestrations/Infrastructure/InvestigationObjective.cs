@@ -57,19 +57,19 @@ public sealed class InvestigationObjective
     [JsonPropertyName("signalSummary")]
     [Description("The initial impression of the signal and what it might be an indication of.")]
     [JsonRequired]
-    public string SignalSummary { get; set; }
+    public string SignalSummary { get; set; } = string.Empty;
 
 
     [JsonPropertyName("source")]
     [Description("possible subsystem sending the signal.")]
     [JsonRequired]
-    public string Source { get; init; }
+    public string Source { get; init; } = string.Empty;
 
 
     [Description("The type of source from which the signal originated. Event Log, Security Alert, Application Log, file log, Anomaly Detector etc.")]
     [JsonPropertyName("sourceType")]
     [JsonRequired]
-    public string SourceType { get; init; }
+    public string SourceType { get; init; } = string.Empty;
 
 
     [JsonPropertyName("timestamp")]

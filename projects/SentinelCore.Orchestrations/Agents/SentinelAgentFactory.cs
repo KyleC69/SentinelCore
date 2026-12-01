@@ -434,8 +434,9 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         // Preset-declared diagnostic provider (e.g. the inert Magentic sub-workflow context probe, see
         // ContextProbeProvider.All). Presets without a ChatProvider keep the no-provider wiring so the probe
-        // cannot change framework behavior.
-        List<AIContextProvider?>? effectiveContextProviders = preset.ChatProvider is null ? null : [preset.ChatProvider];
+        // cannot change framework behavior. The options type expects non-nullable provider elements,
+        // so the preset's nullable provider is only wrapped when actually present (non-null here).
+        IEnumerable<AIContextProvider>? effectiveContextProviders = preset.ChatProvider is { } chatProvider ? [chatProvider] : null;
 
 
 
@@ -664,14 +665,15 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// </remarks>
     private void ReportNonConformingTools(IEnumerable<string> toolNames)
     {
-        IReadOnlyList<string> uncategorized = AgentToolGroupCatalog.Uncategorized(toolNames);
+        IEnumerable<string> enumerable = toolNames.ToList();
+        IReadOnlyList<string> uncategorized = AgentToolGroupCatalog.Uncategorized(enumerable);
 
         if (uncategorized.Count > 0)
         {
             _logger.LogWarning("{Count} tool(s) carry no registered tool group prefix: {Tools}. They are excluded from every grouping and remain reachable by explicit name only.", uncategorized.Count, string.Join(", ", uncategorized));
         }
 
-        IReadOnlyList<string> suspect = AgentToolGroupCatalog.Suspect(toolNames);
+        IReadOnlyList<string> suspect = AgentToolGroupCatalog.Suspect(enumerable);
 
         if (suspect.Count > 0)
         {

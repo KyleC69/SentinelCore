@@ -7,6 +7,7 @@
 
 
 using SentinelCore.CaseFlowEngine.CaseFlow;
+using SentinelCore.Contracts.Abstractions;
 
 
 
@@ -22,38 +23,22 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Stub — not yet implemented.
 /// </summary>
 [YieldsOutput(typeof(string))]
-public sealed partial class CaseUpdateExecutor : Executor
+public sealed partial class CaseUpdateExecutor : SentinelExecutorBase
 {
-    private readonly ICaseFlowEngine _engine;
-
-
-
-
-
 
 
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="CaseUpdateExecutor" /> class.
     /// </summary>
-    /// <param name="engine">The case flow engine for case lifecycle operations.</param>
-    public CaseUpdateExecutor(ICaseFlowEngine engine) : base("CaseUpdateExec")
+    /// <param name="engine">The case flow engine for case lifecycle operations; reserved for the pending implementation.</param>
+    /// <param name="reporter">The system reporter for logging and event publishing.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
+    public CaseUpdateExecutor(ICaseFlowEngine engine, ISystemReporter reporter) : base("CaseUpdateExec", reporter)
     {
-        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
-        Name = Id;
+        // The engine is reserved for the pending case-update implementation; nothing
+        // consumes it in the stub handler today.
     }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets the human-readable name of this executor, used in log messages and diagnostics.
-    /// </summary>
-    public string Name { get; init; }
 
 
 
@@ -70,12 +55,8 @@ public sealed partial class CaseUpdateExecutor : Executor
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The result of processing.</returns>
     [MessageHandler]
-    public ValueTask<string> HandleStringAsync(string message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask<string> HandleStringAsync(string? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        ExecutorActivity.Begin(Name);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Name);
-
-        // TODO: Implement case update logic
-        throw new NotImplementedException();
+        return RunAsync<string, string>(message, context, static (_, _) => throw new NotImplementedException("TODO: Implement case update logic."), static reason => $"⚠️ Case update is unavailable ({reason}).", cancellationToken);
     }
 }

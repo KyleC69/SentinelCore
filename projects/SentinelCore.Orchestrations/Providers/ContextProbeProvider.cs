@@ -186,7 +186,9 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
     /// <inheritdoc />
     protected override ValueTask<IEnumerable<ChatMessage>> ProvideMessagesAsync(InvokingContext context, CancellationToken cancellationToken = default)
     {
-        Record("Invoking", context.Agent?.Name ?? AgentName, context.Session, context.RequestMessages, null, null);
+        // MAF 1.28 metadata annotates Agent and Session as nullable on the context types; the
+        // record pipeline already tolerates unresolved names and a null session.
+        Record("Invoking", context.Agent.Name ?? AgentName, context.Session, context.RequestMessages, null, null);
 
         return base.ProvideMessagesAsync(context, cancellationToken);
     }
@@ -196,7 +198,7 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
     /// <inheritdoc />
-    protected override ValueTask StoreAIContextAsync(AIContextProvider.InvokedContext context, CancellationToken cancellationToken = default)
+    protected override ValueTask StoreAIContextAsync(InvokedContext context, CancellationToken cancellationToken = default)
     {
         Record("Invoked", context.Agent?.Name ?? AgentName, context.Session, context.RequestMessages, context.ResponseMessages, context.InvokeException?.GetType().Name);
 
@@ -207,7 +209,7 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    private void Record(string phase, string agent, AgentSession session, IEnumerable<ChatMessage> requestMessages, IEnumerable<ChatMessage>? responseMessages, string? failure)
+    private void Record(string phase, string agent, AgentSession? session, IEnumerable<ChatMessage> requestMessages, IEnumerable<ChatMessage>? responseMessages, string? failure)
     {
         if (AgentName == "unresolved" && !string.IsNullOrWhiteSpace(agent))
         {
@@ -310,11 +312,11 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    private static string SafeJson(object value)
+    private static string SafeJson(object? value)
     {
         try
         {
-            return JsonSerializer.Serialize(value, AIJsonUtilities.DefaultOptions);
+            return value is null ? string.Empty : JsonSerializer.Serialize(value, AIJsonUtilities.DefaultOptions);
         }
         catch (Exception)
         {
@@ -348,8 +350,8 @@ public sealed class ContextProbeCall
     /// <summary>Gets the response message snapshots when the invocation succeeded.</summary>
     public IReadOnlyList<ProbeMessage>? ResponseMessages { get; init; }
 
-    /// <summary>Gets the live agent session whose <c>StateBag</c> holds the chat history provider state.</summary>
-    public required AgentSession Session { get; init; }
+    /// <summary>Gets the live agent session whose <c>StateBag</c> holds the chat history provider state. May be <see langword="null" /> — MAF 1.28 metadata annotates context sessions as nullable.</summary>
+    public AgentSession? Session { get; init; }
 
     /// <summary>Gets the total serialized request size in characters (token proxy).</summary>
     public long RequestChars => RequestMessages.Sum(static m => m.Chars);

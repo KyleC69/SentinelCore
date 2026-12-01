@@ -31,7 +31,7 @@ namespace SentinelCore.Orchestrations.Workflows;
 public abstract class WorkflowBase
 {
 
-    protected IWorkflowEventProcessor _eventProcessor;
+    protected IWorkflowEventProcessor? _eventProcessor;
     protected ILogger<WorkflowBase> _logger;
     protected ILoggerFactory _loggerFactory;
     protected ISystemReporter _reporter;
@@ -71,9 +71,9 @@ public abstract class WorkflowBase
 
     protected WorkflowBase(ISystemReporter reporter, ILoggerFactory logger)
     {
-        _reporter = reporter;
-        _loggerFactory = logger;
-        _logger = logger.CreateLogger<WorkflowBase>();
+        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+        _loggerFactory = logger ?? throw new ArgumentNullException(nameof(logger));
+        _logger = _loggerFactory.CreateLogger<WorkflowBase>();
     }
 
 
@@ -252,9 +252,9 @@ public abstract class WorkflowBase
 
                 case WorkflowOutputEvent outputEvent:
                     logEntry += $" - Data Type: {outputEvent.Data?.GetType().FullName ?? "null"}";
-                    if (outputEvent.Data != null)
+                    if (outputEvent.Data is not null)
                     {
-                        string dataStr = outputEvent.Data.ToString();
+                        string dataStr = outputEvent.Data.ToString() ?? string.Empty;
 
                         logEntry += $", Data: {dataStr}";
                     }
@@ -326,7 +326,6 @@ public abstract class WorkflowBase
     /// <returns></returns>
     private async Task ProcessResults(Run run, CancellationToken token)
     {
-        const bool ShowWorkflowEvents = false;
         const bool ShowToolCalls = true;
         const bool ShowToolResults = true;
         const bool ShowAgentMessages = false;
@@ -402,11 +401,6 @@ public abstract class WorkflowBase
         foreach (WorkflowEvent evt in run.OutgoingEvents)
         {
             await LogWorkflowEventToFileAsync(evt, token);
-
-            if (ShowWorkflowEvents)
-            {
-                Console.WriteLine($"[EVENT] {evt.GetType().Name} -> {evt.Data?.GetType().FullName ?? "<null>"}");
-            }
 
             switch (evt.Data)
             {
