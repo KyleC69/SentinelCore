@@ -113,4 +113,3 @@ The UI stamps every outbound operator message with the fixed `CoreUi` source and
 - `REMOTEKB` is required but the current RAG index is in memory.
 - Some hosts or non-WPF entry points may require the same registrations to be added explicitly.
 - Agent initialization depends on external model endpoints being available.
-

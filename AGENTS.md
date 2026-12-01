@@ -30,5 +30,3 @@ Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (created lazily), design
 
 - `.github/copilot-instructions.md` — core conventions, design principles, and MAF platform notes that apply to every change in this repo
 - `GLOSSARY.md` — canonical domain vocabulary
-
-

@@ -29,4 +29,3 @@ Each component document identifies the source types that establish the design. W
 ## ADRs
 
 Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`. That directory is created lazily the first time a decision is recorded; its absence means no decision has been recorded yet, not that decisions are undocumented elsewhere.
-

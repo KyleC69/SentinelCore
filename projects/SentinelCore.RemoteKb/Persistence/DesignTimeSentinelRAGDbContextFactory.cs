@@ -4,6 +4,7 @@
 // Author: Kyle L. Crowder
 
 
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
@@ -37,6 +38,13 @@ public sealed class DesignTimeSentinelRAGDbContextFactory : IDesignTimeDbContext
     private const string ConfigKey = "SentinelCore:RemoteKbConnectionString";
     private const string EnvVar = "REMOTEKB";
 
+
+
+
+
+
+
+
     public SentinelRAGDBContext CreateDbContext(string[] args)
     {
         string connectionString = GetConnectionString();
@@ -45,6 +53,13 @@ public sealed class DesignTimeSentinelRAGDbContextFactory : IDesignTimeDbContext
         optionsBuilder.UseSqlServer(connectionString);
         return new(optionsBuilder.Options);
     }
+
+
+
+
+
+
+
 
     private static IConfigurationRoot BuildConfiguration()
     {
@@ -63,6 +78,13 @@ public sealed class DesignTimeSentinelRAGDbContextFactory : IDesignTimeDbContext
 
         return new ConfigurationBuilder().SetBasePath(basePath).AddJsonFile("appsettings.json", optional: true, reloadOnChange: false).AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: false).AddUserSecrets<DesignTimeSentinelRAGDbContextFactory>(optional: true).AddEnvironmentVariables().Build();
     }
+
+
+
+
+
+
+
 
     private static string GetConnectionString()
     {

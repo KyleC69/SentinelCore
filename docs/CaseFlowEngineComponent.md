@@ -206,4 +206,3 @@ The Case List drill-down data population is currently incomplete; summary counts
 - Only `CaseFlowEngine` status transition methods enforce workflow progression; the active graph currently creates cases but has no implemented transitions through all statuses.
 - No durable workflow checkpoint/resume model is present.
 - Pattern-memory and evidence stores exist but are not fully wired into the active investigation graph.
-
