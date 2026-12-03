@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         SignalWhitelistViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -37,7 +37,22 @@ namespace SentinelCore.UI.ViewModels;
 /// </remarks>
 public sealed partial class SignalWhitelistViewModel : ObservableObject, INavigationAware
 {
+
+
+
+    /// <summary>
+    ///     The previously recorded signals the operator may whitelist.
+    /// </summary>
+    [ObservableProperty] private ObservableCollection<SignalRow> _candidates = [];
+
     private readonly IDialogService _dialogService;
+
+
+
+    /// <summary>
+    ///     The current whitelist entries.
+    /// </summary>
+    [ObservableProperty] private ObservableCollection<SignalRow> _entries = [];
 
     [ObservableProperty] private string _errorMessage = string.Empty;
 
@@ -49,9 +64,12 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
     [ObservableProperty] private string _notes = string.Empty;
 
+    [ObservableProperty] private SignalRow? _selectedRow;
+
     private readonly IWhitelistAdminService _whitelistService;
 
-    [ObservableProperty] private SignalRow? _selectedRow;
+
+
 
 
 
@@ -74,21 +92,6 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
-    /// <summary>
-    ///     The previously recorded signals the operator may whitelist.
-    /// </summary>
-    [ObservableProperty] private ObservableCollection<SignalRow> _candidates = [];
-
-
-
-
-
-    /// <summary>
-    ///     The current whitelist entries.
-    /// </summary>
-    [ObservableProperty] private ObservableCollection<SignalRow> _entries = [];
-
-
 
 
 
@@ -100,10 +103,16 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
+
+
+
     public void OnNavigatedTo(object? parameter)
     {
         _ = LoadAsync();
     }
+
+
+
 
 
 
@@ -161,7 +170,13 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
+
+
+
     private bool CanAddToWhitelist() => !IsLoading && SelectedRow is { IsWhitelisted: false };
+
+
+
 
 
 
@@ -213,6 +228,22 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
+
+
+
+    partial void OnSelectedRowChanged(SignalRow? value)
+    {
+        AddToWhitelistCommand.NotifyCanExecuteChanged();
+        RemoveFromWhitelistCommand.NotifyCanExecuteChanged();
+    }
+
+
+
+
+
+
+
+
     /// <summary>
     ///     Removes the selected entry from the whitelist after operator confirmation.
     /// </summary>
@@ -224,11 +255,7 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
             return;
         }
 
-        bool confirmed = _dialogService.Confirm(
-                "Remove from whitelist",
-                "Removing this entry means the signal will open a new investigation the next time it is detected. Continue?",
-                "Remove",
-                true);
+        bool confirmed = _dialogService.Confirm("Remove from whitelist", "Removing this entry means the signal will open a new investigation the next time it is detected. Continue?", "Remove", true);
 
         if (!confirmed)
         {
@@ -256,15 +283,5 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
         {
             IsLoading = false;
         }
-    }
-
-
-
-
-
-    partial void OnSelectedRowChanged(SignalRow? value)
-    {
-        AddToWhitelistCommand.NotifyCanExecuteChanged();
-        RemoveFromWhitelistCommand.NotifyCanExecuteChanged();
     }
 }

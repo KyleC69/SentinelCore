@@ -34,8 +34,6 @@
             Grid.Row="1"
             Style="{StaticResource BodyText}"
             Margin="0,0,0,12"
-            TextWrapping="Wrap"
-            Foreground="{DynamicResource ChatTextMuted}"
             Text="Whitelisted signals are logged and audited but never open a new investigation. Select a signal the platform has already recorded, then add it to the whitelist." />
 
         <!-- Toolbar -->
@@ -71,7 +69,8 @@
                 <DataGridTextColumn Header="Signal" Binding="{Binding DisplayText}" Width="*" />
                 <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" />
                 <DataGridTextColumn Header="First Seen" Binding="{Binding FirstSeen, StringFormat=g}" Width="150" />
-                <DataGridCheckBoxColumn Header="Whitelisted" Binding="{Binding IsWhitelisted}" Width="100" IsReadOnly="True" />
+                <DataGridCheckBoxColumn Header="Whitelisted" Binding="{Binding IsWhitelisted}" Width="100"
+                                        IsReadOnly="True" />
             </DataGrid.Columns>
         </DataGrid>
 

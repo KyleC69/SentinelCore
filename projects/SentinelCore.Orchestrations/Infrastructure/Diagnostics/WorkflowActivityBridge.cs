@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowActivityBridge.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -11,7 +11,6 @@ using System.Diagnostics;
 using System.Text;
 
 using SentinelCore.Contracts.Abstractions;
-
 
 
 
@@ -40,49 +39,9 @@ internal static class WorkflowActivityBridge
     private const int MaxInFlightSpansReported = 15;
 
     private static readonly ConcurrentDictionary<string, InFlightSpan> InFlightSpans = new(StringComparer.Ordinal);
-    private static int _started;
     private static volatile ISystemReporter? _reporter;
+    private static int _started;
 
-    private sealed record InFlightSpan(string OperationName, DateTime StartedAt, Stopwatch Uptime);
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Starts bridging SentinelCore spans into the reporting pipeline. Idempotent; the listener is
-    ///     registered exactly once per process, and later calls may refresh the reporter used for reports.
-    /// </summary>
-    /// <param name="reporter">An optional reporter to route span reports through.</param>
-    public static void EnsureStarted(ISystemReporter? reporter = null)
-    {
-        if (reporter is not null)
-        {
-            _reporter = reporter;
-        }
-
-        if (Interlocked.Exchange(ref _started, 1) == 1)
-        {
-            return;
-        }
-
-        // This listener must exist even when OpenTelemetry export is disabled: without any listener the
-        // ActivitySource creates no activities at all, and the in-flight registry would stay empty.
-        // Namespace-mapped sources (SentinelCore.<area>) are bridged alongside the root source so executor
-        // spans reach the reporting pipeline and the stall snapshots.
-        ActivityListener listener = new()
-        {
-            ShouldListenTo = static source =>
-                string.Equals(source.Name, SentinelCoreDiagnostics.ActivitySourceName, StringComparison.Ordinal)
-                || source.Name.StartsWith($"{SentinelCoreDiagnostics.ActivitySourceName}.", StringComparison.Ordinal),
-            Sample = static (ref ActivityCreationOptions<ActivityContext> options) => ActivitySamplingResult.AllData,
-            ActivityStarted = OnActivityStarted,
-            ActivityStopped = OnActivityStopped
-        };
-        ActivitySource.AddActivityListener(listener);
-    }
 
 
 
@@ -123,6 +82,39 @@ internal static class WorkflowActivityBridge
 
 
 
+
+    /// <summary>
+    ///     Starts bridging SentinelCore spans into the reporting pipeline. Idempotent; the listener is
+    ///     registered exactly once per process, and later calls may refresh the reporter used for reports.
+    /// </summary>
+    /// <param name="reporter">An optional reporter to route span reports through.</param>
+    public static void EnsureStarted(ISystemReporter? reporter = null)
+    {
+        if (reporter is not null)
+        {
+            _reporter = reporter;
+        }
+
+        if (Interlocked.Exchange(ref _started, 1) == 1)
+        {
+            return;
+        }
+
+        // This listener must exist even when OpenTelemetry export is disabled: without any listener the
+        // ActivitySource creates no activities at all, and the in-flight registry would stay empty.
+        // Namespace-mapped sources (SentinelCore.<area>) are bridged alongside the root source so executor
+        // spans reach the reporting pipeline and the stall snapshots.
+        ActivityListener listener = new() { ShouldListenTo = static source => string.Equals(source.Name, SentinelCoreDiagnostics.ActivitySourceName, StringComparison.Ordinal) || source.Name.StartsWith($"{SentinelCoreDiagnostics.ActivitySourceName}.", StringComparison.Ordinal), Sample = static (ref options) => ActivitySamplingResult.AllData, ActivityStarted = OnActivityStarted, ActivityStopped = OnActivityStopped };
+        ActivitySource.AddActivityListener(listener);
+    }
+
+
+
+
+
+
+
+
     private static void OnActivityStarted(Activity activity)
     {
         // Activity.Id is nullable in the OpenTelemetry API; a span without an id cannot be
@@ -135,6 +127,13 @@ internal static class WorkflowActivityBridge
         InFlightSpans[activity.Id] = new(activity.OperationName, DateTime.Now, Stopwatch.StartNew());
         _reporter?.ReportDebug($"Span started: {activity.OperationName}");
     }
+
+
+
+
+
+
+
 
     private static void OnActivityStopped(Activity activity)
     {
@@ -155,4 +154,13 @@ internal static class WorkflowActivityBridge
             _reporter?.ReportDebug($"Span completed: {activity.OperationName} in {duration:hh\\:mm\\:ss}");
         }
     }
+
+
+
+
+
+
+
+
+    private sealed record InFlightSpan(string OperationName, DateTime StartedAt, Stopwatch Uptime);
 }

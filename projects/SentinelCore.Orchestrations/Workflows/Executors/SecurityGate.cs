@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SecurityGate.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -83,7 +83,7 @@ public sealed partial class SecurityGate : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync(message, context, async (ctx, ct) =>
+        return this.RunAsync(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;

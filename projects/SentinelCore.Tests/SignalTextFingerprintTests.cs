@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Tests
 // File:         SignalTextFingerprintTests.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -27,29 +27,6 @@ namespace SentinelCore.Tests;
 [TestClass]
 public sealed class SignalTextFingerprintTests
 {
-
-    /// <summary>
-    ///     Identical text must always produce the identical fingerprint.
-    /// </summary>
-    [TestMethod]
-    public void Compute_SameText_ReturnsSameFingerprint()
-    {
-        // Arrange
-        const string signal = "Service Control Manager: The Print Spooler service terminated unexpectedly.";
-
-        // Act
-        string first = SignalTextFingerprint.Compute(signal);
-        string second = SignalTextFingerprint.Compute(signal);
-
-        // Assert
-        Assert.AreEqual(first, second, "The fingerprint of identical text must be stable.");
-        Assert.AreEqual(64, first.Length, "The fingerprint is a SHA-256 hex digest.");
-    }
-
-
-
-
-
 
 
 
@@ -119,6 +96,31 @@ public sealed class SignalTextFingerprintTests
 
         // Assert
         Assert.AreEqual(string.Empty, fingerprint, "There is nothing to fingerprint, so the result must be empty.");
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Identical text must always produce the identical fingerprint.
+    /// </summary>
+    [TestMethod]
+    public void Compute_SameText_ReturnsSameFingerprint()
+    {
+        // Arrange
+        const string signal = "Service Control Manager: The Print Spooler service terminated unexpectedly.";
+
+        // Act
+        string first = SignalTextFingerprint.Compute(signal);
+        string second = SignalTextFingerprint.Compute(signal);
+
+        // Assert
+        Assert.AreEqual(first, second, "The fingerprint of identical text must be stable.");
+        Assert.AreEqual(64, first.Length, "The fingerprint is a SHA-256 hex digest.");
     }
 
 

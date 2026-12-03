@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         EnumToBooleanConverter.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 

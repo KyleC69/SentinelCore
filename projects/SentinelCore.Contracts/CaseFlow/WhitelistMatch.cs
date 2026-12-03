@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         WhitelistMatch.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -28,19 +28,9 @@ public sealed class WhitelistMatch
     public int Id { get; init; }
 
     /// <summary>
-    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matched entry.
+    ///     How the match was determined.
     /// </summary>
-    public int SignalWhitelistId { get; init; }
-
-    /// <summary>
-    ///     The whitelisted signal text that the inbound signal matched.
-    /// </summary>
-    public string SignalText { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The registered origin recorded on the matched whitelist entry.
-    /// </summary>
-    public string Source { get; init; } = string.Empty;
+    public WhitelistMatchKind MatchKind { get; init; }
 
     /// <summary>
     ///     The similarity score of the match, or <c>1.0</c> when the match was an exact text match.
@@ -48,8 +38,17 @@ public sealed class WhitelistMatch
     public double Score { get; init; }
 
     /// <summary>
-    ///     How the match was determined.
+    ///     The whitelisted signal text that the inbound signal matched.
     /// </summary>
-    public WhitelistMatchKind MatchKind { get; init; }
+    public string SignalText { get; init; } = string.Empty;
 
+    /// <summary>
+    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matched entry.
+    /// </summary>
+    public int SignalWhitelistId { get; init; }
+
+    /// <summary>
+    ///     The registered origin recorded on the matched whitelist entry.
+    /// </summary>
+    public string Source { get; init; } = string.Empty;
 }

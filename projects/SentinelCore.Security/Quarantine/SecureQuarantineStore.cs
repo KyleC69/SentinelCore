@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Security
 // File:         SecureQuarantineStore.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -176,30 +176,6 @@ public sealed class SecureQuarantineStore : IQuarantineStore
 
 
     /// <summary>
-    ///     Removes the temporary file after a failed atomic write so partial records
-    ///     do not accumulate in the quarantine folder. Cleanup is best effort: its own
-    ///     failure must not mask the original write failure.
-    /// </summary>
-    /// <param name="tempPath">The temporary file path to delete.</param>
-    private static void TryDeleteTempFile(string tempPath)
-    {
-        try
-        {
-            File.Delete(tempPath);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Best effort only; the original write failure remains the relevant one.
-        }
-    }
-
-
-
-
-
-
-
-    /// <summary>
     ///     Builds the persisted snapshot of the offending message: chat role, text, and
     ///     the provenance and signature stamps exactly as they arrived.
     /// </summary>
@@ -232,5 +208,30 @@ public sealed class SecureQuarantineStore : IQuarantineStore
         security.SetAccessRuleProtection(true, false);
         security.AddAccessRule(new FileSystemAccessRule(programIdentity, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(directory).SetAccessControl(security);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Removes the temporary file after a failed atomic write so partial records
+    ///     do not accumulate in the quarantine folder. Cleanup is best effort: its own
+    ///     failure must not mask the original write failure.
+    /// </summary>
+    /// <param name="tempPath">The temporary file path to delete.</param>
+    private static void TryDeleteTempFile(string tempPath)
+    {
+        try
+        {
+            File.Delete(tempPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best effort only; the original write failure remains the relevant one.
+        }
     }
 }

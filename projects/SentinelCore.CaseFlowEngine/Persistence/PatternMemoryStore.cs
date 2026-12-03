@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         PatternMemoryStore.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -103,16 +103,6 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
 
 
 
-
-
-
-
-
-
-
-
-
-
     /// <summary>
     ///     Stores a pattern-memory summary together with its signal and summary embeddings.
     /// </summary>
@@ -131,19 +121,17 @@ public sealed class PatternMemoryStore : IPatternMemoryStore
 
         PatternMemoryEntity entity = new()
         {
-            PatternMemoryId = Guid.NewGuid().GetHashCode(),
-            CaseId = caseRecordId,
-            Summary = summary,
-            SignalEmbedding = new SqlVector<float>(signalEmbedding),
-            SummaryEmbedding = new SqlVector<float>(summaryEmbedding),
-            Timestamp = DateTime.Now
+                PatternMemoryId = Guid.NewGuid().GetHashCode(),
+                CaseId = caseRecordId,
+                Summary = summary,
+                SignalEmbedding = new SqlVector<float>(signalEmbedding),
+                SummaryEmbedding = new SqlVector<float>(summaryEmbedding),
+                Timestamp = DateTime.Now
         };
 
         db.PatternMemoryEntities!.Add(entity);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
-
-
 
 
 

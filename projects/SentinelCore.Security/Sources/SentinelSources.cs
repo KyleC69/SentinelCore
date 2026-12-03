@@ -2,11 +2,12 @@
 // Project:   SentinelCore.Security
 // File:         SentinelSources.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
 using System.Collections.Frozen;
+
 
 
 
@@ -22,10 +23,12 @@ namespace SentinelCore.Security.Sources;
 ///     shipping a new build — an intentional security measure. There is deliberately no
 ///     runtime registration, revocation, or configuration: provenance validation
 ///     verifies a message's source pair against these values and nothing else.
+///     ORDER OF STATIC ENTRIES IS IMPORTANT TO COMPILE-TIME REGISTRATION. DO NOT REORDER OR REMOVE ENTRIES. NEW ENTRIES
+///     MUST BE APPENDED.
 /// </summary>
 public static class SentinelSources
 {
-
+    // ReSharper disable All
     /// <summary>
     ///     The SentinelCoreService Windows service deployed with the app. It sends signed
     ///     messages to The Core; its transport pathway is not yet implemented.
@@ -40,10 +43,25 @@ public static class SentinelSources
 
     /// <summary>Internal Sentinel infrastructure messaging.</summary>
     public static readonly MessageSource Internal = MessageSource.Create(new Guid("63771025-4088-44D3-806C-CD4A8385EA65"), SourceType.Internal, "Internal source");
+
+
     /// <summary>Gets every source in the fixed registry.</summary>
     public static IReadOnlyList<MessageSource> RegisteredSources { get; } = [CoreUi, CoreService, ExternalIngest, Internal];
 
     private static readonly FrozenDictionary<Guid, MessageSource> Registry = RegisteredSources.ToFrozenDictionary(source => source.SourceId);
+
+    // ReSharper disable All
+
+
+
+    /// <summary>
+    ///     Determines whether the given source identifier is registered.
+    /// </summary>
+    /// <param name="sourceId">The source identifier to check.</param>
+    /// <returns><c>true</c> when the identifier is registered.</returns>
+    public static bool IsRegistered(Guid sourceId) =>
+            Resolve(sourceId) is not null;
+
 
 
 
@@ -58,21 +76,6 @@ public static class SentinelSources
     /// <returns>The registered source, or <see langword="null" /> when the identifier is empty or unknown.</returns>
     public static MessageSource? Resolve(Guid sourceId) =>
             sourceId != Guid.Empty && Registry.TryGetValue(sourceId, out MessageSource? source) ? source : null;
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Determines whether the given source identifier is registered.
-    /// </summary>
-    /// <param name="sourceId">The source identifier to check.</param>
-    /// <returns><c>true</c> when the identifier is registered.</returns>
-    public static bool IsRegistered(Guid sourceId) =>
-            Resolve(sourceId) is not null;
 
 
 

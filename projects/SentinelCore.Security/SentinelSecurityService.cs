@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Security
 // File:         SentinelSecurityService.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -69,58 +69,16 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     /// <param name="options">Optional configuration; defaults are used when <c>null</c>.</param>
     /// <param name="timeProvider">Optional clock; the system clock is used when <c>null</c>. Injected for testability.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="keyProvider" /> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the options violate the module invariants (non-positive timestamp tolerance, replay cache size below one).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when the options violate the module invariants (non-positive
+    ///     timestamp tolerance, replay cache size below one).
+    /// </exception>
     public SentinelSecurityService(ISentinelKeyProvider keyProvider, SentinelSecurityOptions? options = null, TimeProvider? timeProvider = null)
     {
         _keyProvider = keyProvider ?? throw new ArgumentNullException(nameof(keyProvider));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _options = options ?? new SentinelSecurityOptions();
         ValidateOptions(_options);
-    }
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Validates configuration invariants the module cannot honor silently: a
-    ///     non-positive tolerance expires every stamp immediately, and a replay cache
-    ///     below one entry cannot retain any consumed nonce.
-    /// </summary>
-    /// <param name="options">The configuration to validate.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when an invariant is violated.</exception>
-    private static void ValidateOptions(SentinelSecurityOptions options)
-    {
-        if (options.TimestampTolerance <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.TimestampTolerance, "TimestampTolerance must be greater than zero; non-positive values expire every stamped message immediately.");
-        }
-
-        if (options.MaxReplayCacheSize < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.MaxReplayCacheSize, "MaxReplayCacheSize must be at least 1; smaller values cannot retain consumed nonces for replay detection.");
-        }
-    }
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Resolves the message's provenance source pair against the fixed registry,
-    ///     treating an unknown identifier and a registered identifier with a mismatched
-    ///     type as the same failure: neither pair is an approved source.
-    /// </summary>
-    /// <param name="provenance">The provenance stamp to resolve.</param>
-    /// <returns>The registered source, or <see langword="null" /> when the pair is not registered.</returns>
-    private static MessageSource? ResolveRegisteredSource(MessageProvenance provenance)
-    {
-        MessageSource? source = SentinelSources.Resolve(provenance.SourceId);
-        return source is not null && source.SourceType == provenance.SourceType ? source : null;
     }
 
 
@@ -141,16 +99,17 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     /// <returns>The same message instance, now stamped.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="message" /> is <c>null</c>.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the message carries no provenance stamp.</exception>
-    /// <exception cref="ArgumentException">Thrown when the provenance source pair is not registered (unknown identifier or mismatched type).</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the provenance source pair is not registered (unknown identifier or
+    ///     mismatched type).
+    /// </exception>
     public ChatMessage Stamp(ChatMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        MessageProvenance? provenance = message.GetProvenance()
-                ?? throw new InvalidOperationException("Every message must carry a provenance stamp (source pair) before it can be signed.");
+        MessageProvenance? provenance = message.GetProvenance() ?? throw new InvalidOperationException("Every message must carry a provenance stamp (source pair) before it can be signed.");
 
-        MessageSource source = ResolveRegisteredSource(provenance)
-                ?? throw new ArgumentException($"The provenance stamp pairs source '{provenance.SourceId}' with type '{provenance.SourceType}', which is not registered in the fixed Sentinel source registry.", nameof(message));
+        MessageSource source = ResolveRegisteredSource(provenance) ?? throw new ArgumentException($"The provenance stamp pairs source '{provenance.SourceId}' with type '{provenance.SourceType}', which is not registered in the fixed Sentinel source registry.", nameof(message));
 
         (_, MessageSignature signature) = CreateStamps(message, provenance.SourceId, provenance.SourceType, _timeProvider.GetUtcNow());
         return message.WithSignature(signature);
@@ -408,14 +367,14 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
 
 
     /// <summary>
-    /// Extracts the text content from the specified <see cref="ChatMessage"/> instance.
+    ///     Extracts the text content from the specified <see cref="ChatMessage" /> instance.
     /// </summary>
-    /// <param name="message">The <see cref="ChatMessage"/> from which to retrieve the text.</param>
+    /// <param name="message">The <see cref="ChatMessage" /> from which to retrieve the text.</param>
     /// <returns>
-    /// The text content of the message if it is present; otherwise, an empty string.
+    ///     The text content of the message if it is present; otherwise, an empty string.
     /// </returns>
     /// <remarks>
-    /// This method ensures that a valid string is always returned, even if the message text is null.
+    ///     This method ensures that a valid string is always returned, even if the message text is null.
     /// </remarks>
     private static string GetText(ChatMessage message) =>
             message.Text ?? string.Empty;
@@ -452,6 +411,53 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
             {
                 _consumedNonces.TryRemove(entry);
             }
+        }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Resolves the message's provenance source pair against the fixed registry,
+    ///     treating an unknown identifier and a registered identifier with a mismatched
+    ///     type as the same failure: neither pair is an approved source.
+    /// </summary>
+    /// <param name="provenance">The provenance stamp to resolve.</param>
+    /// <returns>The registered source, or <see langword="null" /> when the pair is not registered.</returns>
+    private static MessageSource? ResolveRegisteredSource(MessageProvenance provenance)
+    {
+        MessageSource? source = SentinelSources.Resolve(provenance.SourceId);
+        return source is not null && source.SourceType == provenance.SourceType ? source : null;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Validates configuration invariants the module cannot honor silently: a
+    ///     non-positive tolerance expires every stamp immediately, and a replay cache
+    ///     below one entry cannot retain any consumed nonce.
+    /// </summary>
+    /// <param name="options">The configuration to validate.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an invariant is violated.</exception>
+    private static void ValidateOptions(SentinelSecurityOptions options)
+    {
+        if (options.TimestampTolerance <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.TimestampTolerance, "TimestampTolerance must be greater than zero; non-positive values expire every stamped message immediately.");
+        }
+
+        if (options.MaxReplayCacheSize < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxReplayCacheSize, "MaxReplayCacheSize must be at least 1; smaller values cannot retain consumed nonces for replay detection.");
         }
     }
 }

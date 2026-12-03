@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         CoreChatViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -303,16 +303,17 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
 
+
     /// <summary>
-    /// Adds a chat message to the <see cref="Messages"/> collection.
-    /// If the current thread does not have access to the UI thread, the addition is marshaled to the UI thread
-    /// using the <see cref="IDispatcherService"/>.
+    ///     Adds a chat message to the <see cref="Messages" /> collection.
+    ///     If the current thread does not have access to the UI thread, the addition is marshaled to the UI thread
+    ///     using the <see cref="IDispatcherService" />.
     /// </summary>
     /// <param name="message">
-    /// The <see cref="ChatMessage"/> to add to the collection. Must not be <c>null</c>.
+    ///     The <see cref="ChatMessage" /> to add to the collection. Must not be <c>null</c>.
     /// </param>
     /// <exception cref="ArgumentNullException">
-    /// Thrown when the <paramref name="message"/> is <c>null</c>.
+    ///     Thrown when the <paramref name="message" /> is <c>null</c>.
     /// </exception>
     private void AddToMessages(ChatMessage message)
     {
@@ -348,13 +349,13 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
     /// <summary>
-    /// Updates the telemetry properties with the provided case counts.
+    ///     Updates the telemetry properties with the provided case counts.
     /// </summary>
     /// <remarks>
-    /// This method must be executed on the UI thread to ensure proper synchronization with UI-bound properties.
+    ///     This method must be executed on the UI thread to ensure proper synchronization with UI-bound properties.
     /// </remarks>
     /// <param name="counts">
-    /// A read-only dictionary containing the case counts categorized by their respective <see cref="CaseStatus"/>.
+    ///     A read-only dictionary containing the case counts categorized by their respective <see cref="CaseStatus" />.
     /// </param>
     private void ApplyCaseCounts(IReadOnlyDictionary<CaseStatus, int> counts)
     {
@@ -448,8 +449,9 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
 
+
     /// <summary>
-    /// Handles the occurrence of an error by updating the status message.
+    ///     Handles the occurrence of an error by updating the status message.
     /// </summary>
     /// <param name="message">The error message to be displayed or logged.</param>
     /// <param name="exception">The exception associated with the error, if available; otherwise, <c>null</c>.</param>
@@ -464,13 +466,14 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
 
+
     /// <summary>
-    /// Handles the Sentinel output event by updating the status message with details
-    /// from the provided <see cref="SentinelOutputEventArgs"/>.
+    ///     Handles the Sentinel output event by updating the status message with details
+    ///     from the provided <see cref="SentinelOutputEventArgs" />.
     /// </summary>
     /// <param name="args">
-    /// The event arguments containing details about the Sentinel output, including
-    /// the agent name, message, and activity type.
+    ///     The event arguments containing details about the Sentinel output, including
+    ///     the agent name, message, and activity type.
     /// </param>
     private void OnSentinelOutput(SentinelOutputEventArgs args)
     {
@@ -485,12 +488,13 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
 
+
     /// <summary>
-    /// Handles the workflow output event by processing the provided event arguments
-    /// and updating the chat messages accordingly.
+    ///     Handles the workflow output event by processing the provided event arguments
+    ///     and updating the chat messages accordingly.
     /// </summary>
     /// <param name="obj">
-    /// The <see cref="WorkflowOutputEventArgs"/> containing the workflow output data.
+    ///     The <see cref="WorkflowOutputEventArgs" /> containing the workflow output data.
     /// </param>
     private void OnWorkFlowOutput(WorkflowOutputEventArgs obj)
     {
@@ -517,13 +521,13 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
     /// <summary>
-    /// Retrieves case status counts from the case flow engine and applies them to the UI thread via the dispatcher.
+    ///     Retrieves case status counts from the case flow engine and applies them to the UI thread via the dispatcher.
     /// </summary>
     /// <remarks>
-    /// Performs a single grouped query to fetch all status counts to avoid multiple round-trips, and bounds
-    /// that query with <see cref="CaseCountsRefreshTimeout" /> so an unresponsive case database degrades to a
-    /// reported warning instead of an indefinitely pending panel. Failures are surfaced through
-    /// <see cref="ISystemReporter" /> rather than swallowed, and shutdown cancellation stays silent.
+    ///     Performs a single grouped query to fetch all status counts to avoid multiple round-trips, and bounds
+    ///     that query with <see cref="CaseCountsRefreshTimeout" /> so an unresponsive case database degrades to a
+    ///     reported warning instead of an indefinitely pending panel. Failures are surfaced through
+    ///     <see cref="ISystemReporter" /> rather than swallowed, and shutdown cancellation stays silent.
     /// </remarks>
     /// <returns>A Task that completes when the counts have been retrieved and applied, or when the operation is canceled.</returns>
     private async Task RefreshCaseCountsAsync()
@@ -604,17 +608,21 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
 
     /// <summary>
-    /// Sends the current input text to the orchestration, updates the UI state, and appends returned responses to the conversation.
+    ///     Sends the current input text to the orchestration, updates the UI state, and appends returned responses to the
+    ///     conversation.
     /// </summary>
     /// <remarks>
-    /// This method links the provided cancellation token with the application shutdown token, initializes the orchestration, 
-    /// and adds output messages to the message list. It sets <see cref="IsBusy"/> while executing, clears <see cref="InputText"/> 
-    /// before sending, and disposes the linked <see cref="CancellationTokenSource"/>. It logs and updates <see cref="StatusMessage"/> 
-    /// on user cancellation, application shutdown, or exceptions, and surfaces failures as assistant messages. 
-    /// Additionally, it refreshes case counts after completion.
+    ///     This method links the provided cancellation token with the application shutdown token, initializes the
+    ///     orchestration,
+    ///     and adds output messages to the message list. It sets <see cref="IsBusy" /> while executing, clears
+    ///     <see cref="InputText" />
+    ///     before sending, and disposes the linked <see cref="CancellationTokenSource" />. It logs and updates
+    ///     <see cref="StatusMessage" />
+    ///     on user cancellation, application shutdown, or exceptions, and surfaces failures as assistant messages.
+    ///     Additionally, it refreshes case counts after completion.
     /// </remarks>
     /// <param name="token">A cancellation token linked with the application shutdown token to cancel the send operation.</param>
-    /// <returns>A <see cref="Task"/> that represents the asynchronous send operation.</returns>
+    /// <returns>A <see cref="Task" /> that represents the asynchronous send operation.</returns>
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync(CancellationToken token)
     {

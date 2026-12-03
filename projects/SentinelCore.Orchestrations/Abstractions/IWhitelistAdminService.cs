@@ -2,11 +2,12 @@
 // Project:   SentinelCore.Orchestrations
 // File:         IWhitelistAdminService.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
 using SentinelCore.Contracts.CaseFlow;
+
 
 
 
@@ -27,15 +28,6 @@ namespace SentinelCore.Orchestrations.Abstractions;
 public interface IWhitelistAdminService
 {
 
-    /// <summary>
-    ///     Lists the current whitelist entries, newest first.
-    /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The operator's whitelist entries.</returns>
-    Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default);
-
-
-
 
 
     /// <summary>
@@ -50,14 +42,18 @@ public interface IWhitelistAdminService
 
 
 
+
+
+
     /// <summary>
-    ///     Adds a previously recorded signal to the whitelist, embedding it on the operator's behalf.
+    ///     Lists the current whitelist entries, newest first.
     /// </summary>
-    /// <param name="candidate">The candidate signal to whitelist.</param>
-    /// <param name="notes">The operator-supplied reason the signal is benign.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The created whitelist entry.</returns>
-    Task<SignalWhitelistEntry> WhitelistSignalAsync(WhitelistCandidate candidate, string notes, CancellationToken cancellationToken = default);
+    /// <returns>The operator's whitelist entries.</returns>
+    Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default);
+
+
+
 
 
 
@@ -71,4 +67,19 @@ public interface IWhitelistAdminService
     /// <returns><c>true</c> when an entry was removed.</returns>
     Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default);
 
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Adds a previously recorded signal to the whitelist, embedding it on the operator's behalf.
+    /// </summary>
+    /// <param name="candidate">The candidate signal to whitelist.</param>
+    /// <param name="notes">The operator-supplied reason the signal is benign.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The created whitelist entry.</returns>
+    Task<SignalWhitelistEntry> WhitelistSignalAsync(WhitelistCandidate candidate, string notes, CancellationToken cancellationToken = default);
 }

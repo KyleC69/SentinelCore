@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         SignalRow.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -26,7 +26,10 @@ public sealed class SignalRow
     /// <summary>
     ///     The first line of the signal text, used as the grid's display text.
     /// </summary>
-    public string DisplayText => string.IsNullOrWhiteSpace(SignalText) ? "(empty signal)" : SignalText.ReplaceLineEndings(" ").Trim();
+    public string DisplayText
+    {
+        get => string.IsNullOrWhiteSpace(SignalText) ? "(empty signal)" : SignalText.ReplaceLineEndings(" ").Trim();
+    }
 
     /// <summary>
     ///     When the signal was first seen or the entry was added.
@@ -64,15 +67,15 @@ public sealed class SignalRow
     public string SignalText { get; init; } = string.Empty;
 
     /// <summary>
-    ///     The registered origin of the signal.
-    /// </summary>
-    public string Source { get; init; } = string.Empty;
-
-    /// <summary>
     ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matching whitelist entry, or
     ///     <c>null</c> when the signal is not whitelisted.
     /// </summary>
     public int? SignalWhitelistId { get; init; }
+
+    /// <summary>
+    ///     The registered origin of the signal.
+    /// </summary>
+    public string Source { get; init; } = string.Empty;
 
 
 

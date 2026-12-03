@@ -2,17 +2,18 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorOutputPolicy.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
 namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
+
+
+
 /// HACK: This class implements a workaround to suppress MAF's automatic yield of message-handler return values.
 /// WHY was this implemented?
-
-
 /// <summary>
 ///     Central output policy for SentinelCore workflow executors.
 /// </summary>

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Tests
 // File:         VectorMathTests.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -29,6 +29,52 @@ namespace SentinelCore.Tests;
 public sealed class VectorMathTests
 {
 
+
+
+    /// <summary>
+    ///     Vectors from different embedding models have different shapes and must never be scored.
+    /// </summary>
+    [TestMethod]
+    public void CosineSimilarity_DifferentLengths_ReturnsZero()
+    {
+        // Arrange
+        float[] first = [1f, 2f, 3f];
+        float[] second = [1f, 2f];
+
+        // Act
+        double score = VectorMath.CosineSimilarity(first, second);
+
+        // Assert
+        Assert.AreEqual(0.0, score, "Incomparable vectors must score zero, so they cannot clear the whitelist threshold.");
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Empty input must not throw or divide by zero.
+    /// </summary>
+    [TestMethod]
+    public void CosineSimilarity_EmptyVectors_ReturnsZero()
+    {
+        // Act
+        double score = VectorMath.CosineSimilarity([], []);
+
+        // Assert
+        Assert.AreEqual(0.0, score);
+    }
+
+
+
+
+
+
+
+
     /// <summary>
     ///     Identical vectors are maximally similar.
     /// </summary>
@@ -44,6 +90,9 @@ public sealed class VectorMathTests
         // Assert
         Assert.AreEqual(1.0, score, 1e-6, "A vector is perfectly similar to itself.");
     }
+
+
+
 
 
 
@@ -68,41 +117,6 @@ public sealed class VectorMathTests
 
 
 
-
-
-    /// <summary>
-    ///     Vectors from different embedding models have different shapes and must never be scored.
-    /// </summary>
-    [TestMethod]
-    public void CosineSimilarity_DifferentLengths_ReturnsZero()
-    {
-        // Arrange
-        float[] first = [1f, 2f, 3f];
-        float[] second = [1f, 2f];
-
-        // Act
-        double score = VectorMath.CosineSimilarity(first, second);
-
-        // Assert
-        Assert.AreEqual(0.0, score, "Incomparable vectors must score zero, so they cannot clear the whitelist threshold.");
-    }
-
-
-
-
-
-    /// <summary>
-    ///     Empty input must not throw or divide by zero.
-    /// </summary>
-    [TestMethod]
-    public void CosineSimilarity_EmptyVectors_ReturnsZero()
-    {
-        // Act
-        double score = VectorMath.CosineSimilarity([], []);
-
-        // Assert
-        Assert.AreEqual(0.0, score);
-    }
 
 
 

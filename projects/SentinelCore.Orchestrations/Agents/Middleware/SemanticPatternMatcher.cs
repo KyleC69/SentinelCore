@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SemanticPatternMatcher.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 

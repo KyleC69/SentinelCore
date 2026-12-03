@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SystemReporter.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -67,10 +67,7 @@ public sealed class SystemReporter : ISystemReporter
     /// <param name="memberName">The calling member that produced the report.</param>
     /// <param name="filePath">The source file that produced the report.</param>
     /// <param name="lineNumber">The source line that produced the report.</param>
-    public void ReportDebug(string message,
-            [CallerMemberName] string memberName = "",
-            [CallerFilePath] string filePath = "",
-            [CallerLineNumber] int lineNumber = 0)
+    public void ReportDebug(string message, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (!_logger.IsEnabled(LogLevel.Debug))
@@ -98,10 +95,7 @@ public sealed class SystemReporter : ISystemReporter
     /// <param name="memberName">The calling member that produced the report.</param>
     /// <param name="filePath">The source file that produced the report.</param>
     /// <param name="lineNumber">The source line that produced the report.</param>
-    public void ReportError(string? message, Exception? ex = null,
-            [CallerMemberName] string memberName = "",
-            [CallerFilePath] string filePath = "",
-            [CallerLineNumber] int lineNumber = 0)
+    public void ReportError(string? message, Exception? ex = null, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Error))
         {
@@ -128,10 +122,7 @@ public sealed class SystemReporter : ISystemReporter
     /// <param name="memberName">The calling member that produced the report.</param>
     /// <param name="filePath">The source file that produced the report.</param>
     /// <param name="lineNumber">The source line that produced the report.</param>
-    public void ReportInfo(string message,
-            [CallerMemberName] string memberName = "",
-            [CallerFilePath] string filePath = "",
-            [CallerLineNumber] int lineNumber = 0)
+    public void ReportInfo(string message, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Information))
         {
@@ -157,10 +148,7 @@ public sealed class SystemReporter : ISystemReporter
     /// <param name="memberName">The calling member that produced the report.</param>
     /// <param name="filePath">The source file that produced the report.</param>
     /// <param name="lineNumber">The source line that produced the report.</param>
-    public void ReportWarning(string message, Exception? ex = null,
-            [CallerMemberName] string memberName = "",
-            [CallerFilePath] string filePath = "",
-            [CallerLineNumber] int lineNumber = 0)
+    public void ReportWarning(string message, Exception? ex = null, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
     {
         if (!_logger.IsEnabled(LogLevel.Warning))
         {

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelAgentFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -405,7 +405,10 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="contextProviders">The context providers that enrich agent invocations.</param>
     /// <returns>A fully configured <see cref="ChatClientAgent" />.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when a role invariant such as the Manager having no tools is violated.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when a role invariant such as the Manager having no tools is
+    ///     violated.
+    /// </exception>
     private ChatClientAgent BuildChatClientAgent(AgentPreset presetKind, AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
     {
         IReadOnlyList<AITool> tools = ResolveTools(presetKind, preset, toolSelection);
@@ -415,20 +418,18 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         ChatOptions chatOptions = new()
         {
-            ConversationId = Guid.NewGuid().ToString("N"),
-            Instructions = instructions,
-            Temperature = preset.ModelProfile?.Temperature,
-            MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
-            TopP = preset.ModelProfile?.TopP ?? .10f,
-            TopK = preset.ModelProfile?.TopK ?? 30,
-            Seed = 69,
-            ModelId = preset.ModelProfile?.ModelId,
-            AllowMultipleToolCalls = true,
-            ToolMode = ChatToolMode.Auto,
-            Tools = [.. tools],
-            ResponseFormat = chatResponseFormat,
-
-
+                ConversationId = Guid.NewGuid().ToString("N"),
+                Instructions = instructions,
+                Temperature = preset.ModelProfile?.Temperature,
+                MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
+                TopP = preset.ModelProfile?.TopP ?? .10f,
+                TopK = preset.ModelProfile?.TopK ?? 30,
+                Seed = 69,
+                ModelId = preset.ModelProfile?.ModelId,
+                AllowMultipleToolCalls = true,
+                ToolMode = ChatToolMode.Auto,
+                Tools = [.. tools],
+                ResponseFormat = chatResponseFormat
         };
 
 
@@ -442,20 +443,20 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return new(chatClient, new ChatClientAgentOptions
         {
-            Id = preset.AgentId,
-            Name = preset.AgentName,
-            Description = preset.Description,
-            ChatOptions = chatOptions,
-            AIContextProviders = effectiveContextProviders,
-            UseProvidedChatClientAsIs = false,
-            AllowConcurrentInvocation = false,
-            ClearOnChatHistoryProviderConflict = false,
-            WarnOnChatHistoryProviderConflict = false,
-            ThrowOnChatHistoryProviderConflict = false,
-            RequirePerServiceCallChatHistoryPersistence = false,
-            EnableMessageInjection = false,
-            DisableApprovalNotRequiredFunctionBypassing = false,
-            DisableApprovalResponseBinding = false,
+                Id = preset.AgentId,
+                Name = preset.AgentName,
+                Description = preset.Description,
+                ChatOptions = chatOptions,
+                AIContextProviders = effectiveContextProviders,
+                UseProvidedChatClientAsIs = false,
+                AllowConcurrentInvocation = false,
+                ClearOnChatHistoryProviderConflict = false,
+                WarnOnChatHistoryProviderConflict = false,
+                ThrowOnChatHistoryProviderConflict = false,
+                RequirePerServiceCallChatHistoryPersistence = false,
+                EnableMessageInjection = false,
+                DisableApprovalNotRequiredFunctionBypassing = false,
+                DisableApprovalResponseBinding = false
         });
     }
 
@@ -847,11 +848,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return toolSelection.Kind switch
         {
-            AgentToolSelectionKind.None => [],
-            AgentToolSelectionKind.All => ResolveAllTools(),
-            AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
-            AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
-            _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
+                AgentToolSelectionKind.None => [],
+                AgentToolSelectionKind.All => ResolveAllTools(),
+                AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
+                AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
+                _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
         };
     }
 }

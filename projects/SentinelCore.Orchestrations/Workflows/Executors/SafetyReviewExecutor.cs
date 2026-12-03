@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyReviewExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -11,7 +11,10 @@ using SentinelCore.Orchestrations.Workflows.Helpers;
 
 
 
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
 
 
 
@@ -32,6 +35,13 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
     {
     }
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Main executor entry point called by the MAF dispatcher. Tracing, reporting,
     ///     null validation, cancellation propagation, and fault fallbacks are owned by
@@ -44,21 +54,26 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"Processing your request in {Id}..."), ct).ConfigureAwait(false);
+        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        {
+            // The envelope validated non-null input before invoking this body.
+            await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"Processing your request in {Id}..."), ct).ConfigureAwait(false);
 
-                    return await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
-                },
-            static reason => reason switch
-            {
+            return await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
+        }, static reason => reason switch
+        {
                 FallbackReason.NullInput => new ChatMessage(ChatRole.Assistant, "Nothing was supplied to review."),
                 FallbackReason.Timeout => new ChatMessage(ChatRole.Assistant, "The review did not complete in its budget and returned a fallback result."),
-                _ => new ChatMessage(ChatRole.Assistant, "An error occurred while processing the review request."),
-            },
-            cancellationToken);
+                _ => new ChatMessage(ChatRole.Assistant, "An error occurred while processing the review request.")
+        }, cancellationToken);
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Handles the blocked decision delivered by the safety gate: extracts the original
@@ -77,6 +92,13 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
         // envelope as the primary handler; only the message extraction differs.
         return HandleChatMessageAsync(decision.Prompt, context, cancellationToken);
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Core processing logic for the review path. Not Yet Implemented: placeholder for

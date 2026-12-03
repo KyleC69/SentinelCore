@@ -2,7 +2,8 @@
 // Project:   SentinelCore.Orchestrations
 // File:         MoreInformationExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
+
 
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
@@ -10,7 +11,12 @@ using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Cfe;
 
 
+
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
+
 
 
 /// <summary>
@@ -24,6 +30,12 @@ public sealed partial class MoreInformationExecutor : SentinelExecutorBase
     private readonly ICaseFlowEngine _caseFlowEngine;
 
 
+
+
+
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="MoreInformationExecutor" /> class.
     /// </summary>
@@ -33,6 +45,12 @@ public sealed partial class MoreInformationExecutor : SentinelExecutorBase
     {
         _caseFlowEngine = caseFlowEngine ?? throw new ArgumentNullException(nameof(caseFlowEngine));
     }
+
+
+
+
+
+
 
 
     /// <summary>
@@ -47,13 +65,18 @@ public sealed partial class MoreInformationExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
-                },
-            cancellationToken);
+        return this.RunAsync<ChatMessage?>(message, context, async (ctx, ct) =>
+        {
+            // The envelope validated non-null input before invoking this body.
+            await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
+        }, cancellationToken);
     }
+
+
+
+
+
+
 
 
     /// <summary>

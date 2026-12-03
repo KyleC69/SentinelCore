@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelCoreDiagnostics.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -42,6 +42,17 @@ public static class SentinelCoreDiagnostics
     public const string ActivitySourceName = "SentinelCore";
 
     /// <summary>
+    ///     The <see cref="ActivitySource" /> name under which executor instrumentation emits spans.
+    /// </summary>
+    /// <remarks>
+    ///     Maps to the executor namespace. Executor spans are named <c>&lt;ExecutorName&gt;.&lt;operation&gt;</c>
+    ///     (begin, handle, end) so telemetry is keyed by the executor that did the work, not by the workflow
+    ///     that happened to contain it. Registered by the host's tracer provider alongside
+    ///     <see cref="ActivitySourceName" /> and listened to by <see cref="WorkflowActivityBridge" />.
+    /// </remarks>
+    public const string ExecutorsActivitySourceName = "SentinelCore.Executors";
+
+    /// <summary>
     ///     The environment variable that opts in to capturing raw prompt, response, and tool payloads
     ///     in spans.
     /// </summary>
@@ -64,6 +75,15 @@ public static class SentinelCoreDiagnostics
     ///     its telemetry can no longer be correlated with the rest of the process.
     /// </remarks>
     public const string ServiceName = "SentinelCore";
+
+    /// <summary>
+    ///     Gets the <see cref="ActivitySource" /> shared by executor instrumentation.
+    /// </summary>
+    /// <remarks>
+    ///     Emitters use it through <c>ExecutorActivity</c>; the process-lifetime instance matches
+    ///     <see cref="SharedActivitySource" />.
+    /// </remarks>
+    public static ActivitySource ExecutorsActivitySource { get; } = new(ExecutorsActivitySourceName);
 
     /// <summary>
     ///     Gets a value indicating whether agent spans may include raw prompt, response, and tool payloads.
@@ -97,26 +117,6 @@ public static class SentinelCoreDiagnostics
     /// </remarks>
     public static ActivitySource SharedActivitySource { get; } = new(ActivitySourceName);
 
-    /// <summary>
-    ///     The <see cref="ActivitySource" /> name under which executor instrumentation emits spans.
-    /// </summary>
-    /// <remarks>
-    ///     Maps to the executor namespace. Executor spans are named <c>&lt;ExecutorName&gt;.&lt;operation&gt;</c>
-    ///     (begin, handle, end) so telemetry is keyed by the executor that did the work, not by the workflow
-    ///     that happened to contain it. Registered by the host's tracer provider alongside
-    ///     <see cref="ActivitySourceName" /> and listened to by <see cref="WorkflowActivityBridge" />.
-    /// </remarks>
-    public const string ExecutorsActivitySourceName = "SentinelCore.Executors";
-
-    /// <summary>
-    ///     Gets the <see cref="ActivitySource" /> shared by executor instrumentation.
-    /// </summary>
-    /// <remarks>
-    ///     Emitters use it through <c>ExecutorActivity</c>; the process-lifetime instance matches
-    ///     <see cref="SharedActivitySource" />.
-    /// </remarks>
-    public static ActivitySource ExecutorsActivitySource { get; } = new(ExecutorsActivitySourceName);
-
 
 
 
@@ -137,6 +137,6 @@ public static class SentinelCoreDiagnostics
     /// </remarks>
     public static ResourceBuilder CreateResourceBuilder()
     {
-        return ResourceBuilder.CreateDefault().AddService(ServiceName, "SentinelCore", "1.0.12", true);
+        return ResourceBuilder.CreateDefault().AddService(ServiceName, "SentinelCore", "1.0.12");
     }
 }

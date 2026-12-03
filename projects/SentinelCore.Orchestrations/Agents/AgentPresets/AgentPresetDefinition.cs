@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         AgentPresetDefinition.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -42,6 +42,8 @@ public sealed record AgentPresetDefinition
     ///     Gets the unique agent name identifier. This must match the name used
     /// </summary>
     public required string AgentName { get; set; }
+
+    public AIContextProvider? ChatProvider { get; init; }
 
     /// <summary>
     ///     The innermost core system instructions are always applied, these must not be overridden ever.
@@ -87,6 +89,8 @@ public sealed record AgentPresetDefinition
     /// </remarks>
     public IReadOnlyList<string> ToolGroups { get; init; } = [];
 
+    public bool UseChatHistory { get; init; }
+
 
 
     public bool UseContextEnrichers { get; init; }
@@ -107,9 +111,31 @@ public sealed record AgentPresetDefinition
     /// </summary>
     public bool UseRagSearch { get; init; }
 
-    public bool UseChatHistory { get; init; }
 
-    public AIContextProvider? ChatProvider { get; init; }
+
+
+
+
+
+
+    private static AgentPresetDefinition AdversarialRole(string? name = null, string? id = null)
+    {
+        return new()
+        {
+                AgentId = id ?? "GenericWorkerAgent",
+                AgentName = name ?? "GenericWorkerAgent",
+                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
+                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
+                RoleInstructions = null,
+                Tier = ModelTier.Worker,
+                UseLogging = true,
+                UsePatternMemory = false,
+                UseRagSearch = false,
+                UseContextEnrichers = false,
+                UseChatHistory = true,
+                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+        };
+    }
 
 
 
@@ -193,6 +219,32 @@ public sealed record AgentPresetDefinition
                 UseRagSearch = true,
                 UseContextEnrichers = true,
                 RoleInstructions = AgentInstructionConstants.SENTINEL_CORE_INSTRUCTIONS,
+                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+        };
+    }
+
+
+
+
+
+
+
+
+    private static AgentPresetDefinition EvidenceCollectorRole(string? name = null, string? id = null)
+    {
+        return new()
+        {
+                AgentId = id ?? "GenericWorkerAgent",
+                AgentName = name ?? "GenericWorkerAgent",
+                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
+                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
+                RoleInstructions = null,
+                Tier = ModelTier.Worker,
+                UseLogging = true,
+                UsePatternMemory = false,
+                UseRagSearch = false,
+                UseContextEnrichers = false,
+                UseChatHistory = true,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -359,58 +411,6 @@ public sealed record AgentPresetDefinition
                 UseContextEnrichers = false,
                 UseChatHistory = true,
                 ChatProvider = new ContextProbeProvider(),
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
-        };
-    }
-
-
-
-
-
-
-
-
-    private static AgentPresetDefinition EvidenceCollectorRole(string? name = null, string? id = null)
-    {
-        return new()
-        {
-                AgentId = id ?? "GenericWorkerAgent",
-                AgentName = name ?? "GenericWorkerAgent",
-                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
-                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Worker,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
-        };
-    }
-
-
-
-
-
-
-
-
-    private static AgentPresetDefinition AdversarialRole(string? name = null, string? id = null)
-    {
-        return new()
-        {
-                AgentId = id ?? "GenericWorkerAgent",
-                AgentName = name ?? "GenericWorkerAgent",
-                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
-                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Worker,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }

@@ -2,12 +2,13 @@
 // Project:   SentinelCore.Contracts
 // File:         SignalTextFingerprint.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
 using System.Security.Cryptography;
 using System.Text;
+
 
 
 
@@ -39,7 +40,10 @@ public static class SignalTextFingerprint
     ///     Computes the fingerprint of a signal's text.
     /// </summary>
     /// <param name="signalText">The signal text to fingerprint. Null or whitespace yields an empty string.</param>
-    /// <returns>A lower-case hexadecimal SHA-256 digest of the folded text, or an empty string when there is nothing to fingerprint.</returns>
+    /// <returns>
+    ///     A lower-case hexadecimal SHA-256 digest of the folded text, or an empty string when there is nothing to
+    ///     fingerprint.
+    /// </returns>
     public static string Compute(string? signalText)
     {
         if (string.IsNullOrWhiteSpace(signalText))
@@ -51,6 +55,9 @@ public static class SignalTextFingerprint
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(folded));
         return Convert.ToHexString(digest).ToLowerInvariant();
     }
+
+
+
 
 
 
@@ -88,5 +95,4 @@ public static class SignalTextFingerprint
 
         return builder.ToString().TrimEnd();
     }
-
 }

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowBase.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -36,6 +36,14 @@ public abstract class WorkflowBase
     protected ILoggerFactory _loggerFactory;
     protected ISystemReporter _reporter;
 
+    /// <summary>
+    ///     Upper bound for a single agent invocation inside an executor so a hung model call surfaces as a
+    ///     reported, named timeout instead of silently consuming the whole run budget. Generous enough for
+    ///     legitimate multi-turn tool-using calls; the run-wide <see cref="ExecutionTimeout" /> still bounds
+    ///     the run as a whole.
+    /// </summary>
+    public static readonly TimeSpan AgentCallTimeout = TimeSpan.FromMinutes(5);
+
     /// <summary>Upper bound for creating every agent the workflow needs.</summary>
     protected static readonly TimeSpan AgentInitializationTimeout = TimeSpan.FromMinutes(5);
 
@@ -47,14 +55,6 @@ public abstract class WorkflowBase
     ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
     /// </summary>
     public static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(10);
-
-    /// <summary>
-    ///     Upper bound for a single agent invocation inside an executor so a hung model call surfaces as a
-    ///     reported, named timeout instead of silently consuming the whole run budget. Generous enough for
-    ///     legitimate multi-turn tool-using calls; the run-wide <see cref="ExecutionTimeout" /> still bounds
-    ///     the run as a whole.
-    /// </summary>
-    public static readonly TimeSpan AgentCallTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
     protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);

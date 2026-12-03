@@ -2,11 +2,10 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         SignalMappingExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
-using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.Contracts.CaseFlow;
 
 

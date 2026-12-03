@@ -2,11 +2,10 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         RemediationEntityExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
-using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.Contracts.CaseFlow;
 
 
@@ -28,22 +27,15 @@ public static class RemediationEntityExtensions
     {
         return new()
         {
-                Id = dto.Id,
-                CaseId = dto.CaseID,
-                Case = new()
-                {
-                        Id = dto.Case.Id,
-                        CaseStatus = dto.Case.Status,
-                        CreatedAt = dto.Case.CreatedAt,
-                        UpdatedAt = dto.Case.UpdatedAt,
-                        CaseTranscript = dto.Case.CaseTranscript,
-                        Notes = dto.Case.CaseTranscript // Assuming Notes maps to CaseTranscript
-                },
-                Summary = dto.Summary,
-                Command = dto.Command,
-                Confidence = dto.Confidence,
-                Impact = dto.Impact,
-                Notes = dto.Notes
+            Id = dto.Id,
+            CaseId = dto.CaseID,
+            AgentVerified = false,
+            Summary = dto.Summary,
+            Command = dto.Command,
+            Confidence = dto.Confidence,
+            Impact = dto.Impact,
+            CaseEntity = null,
+            Notes = dto.Notes
         };
     }
 }

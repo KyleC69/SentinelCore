@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ConcurrentGroupTeam.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -32,8 +32,8 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
 {
 
     private readonly ISentinelAgentFactory _agentFactory;
-    private readonly ISystemReporter _reporter;
     private readonly List<AIAgent> _analysts = new(AnalystProfiles.Length);
+    private readonly ISystemReporter _reporter;
 
     private static readonly (string Name, string Description)[] AnalystProfiles =
     [
@@ -54,7 +54,10 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
     /// </summary>
     /// <param name="agentFactory">The factory used to create the agents that participate in the group chat.</param>
     /// <param name="systemReporter">The reporter used to surface run lifecycle and stall diagnostics.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="agentFactory" /> or <paramref name="systemReporter" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="agentFactory" /> or
+    ///     <paramref name="systemReporter" /> is <see langword="null" />.
+    /// </exception>
     internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));

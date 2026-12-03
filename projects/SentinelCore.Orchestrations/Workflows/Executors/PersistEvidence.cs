@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PersistEvidence.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -57,7 +57,7 @@ public sealed partial class PersistEvidence : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
+        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
         {
             // TODO: Implement evidence persistence logic
             Reporter.ReportInfo($"[{Id}] PersistEvidence stub — passing through.");

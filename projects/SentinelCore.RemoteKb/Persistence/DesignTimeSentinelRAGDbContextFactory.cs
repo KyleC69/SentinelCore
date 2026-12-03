@@ -2,14 +2,13 @@
 // Project:   SentinelCore.RemoteKb
 // File:         DesignTimeSentinelRAGDbContextFactory.cs
 // Author: Kyle L. Crowder
+// Build Num:  120221
 
 
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
-
-using SentinelCore.RemoteKb.Persistence;
 
 
 

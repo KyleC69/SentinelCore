@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Security
 // File:         MessageStamps.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -14,6 +14,10 @@ using Microsoft.Extensions.AI;
 
 
 namespace SentinelCore.Security;
+
+
+
+
 
 /// <summary>
 ///     Primitive read/write access to the <see cref="ChatMessage.AdditionalProperties" />
@@ -44,6 +48,9 @@ public static class MessageStamps
 
 
 
+
+
+
     /// <summary>
     ///     Attempts to read the stamp stored under the given AdditionalProperties key.
     /// </summary>
@@ -57,9 +64,12 @@ public static class MessageStamps
         ArgumentNullException.ThrowIfNull(message);
         ArgumentException.ThrowIfNullOrEmpty(key);
 
-        stamp = GetStamp<TStamp>(message, key);
+        stamp = message.GetStamp<TStamp>(key);
         return stamp is not null;
     }
+
+
+
 
 
 

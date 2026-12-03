@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SentinelOutputEventArgs.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -24,10 +24,4 @@ namespace SentinelCore.Contracts.Events;
 /// <param name="MemberName">The source member that produced the report, when caller information is available.</param>
 /// <param name="FilePath">The source file that produced the report, when caller information is available.</param>
 /// <param name="LineNumber">The source line that produced the report, or zero when unknown.</param>
-public sealed record SentinelOutputEventArgs(
-        string AgentName,
-        string Message,
-        ActivityType ActivityType,
-        string MemberName = "",
-        string FilePath = "",
-        int LineNumber = 0);
+public sealed record SentinelOutputEventArgs(string AgentName, string Message, ActivityType ActivityType, string MemberName = "", string FilePath = "", int LineNumber = 0);

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         CaseStatus.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -18,8 +18,10 @@ namespace SentinelCore.Contracts.Cfe;
 
 /// <summary>
 ///     Status values for a case lifecycle.
-///     As a case flows through the system (workflow), it will transition through various statuses that represent its current state in the workflows lifecycle.
-///     If a workflow run is interupted for any reason (e.g. system crash, power outage, etc.), the case will not transition to the new status until the workflow is resumed and the case is processed again.
+///     As a case flows through the system (workflow), it will transition through various statuses that represent its
+///     current state in the workflows lifecycle.
+///     If a workflow run is interupted for any reason (e.g. system crash, power outage, etc.), the case will not
+///     transition to the new status until the workflow is resumed and the case is processed again.
 ///     This ensures that the case is always in a valid state and that no steps are skipped in the workflow.
 /// </summary>
 public enum CaseStatus
@@ -27,14 +29,15 @@ public enum CaseStatus
 
 
     /// <summary>
-    /// A signal has been received and a case has been created. The case is now open and ready for analysis.
-    /// This is the intial state of a case. The case will remain in this status until it is analyzed and investigated.
+    ///     A signal has been received and a case has been created. The case is now open and ready for analysis.
+    ///     This is the intial state of a case. The case will remain in this status until it is analyzed and investigated.
     /// </summary>
     Open,
 
     /// <summary>
     ///     The case is being analyzed (hypotheses generation).
-    ///     The InvestigationObjective object has been created and is ready to be passed to the investigation stage (Magentic Group Orchestration Team).
+    ///     The InvestigationObjective object has been created and is ready to be passed to the investigation stage (Magentic
+    ///     Group Orchestration Team).
     /// </summary>
     Analysis,
 
@@ -44,8 +47,8 @@ public enum CaseStatus
     Investigation,
 
     /// <summary>
-    ///     The case is being reviewed by the report writer (aggregation agent). The report writer is responsible for reviewing all the findings and evidence collected and generates the final report.
-    ///     
+    ///     The case is being reviewed by the report writer (aggregation agent). The report writer is responsible for reviewing
+    ///     all the findings and evidence collected and generates the final report.
     /// </summary>
     Review,
 

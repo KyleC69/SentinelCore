@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         JsonLoggerProvider.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -203,13 +203,13 @@ public sealed class JsonLoggerProvider : ILoggerProvider, ISupportExternalScope
 
             LogEnvelope envelope = new()
             {
-                Timestamp = DateTimeOffset.Now,
-                Level = logLevel.ToString(),
-                Category = _category,
-                EventId = eventId.Id,
-                Message = formattedMessage,
-                Exception = exception?.ToString(),
-                Scopes = scopes
+                    Timestamp = DateTimeOffset.Now,
+                    Level = logLevel.ToString(),
+                    Category = _category,
+                    EventId = eventId.Id,
+                    Message = formattedMessage,
+                    Exception = exception?.ToString(),
+                    Scopes = scopes
             };
 
 

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         CaseFlowEngine.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -148,9 +148,9 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
     /// </summary>
     private static readonly Dictionary<int, HashSet<int>> AllowedTransitions = new()
     {
-            [(int)CaseStatus.Open] = new() { (int)CaseStatus.Analysis, (int)CaseStatus.Cancelled },
-            [(int)CaseStatus.Analysis] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.AwaitingInput, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
-            [(int)CaseStatus.Investigation] = new()
+        [(int)CaseStatus.Open] = new() { (int)CaseStatus.Analysis, (int)CaseStatus.Cancelled },
+        [(int)CaseStatus.Analysis] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.AwaitingInput, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
+        [(int)CaseStatus.Investigation] = new()
             {
                     (int)CaseStatus.Review,
                     (int)CaseStatus.AwaitingInput,
@@ -159,7 +159,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Alerted,
                     (int)CaseStatus.Cancelled
             },
-            [(int)CaseStatus.Review] = new()
+        [(int)CaseStatus.Review] = new()
             {
                     (int)CaseStatus.Complete,
                     (int)CaseStatus.Investigation,
@@ -167,8 +167,8 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Escalated,
                     (int)CaseStatus.Cancelled
             },
-            [(int)CaseStatus.AwaitingInput] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.Escalated, (int)CaseStatus.Cancelled },
-            [(int)CaseStatus.Escalated] = new()
+        [(int)CaseStatus.AwaitingInput] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.Escalated, (int)CaseStatus.Cancelled },
+        [(int)CaseStatus.Escalated] = new()
             {
                     (int)CaseStatus.Investigation,
                     (int)CaseStatus.AwaitingInput,
@@ -176,11 +176,11 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Alerted,
                     (int)CaseStatus.Cancelled
             },
-            [(int)CaseStatus.Alerted] = new() { (int)CaseStatus.Escalated, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
-            [(int)CaseStatus.Blocked] = new() { (int)CaseStatus.AwaitingInput, (int)CaseStatus.Escalated, (int)CaseStatus.Alerted, (int)CaseStatus.Cancelled },
-            [(int)CaseStatus.Complete] = new() { (int)CaseStatus.Closed },
-            [(int)CaseStatus.Cancelled] = new() { (int)CaseStatus.Closed },
-            [(int)CaseStatus.Closed] = new()
+        [(int)CaseStatus.Alerted] = new() { (int)CaseStatus.Escalated, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
+        [(int)CaseStatus.Blocked] = new() { (int)CaseStatus.AwaitingInput, (int)CaseStatus.Escalated, (int)CaseStatus.Alerted, (int)CaseStatus.Cancelled },
+        [(int)CaseStatus.Complete] = new() { (int)CaseStatus.Closed },
+        [(int)CaseStatus.Cancelled] = new() { (int)CaseStatus.Closed },
+        [(int)CaseStatus.Closed] = new()
     };
 
 
@@ -292,7 +292,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
             db.SaveChanges();
 
             //Now the case.
-            CaseEntity caseent = new() { SignalEntity = signalEntity, CaseStatus = CaseStatus.Open };
+            CaseEntity caseent = new() { SignalEntity = signalEntity, CaseStatus = (int)CaseStatus.Open };
             db.CaseEntities!.Add(caseent);
             db.SaveChanges();
 
@@ -504,7 +504,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
             db.Attach(signal);
 
 
-            CaseEntity parent = new() { SignalEntity = signal, CaseStatus = CaseStatus.Open, CreatedAt = DateTime.Now };
+            CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Open, CreatedAt = DateTime.Now };
 
             db.Attach(parent);
             //TEST

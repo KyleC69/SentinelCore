@@ -2,13 +2,22 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorActivity.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
+
+
 
 using System.Diagnostics;
 
 using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 
+
+
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
+
+
 
 /// <summary>
 ///     Emits executor spans in the <see cref="SentinelCoreDiagnostics.ExecutorsActivitySourceName" />
@@ -33,19 +42,27 @@ internal static class ExecutorActivity
         Start(executorName, "begin")?.Dispose();
     }
 
+
+
+
+
+
+
+
     /// <summary>
-    /// Starts a handler span named <c>&lt;ExecutorName&gt;.handle</c> for a single handler invocation.
+    ///     Starts a handler span named <c>&lt;ExecutorName&gt;.handle</c> for a single handler invocation.
     /// </summary>
     /// <param name="executorName">
-    /// The display name of the executor, such as <c>Name</c> or <c>Id</c>.
+    ///     The display name of the executor, such as <c>Name</c> or <c>Id</c>.
     /// </param>
     /// <returns>
-    /// A <see cref="Scope"/> instance that emits the <c>&lt;ExecutorName&gt;.end</c> span and closes the span upon disposal.
+    ///     A <see cref="Scope" /> instance that emits the <c>&lt;ExecutorName&gt;.end</c> span and closes the span upon
+    ///     disposal.
     /// </returns>
     /// <remarks>
-    /// This method ensures that the lifecycle of the handler span is properly traced. The returned <see cref="Scope"/> 
-    /// guarantees that the <c>.end</c> span is emitted on every exit path, including success, fallback, cancellation, 
-    /// or exception, without requiring additional calls in the handler.
+    ///     This method ensures that the lifecycle of the handler span is properly traced. The returned <see cref="Scope" />
+    ///     guarantees that the <c>.end</c> span is emitted on every exit path, including success, fallback, cancellation,
+    ///     or exception, without requiring additional calls in the handler.
     /// </remarks>
     public static Scope Handle(string executorName)
     {
@@ -55,49 +72,75 @@ internal static class ExecutorActivity
 
 
 
+
+
+
+
     /// <summary>
-    /// Starts a new activity for the specified executor and operation.
+    ///     Starts a new activity for the specified executor and operation.
     /// </summary>
     /// <param name="executorName">
-    /// The name of the executor for which the activity is being started. This is used to identify
-    /// the executor in the activity trace.
+    ///     The name of the executor for which the activity is being started. This is used to identify
+    ///     the executor in the activity trace.
     /// </param>
     /// <param name="operation">
-    /// The operation being performed by the executor. This is appended to the executor name to
-    /// form the span name in the format <c>&lt;ExecutorName&gt;.&lt;operation&gt;</c>.
+    ///     The operation being performed by the executor. This is appended to the executor name to
+    ///     form the span name in the format <c>&lt;ExecutorName&gt;.&lt;operation&gt;</c>.
     /// </param>
     /// <returns>
-    /// An <see cref="Activity"/> instance representing the started activity, or <c>null</c> if
-    /// activity tracing is not enabled.
+    ///     An <see cref="Activity" /> instance representing the started activity, or <c>null</c> if
+    ///     activity tracing is not enabled.
     /// </returns>
     /// <remarks>
-    /// The activity is started using the <see cref="SentinelCoreDiagnostics.ExecutorsActivitySource" />.
-    /// The caller is responsible for disposing of the returned <see cref="Activity"/> to ensure
-    /// proper completion of the activity.
+    ///     The activity is started using the <see cref="SentinelCoreDiagnostics.ExecutorsActivitySource" />.
+    ///     The caller is responsible for disposing of the returned <see cref="Activity" /> to ensure
+    ///     proper completion of the activity.
     /// </remarks>
     private static Activity? Start(string executorName, string operation)
     {
         return SentinelCoreDiagnostics.ExecutorsActivitySource.StartActivity($"{executorName}.{operation}");
     }
 
+
+
+
+
+
+
+
     /// <summary>
-    /// Represents a scope that manages the lifecycle of an activity span for a handler invocation.
+    ///     Represents a scope that manages the lifecycle of an activity span for a handler invocation.
     /// </summary>
     /// <remarks>
-    /// This struct is responsible for owning the <c>&lt;ExecutorName&gt;.handle</c> span during the execution of a handler.
-    /// It ensures that the span is properly disposed of when the handler completes, emitting a completion marker span
-    /// <c>&lt;ExecutorName&gt;.end</c> and closing the handle span.
+    ///     This struct is responsible for owning the <c>&lt;ExecutorName&gt;.handle</c> span during the execution of a
+    ///     handler.
+    ///     It ensures that the span is properly disposed of when the handler completes, emitting a completion marker span
+    ///     <c>&lt;ExecutorName&gt;.end</c> and closing the handle span.
     /// </remarks>
     public readonly struct Scope : IDisposable
     {
         private readonly Activity? _activity;
         private readonly string _endSpanName;
 
+
+
+
+
+
+
+
         internal Scope(Activity? activity, string endSpanName)
         {
             _activity = activity;
             _endSpanName = endSpanName;
         }
+
+
+
+
+
+
+
 
         /// <summary>
         ///     Emits the completion marker span <c>&lt;ExecutorName&gt;.end</c> and closes the handle span.

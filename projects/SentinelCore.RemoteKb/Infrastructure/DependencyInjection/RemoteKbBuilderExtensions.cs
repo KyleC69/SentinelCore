@@ -2,6 +2,7 @@
 // Project:   SentinelCore.RemoteKb
 // File:         RemoteKbBuilderExtensions.cs
 // Author: Kyle L. Crowder
+// Build Num:  120221
 
 
 
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using SentinelCore.Contracts.Abstractions;
 using SentinelCore.RemoteKb.Persistence;
 
 
@@ -60,8 +62,15 @@ public static class RemoteKbBuilderExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
+        // The factory is the seam every store resolves through. It is registered in the same call as the
+        // stores so the persistence graph can never be partially wired.
         services.RemoveAll<IDbContextFactory<SentinelRAGDBContext>>();
         services.AddDbContextFactory<SentinelRAGDBContext>(options => options.UseSqlServer(connectionString));
+
+        // Transient, matching the Case Flow Engine's stores: each store injects the singleton factory and
+        // creates a short-lived context per operation, so it never captures a scoped dependency.
+        services.RemoveAll<IDomainKnowledgeStore>();
+        services.AddTransient<IDomainKnowledgeStore, DomainKnowledgeStore>();
 
         return services;
     }

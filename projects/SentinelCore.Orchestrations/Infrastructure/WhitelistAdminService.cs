@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WhitelistAdminService.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -13,6 +13,7 @@ using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
+
 
 
 
@@ -32,10 +33,13 @@ namespace SentinelCore.Orchestrations.Infrastructure;
 /// </remarks>
 public sealed class WhitelistAdminService : IWhitelistAdminService
 {
-    private readonly IWhitelistStore _store;
     private readonly ISignalEmbedder _embedder;
     private readonly ILogger<WhitelistAdminService> _logger;
     private readonly string _operatorIdentity;
+    private readonly IWhitelistStore _store;
+
+
+
 
 
 
@@ -61,6 +65,22 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
+
+
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<WhitelistCandidate>> GetCandidatesAsync(int maxResults = 250, CancellationToken cancellationToken = default)
+    {
+        return _store.GetCandidatesAsync(maxResults, cancellationToken);
+    }
+
+
+
+
+
+
+
+
     /// <inheritdoc />
     public Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default)
     {
@@ -71,11 +91,24 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
+
+
+
     /// <inheritdoc />
-    public Task<IReadOnlyList<WhitelistCandidate>> GetCandidatesAsync(int maxResults = 250, CancellationToken cancellationToken = default)
+    public async Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default)
     {
-        return _store.GetCandidatesAsync(maxResults, cancellationToken);
+        bool removed = await _store.RemoveAsync(signalWhitelistId, cancellationToken).ConfigureAwait(false);
+
+        if (removed)
+        {
+            _logger.LogInformation("Whitelist entry {WhitelistId} removed.", signalWhitelistId);
+        }
+
+        return removed;
     }
+
+
+
 
 
 
@@ -99,22 +132,4 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
         return entry;
     }
-
-
-
-
-
-    /// <inheritdoc />
-    public async Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default)
-    {
-        bool removed = await _store.RemoveAsync(signalWhitelistId, cancellationToken).ConfigureAwait(false);
-
-        if (removed)
-        {
-            _logger.LogInformation("Whitelist entry {WhitelistId} removed.", signalWhitelistId);
-        }
-
-        return removed;
-    }
-
 }

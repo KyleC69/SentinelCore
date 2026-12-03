@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         CaseUpdateExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -57,6 +57,6 @@ public sealed partial class CaseUpdateExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<string> HandleStringAsync(string? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<string, string>(message, context, static (_, _) => throw new NotImplementedException("TODO: Implement case update logic."), static reason => $"⚠️ Case update is unavailable ({reason}).", cancellationToken);
+        return this.RunAsync<string, string>(message, context, static (_, _) => throw new NotImplementedException("TODO: Implement case update logic."), static reason => $"⚠️ Case update is unavailable ({reason}).", cancellationToken);
     }
 }

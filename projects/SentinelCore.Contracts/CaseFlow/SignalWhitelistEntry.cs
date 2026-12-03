@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SignalWhitelistEntry.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -26,37 +26,6 @@ public sealed class SignalWhitelistEntry
 {
 
     /// <summary>
-    ///     The database record identifier of the whitelist entry.
-    /// </summary>
-    public int Id { get; init; }
-
-    /// <summary>
-    ///     The operator-facing sequence number of the whitelist entry.
-    /// </summary>
-    public int SignalWhitelistId { get; init; }
-
-    /// <summary>
-    ///     The signal text exactly as received from its source, with no normalization or summarization.
-    /// </summary>
-    public string SignalText { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The registered origin of the whitelisted signal.
-    /// </summary>
-    public string Source { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The operator-supplied reason the signal is considered benign.
-    /// </summary>
-    public string Notes { get; set; } = string.Empty;
-
-    /// <summary>
-    ///     The identifier of the embedding model that produced the stored vector, or an empty string when no
-    ///     vector was stored.
-    /// </summary>
-    public string EmbeddingModelId { get; init; } = string.Empty;
-
-    /// <summary>
     ///     The moment the entry was added by the operator.
     /// </summary>
     public DateTime AddedAt { get; init; }
@@ -67,13 +36,43 @@ public sealed class SignalWhitelistEntry
     public string AddedBy { get; init; } = string.Empty;
 
     /// <summary>
+    ///     The identifier of the embedding model that produced the stored vector, or an empty string when no
+    ///     vector was stored.
+    /// </summary>
+    public string EmbeddingModelId { get; init; } = string.Empty;
+
+    /// <summary>
     ///     The number of times the whitelist has suppressed a matching signal.
     /// </summary>
     public int HitCount { get; init; }
+
+    /// <summary>
+    ///     The database record identifier of the whitelist entry.
+    /// </summary>
+    public int Id { get; init; }
 
     /// <summary>
     ///     The moment the whitelist last suppressed a matching signal, or <c>null</c> when never hit.
     /// </summary>
     public DateTime? LastHitAt { get; init; }
 
+    /// <summary>
+    ///     The operator-supplied reason the signal is considered benign.
+    /// </summary>
+    public string Notes { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     The signal text exactly as received from its source, with no normalization or summarization.
+    /// </summary>
+    public string SignalText { get; init; } = string.Empty;
+
+    /// <summary>
+    ///     The operator-facing sequence number of the whitelist entry.
+    /// </summary>
+    public int SignalWhitelistId { get; init; }
+
+    /// <summary>
+    ///     The registered origin of the whitelisted signal.
+    /// </summary>
+    public string Source { get; init; } = string.Empty;
 }

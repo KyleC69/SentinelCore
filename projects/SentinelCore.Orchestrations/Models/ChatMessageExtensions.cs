@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatMessageExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -58,19 +58,19 @@ public static class ChatMessageExtensions
 
 
     /// <summary>
-    /// Adds a new assistant message to the specified <see cref="ChatMessage" /> instance.
+    ///     Adds a new assistant message to the specified <see cref="ChatMessage" /> instance.
     /// </summary>
     /// <param name="message">
-    /// The existing <see cref="ChatMessage" /> instance to which the assistant message will be added.
+    ///     The existing <see cref="ChatMessage" /> instance to which the assistant message will be added.
     /// </param>
     /// <param name="content">
-    /// The content of the assistant message to be added. Must not be null or empty.
+    ///     The content of the assistant message to be added. Must not be null or empty.
     /// </param>
     /// <returns>
-    /// A new <see cref="ChatMessage" /> instance representing the assistant message with the specified content.
+    ///     A new <see cref="ChatMessage" /> instance representing the assistant message with the specified content.
     /// </returns>
     /// <exception cref="System.ArgumentException">
-    /// Thrown if <paramref name="content" /> is null or empty.
+    ///     Thrown if <paramref name="content" /> is null or empty.
     /// </exception>
     public static ChatMessage AddAssistantMessage(this ChatMessage message, [NotNull] string content)
     {
@@ -87,13 +87,14 @@ public static class ChatMessageExtensions
 
 
 
+
     /// <summary>
-    /// Adds a user message to the specified <see cref="ChatMessage"/> instance.
+    ///     Adds a user message to the specified <see cref="ChatMessage" /> instance.
     /// </summary>
-    /// <param name="message">The <see cref="ChatMessage"/> instance to which the user message will be added.</param>
+    /// <param name="message">The <see cref="ChatMessage" /> instance to which the user message will be added.</param>
     /// <param name="content">The content of the user message. Must not be null or empty.</param>
-    /// <returns>A new <see cref="ChatMessage"/> instance representing the user message.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="content"/> is null or empty.</exception>
+    /// <returns>A new <see cref="ChatMessage" /> instance representing the user message.</returns>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="content" /> is null or empty.</exception>
     public static ChatMessage AddUserMessage(this ChatMessage message, string content)
     {
         Throw.IfNullOrEmpty(content);
@@ -174,18 +175,19 @@ public static class ChatMessageExtensions
 
 
 
+
     /// <summary>
-    /// Retrieves the value of a meta tag associated with the specified key from the given <see cref="ChatMessage"/>.
+    ///     Retrieves the value of a meta tag associated with the specified key from the given <see cref="ChatMessage" />.
     /// </summary>
     /// <param name="message">
-    /// The <see cref="ChatMessage"/> instance from which the meta tag value is to be retrieved.
+    ///     The <see cref="ChatMessage" /> instance from which the meta tag value is to be retrieved.
     /// </param>
     /// <param name="key">
-    /// The key of the meta tag whose value is to be retrieved.
+    ///     The key of the meta tag whose value is to be retrieved.
     /// </param>
     /// <returns>
-    /// The value of the meta tag associated with the specified key, or an empty string if the key does not exist
-    /// or the value is null.
+    ///     The value of the meta tag associated with the specified key, or an empty string if the key does not exist
+    ///     or the value is null.
     /// </returns>
     public static string GetMetaTagByKey(this ChatMessage message, string key)
     {

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -17,7 +17,10 @@ using SentinelCore.Security.Sources;
 
 
 
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
 
 
 
@@ -38,6 +41,13 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
     private AIAgent? _agent;
     private readonly ISentinelAgentFactory _agentfactory;
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="SignalClassifierExecutor" /> class.
     /// </summary>
@@ -48,6 +58,13 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
     {
         _agentfactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Entry: classifies the signal and generates the investigation objective via the
@@ -62,42 +79,40 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage> GenerateInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    ChatMessage inbound = message!;
+        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        {
+            // The envelope validated non-null input before invoking this body.
+            ChatMessage inbound = message!;
 
-                    await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: classifying signal and generating the investigation objective.", ct).ConfigureAwait(false);
+            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: classifying signal and generating the investigation objective.", ct).ConfigureAwait(false);
 
-                    _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.ForJsonSchema<InvestigationObjective>(), ct);
-                    Throw.IfNull(_agent);
+            _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.ForJsonSchema<InvestigationObjective>(), ct);
+            Throw.IfNull(_agent);
 
-                    // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
-                    await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", ct).ConfigureAwait(false);
+            // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
+            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", ct).ConfigureAwait(false);
 
-                    AgentSession session = await _agent.CreateSessionAsync(ct);
-                    AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(inbound, session, null, null, ct).WaitAsync(WorkflowBase.AgentCallTimeout, ct);
+            AgentSession session = await _agent.CreateSessionAsync(ct);
+            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(inbound, session, null, null, ct).WaitAsync(WorkflowBase.AgentCallTimeout, ct);
 
-                    await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier agent responded with the investigation objective.", ct).ConfigureAwait(false);
+            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier agent responded with the investigation objective.", ct).ConfigureAwait(false);
 
-                    if (response.Result.OriginalSignal.IsWhiteSpace())
-                    {
-                        Reporter.ReportError($"Failed to generate InvestigationObjective from message: {inbound.Text}");
-                        ChatMessage errmsg = new(ChatRole.Assistant, $"Failed to generate InvestigationObjective from message: {inbound.Text}");
-                        await ctx.SendMessageAsync(errmsg, ct);
-                        return errmsg;
-                    }
+            if (response.Result.OriginalSignal.IsWhiteSpace())
+            {
+                Reporter.ReportError($"Failed to generate InvestigationObjective from message: {inbound.Text}");
+                ChatMessage errmsg = new(ChatRole.Assistant, $"Failed to generate InvestigationObjective from message: {inbound.Text}");
+                await ctx.SendMessageAsync(errmsg, ct);
+                return errmsg;
+            }
 
-                    // Stamp internal message for tracking and provenance within the workflow.
-                    ChatMessage msg = new(ChatRole.User, response.Text);
-                    msg.WithMessageSource(SentinelSources.Internal);
+            // Stamp internal message for tracking and provenance within the workflow.
+            ChatMessage msg = new(ChatRole.User, response.Text);
+            msg.WithMessageSource(SentinelSources.Internal);
 
-                    // Yield the internal message to the workflow context for use in subsequent workflow steps.
-                    await ctx.YieldOutputAsync(msg, ct);
-                    await ctx.SendMessageAsync(new TurnToken(true), cancellationToken: ct);
-                    return msg;
-                },
-            static reason => new ChatMessage(ChatRole.Assistant, reason == FallbackReason.Timeout ? "Signal classification timed out; a fallback objective was returned." : "Signal classification failed; a fallback objective was returned."),
-            cancellationToken);
+            // Yield the internal message to the workflow context for use in subsequent workflow steps.
+            await ctx.YieldOutputAsync(msg, ct);
+            await ctx.SendMessageAsync(new TurnToken(true), cancellationToken: ct);
+            return msg;
+        }, static reason => new ChatMessage(ChatRole.Assistant, reason == FallbackReason.Timeout ? "Signal classification timed out; a fallback objective was returned." : "Signal classification failed; a fallback objective was returned."), cancellationToken);
     }
 }

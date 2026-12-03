@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         WhitelistStore.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
+
 
 
 
@@ -39,6 +40,9 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="WhitelistStore" /> class.
     /// </summary>
@@ -52,72 +56,6 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
-
-
-    /// <summary>
-    ///     Lists every whitelist entry, newest first.
-    /// </summary>
-    public async Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default)
-    {
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        List<SignalWhitelistEntity> entities = await db.SignalWhitelistEntities!.AsNoTracking().OrderByDescending(e => e.AddedAt).ThenByDescending(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-
-        return entities.Select(ToEntry).ToList();
-    }
-
-
-
-
-
-    /// <summary>
-    ///     Lists previously recorded signals that the operator may add to the whitelist, newest first.
-    /// </summary>
-    public async Task<IReadOnlyList<WhitelistCandidate>> GetCandidatesAsync(int maxResults = 250, CancellationToken cancellationToken = default)
-    {
-        if (maxResults <= 0)
-        {
-            return [];
-        }
-
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        List<WhitelistCandidateRow> rows = await db.SignalEntities!.AsNoTracking()
-                                                        .OrderByDescending(s => s.FirstSeen)
-                                                        .ThenByDescending(s => s.Id)
-                                                        .Take(maxResults)
-                                                        .Select(s => new WhitelistCandidateRow
-                                                        {
-                                                                SignalEntityId = s.Id,
-                                                                SignalId = s.SignalId,
-                                                                SignalText = s.SignalText,
-                                                                Source = s.Source,
-                                                                FirstSeen = s.FirstSeen,
-                                                                IsWhitelisted = s.IsWhitelisted
-                                                        })
-                                                        .ToListAsync(cancellationToken).ConfigureAwait(false);
-
-        // The whitelist id is resolved from the entry table so the operator can see which entry owns a
-        // candidate. Resolved in one query rather than a correlated subquery per row.
-        HashSet<string> whitelistedHashes = await GetWhitelistedHashesAsync(db, cancellationToken).ConfigureAwait(false);
-
-        List<WhitelistCandidate> candidates = new(rows.Count);
-        foreach (WhitelistCandidateRow row in rows)
-        {
-            string hash = SignalTextFingerprint.Compute(row.SignalText);
-            candidates.Add(new()
-            {
-                    SignalEntityId = row.SignalEntityId,
-                    SignalId = row.SignalId,
-                    SignalText = row.SignalText,
-                    Source = row.Source,
-                    FirstSeen = row.FirstSeen,
-                    IsWhitelisted = row.IsWhitelisted || (!string.IsNullOrEmpty(hash) && whitelistedHashes.Contains(hash))
-            });
-        }
-
-        return candidates;
-    }
 
 
 
@@ -171,28 +109,6 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
-    /// <summary>
-    ///     Removes a signal from the whitelist and clears the whitelisted flag on any matching signal record.
-    /// </summary>
-    public async Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default)
-    {
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        SignalWhitelistEntity? entity = await db.SignalWhitelistEntities!.FirstOrDefaultAsync(e => e.SignalWhitelistId == signalWhitelistId, cancellationToken).ConfigureAwait(false);
-        if (entity is null)
-        {
-            return false;
-        }
-
-        db.SignalWhitelistEntities!.Remove(entity);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await ApplyWhitelistedFlagAsync(db, entity.SignalTextHash, false, cancellationToken).ConfigureAwait(false);
-
-        return true;
-    }
-
-
 
 
 
@@ -225,9 +141,7 @@ public sealed class WhitelistStore : IWhitelistStore
         }
 
         // Only entries produced by the same model are comparable; vectors from another model are meaningless.
-        List<SignalWhitelistEntity> comparable = await db.SignalWhitelistEntities!.AsNoTracking()
-                                                              .Where(e => e.EmbeddingModelId == embeddingModelId && e.SignalEmbedding != null)
-                                                              .ToListAsync(cancellationToken).ConfigureAwait(false);
+        List<SignalWhitelistEntity> comparable = await db.SignalWhitelistEntities!.AsNoTracking().Where(e => e.EmbeddingModelId == embeddingModelId && e.SignalEmbedding != null).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         SignalWhitelistEntity? best = null;
         double bestScore = 0;
@@ -251,6 +165,85 @@ public sealed class WhitelistStore : IWhitelistStore
 
         return best is not null && bestScore >= similarityThreshold ? ToMatch(best, bestScore, WhitelistMatchKind.Embedding) : null;
     }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Lists previously recorded signals that the operator may add to the whitelist, newest first.
+    /// </summary>
+    public async Task<IReadOnlyList<WhitelistCandidate>> GetCandidatesAsync(int maxResults = 250, CancellationToken cancellationToken = default)
+    {
+        if (maxResults <= 0)
+        {
+            return [];
+        }
+
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        List<WhitelistCandidateRow> rows = await db.SignalEntities!.AsNoTracking()
+                .OrderByDescending(s => s.FirstSeen)
+                .ThenByDescending(s => s.Id)
+                .Take(maxResults)
+                .Select(s => new WhitelistCandidateRow
+                {
+                        SignalEntityId = s.Id,
+                        SignalId = s.SignalId,
+                        SignalText = s.SignalText,
+                        Source = s.Source,
+                        FirstSeen = s.FirstSeen,
+                        IsWhitelisted = s.IsWhitelisted
+                })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+        // The whitelist id is resolved from the entry table so the operator can see which entry owns a
+        // candidate. Resolved in one query rather than a correlated subquery per row.
+        HashSet<string> whitelistedHashes = await GetWhitelistedHashesAsync(db, cancellationToken).ConfigureAwait(false);
+
+        List<WhitelistCandidate> candidates = new(rows.Count);
+        foreach (WhitelistCandidateRow row in rows)
+        {
+            string hash = SignalTextFingerprint.Compute(row.SignalText);
+            candidates.Add(new()
+            {
+                    SignalEntityId = row.SignalEntityId,
+                    SignalId = row.SignalId,
+                    SignalText = row.SignalText,
+                    Source = row.Source,
+                    FirstSeen = row.FirstSeen,
+                    IsWhitelisted = row.IsWhitelisted || (!string.IsNullOrEmpty(hash) && whitelistedHashes.Contains(hash))
+            });
+        }
+
+        return candidates;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Lists every whitelist entry, newest first.
+    /// </summary>
+    public async Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default)
+    {
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        List<SignalWhitelistEntity> entities = await db.SignalWhitelistEntities!.AsNoTracking().OrderByDescending(e => e.AddedAt).ThenByDescending(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        return entities.Select(ToEntry).ToList();
+    }
+
+
+
 
 
 
@@ -294,6 +287,37 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
+
+
+
+    /// <summary>
+    ///     Removes a signal from the whitelist and clears the whitelisted flag on any matching signal record.
+    /// </summary>
+    public async Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default)
+    {
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        SignalWhitelistEntity? entity = await db.SignalWhitelistEntities!.FirstOrDefaultAsync(e => e.SignalWhitelistId == signalWhitelistId, cancellationToken).ConfigureAwait(false);
+        if (entity is null)
+        {
+            return false;
+        }
+
+        db.SignalWhitelistEntities!.Remove(entity);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        await ApplyWhitelistedFlagAsync(db, entity.SignalTextHash, false, cancellationToken).ConfigureAwait(false);
+
+        return true;
+    }
+
+
+
+
+
+
+
+
     /// <summary>
     ///     Flags or unflags every persisted signal whose text fingerprint matches the supplied hash.
     /// </summary>
@@ -326,6 +350,9 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
+
+
+
     /// <summary>
     ///     Reads the fingerprints of every whitelist entry.
     /// </summary>
@@ -334,13 +361,13 @@ public sealed class WhitelistStore : IWhitelistStore
     /// <returns>The set of whitelisted fingerprints.</returns>
     private static async Task<HashSet<string>> GetWhitelistedHashesAsync(SentinelCoreDBContext db, CancellationToken cancellationToken)
     {
-        List<string> hashes = await db.SignalWhitelistEntities!.AsNoTracking()
-                                      .Where(e => e.SignalTextHash != null && e.SignalTextHash != string.Empty)
-                                      .Select(e => e.SignalTextHash)
-                                      .ToListAsync(cancellationToken).ConfigureAwait(false);
+        List<string> hashes = await db.SignalWhitelistEntities!.AsNoTracking().Where(e => e.SignalTextHash != null && e.SignalTextHash != string.Empty).Select(e => e.SignalTextHash).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         return [.. hashes];
     }
+
+
+
 
 
 
@@ -372,27 +399,6 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
-    /// <summary>
-    ///     Maps a whitelist entity and a score to a match contract object.
-    /// </summary>
-    /// <param name="entity">The matched entity.</param>
-    /// <param name="score">The similarity score.</param>
-    /// <param name="kind">How the match was determined.</param>
-    /// <returns>The mapped match.</returns>
-    private static WhitelistMatch ToMatch(SignalWhitelistEntity entity, double score, WhitelistMatchKind kind)
-    {
-        return new()
-        {
-                Id = entity.Id,
-                SignalWhitelistId = entity.SignalWhitelistId,
-                SignalText = entity.SignalText,
-                Source = entity.Source,
-                Score = score,
-                MatchKind = kind
-        };
-    }
-
-
 
 
 
@@ -420,17 +426,46 @@ public sealed class WhitelistStore : IWhitelistStore
 
 
 
+
+
+
+    /// <summary>
+    ///     Maps a whitelist entity and a score to a match contract object.
+    /// </summary>
+    /// <param name="entity">The matched entity.</param>
+    /// <param name="score">The similarity score.</param>
+    /// <param name="kind">How the match was determined.</param>
+    /// <returns>The mapped match.</returns>
+    private static WhitelistMatch ToMatch(SignalWhitelistEntity entity, double score, WhitelistMatchKind kind)
+    {
+        return new()
+        {
+                Id = entity.Id,
+                SignalWhitelistId = entity.SignalWhitelistId,
+                SignalText = entity.SignalText,
+                Source = entity.Source,
+                Score = score,
+                MatchKind = kind
+        };
+    }
+
+
+
+
+
+
+
+
     /// <summary>
     ///     Projection shape for candidate queries, kept private to this store.
     /// </summary>
     private sealed class WhitelistCandidateRow
     {
+        public DateTime FirstSeen { get; init; }
+        public bool IsWhitelisted { get; init; }
         public int SignalEntityId { get; init; }
         public int SignalId { get; init; }
         public string SignalText { get; init; } = string.Empty;
         public string Source { get; init; } = string.Empty;
-        public DateTime FirstSeen { get; init; }
-        public bool IsWhitelisted { get; init; }
     }
-
 }

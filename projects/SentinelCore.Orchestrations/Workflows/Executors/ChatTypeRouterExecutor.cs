@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatTypeRouterExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -79,7 +79,7 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync(message, context, async (ctx, ct) =>
+        return this.RunAsync(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;
@@ -91,10 +91,10 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
 
                     string chatType = inbound.GetChatType();
 
-                    if (!TryParse<ChatType>(chatType, true, out var parsedChatType) || !IsDefined(typeof(ChatType), parsedChatType))
+                    if (!TryParse(chatType, true, out ChatType parsedChatType) || !IsDefined(typeof(ChatType), parsedChatType))
                     {
                         _ = parsedChatType;
-                        var supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
+                        string supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
                         Reporter.ReportWarning($"[{Id}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
                         await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The message does not declare a recognised chat type, so no processing route was selected."), ct).ConfigureAwait(false);
                         //Terminate the workflow execution to prevent further processing of the message

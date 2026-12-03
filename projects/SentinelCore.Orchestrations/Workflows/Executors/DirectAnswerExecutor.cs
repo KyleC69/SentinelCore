@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         DirectAnswerExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -83,7 +83,7 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage?>(input, context, async (ctx, ct) =>
+        return this.RunAsync<ChatMessage?, ChatMessage?>(input, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
             ChatMessage answer = await ProcessMessageAsync(input!, ctx, ct).ConfigureAwait(false);

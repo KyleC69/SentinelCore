@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -165,24 +165,22 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    ChatMessage inbound = message!;
+        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        {
+            // The envelope validated non-null input before invoking this body.
+            ChatMessage inbound = message!;
 
-                    ChatMessage result = await ProcessMessageAsync(inbound, ctx, ct).ConfigureAwait(false);
+            ChatMessage result = await ProcessMessageAsync(inbound, ctx, ct).ConfigureAwait(false);
 
-                    // A verdict shorter than "blocked"/"allowed" is unreadable — default to
-                    // blocked: a safety gate never allows on uncertainty.
-                    bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
-                    Reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
+            // A verdict shorter than "blocked"/"allowed" is unreadable — default to
+            // blocked: a safety gate never allows on uncertainty.
+            bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
+            Reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
 
-                    // The metadata is the source of truth for the downstream routing decision;
-                    // the tagged message flows onward either way.
-                    return result;
-                },
-            static _ => new ChatMessage(ChatRole.Assistant, "The message could not be evaluated for safety and was blocked by default.").WithMessageSource(SentinelSources.Internal),
-            cancellationToken);
+            // The metadata is the source of truth for the downstream routing decision;
+            // the tagged message flows onward either way.
+            return result;
+        }, static _ => new ChatMessage(ChatRole.Assistant, "The message could not be evaluated for safety and was blocked by default.").WithMessageSource(SentinelSources.Internal), cancellationToken);
     }
 
 

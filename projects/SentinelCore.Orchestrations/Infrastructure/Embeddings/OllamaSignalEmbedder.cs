@@ -2,11 +2,10 @@
 // Project:   SentinelCore.Orchestrations
 // File:         OllamaSignalEmbedder.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -14,6 +13,7 @@ using OllamaSharp;
 
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
+
 
 
 
@@ -34,11 +34,13 @@ namespace SentinelCore.Orchestrations.Infrastructure.Embeddings;
 /// </remarks>
 public sealed class OllamaSignalEmbedder : ISignalEmbedder, IDisposable
 {
-    private readonly IEmbeddingGenerator<string, Embedding<float>> _generator;
-    private readonly ILogger<OllamaSignalEmbedder> _logger;
-    private readonly string _modelId;
-    private readonly HttpClient _httpClient;
     private bool _disposed;
+    private readonly IEmbeddingGenerator<string, Embedding<float>> _generator;
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<OllamaSignalEmbedder> _logger;
+
+
+
 
 
 
@@ -56,20 +58,13 @@ public sealed class OllamaSignalEmbedder : ISignalEmbedder, IDisposable
 
         SignalWhitelistOptions settings = options.Value;
         _logger = logger;
-        _modelId = string.IsNullOrWhiteSpace(settings.EmbeddingModelId) ? "nomic-embed-text" : settings.EmbeddingModelId;
+        ModelId = string.IsNullOrWhiteSpace(settings.EmbeddingModelId) ? "nomic-embed-text" : settings.EmbeddingModelId;
 
         string endpoint = string.IsNullOrWhiteSpace(settings.EmbeddingEndpoint) ? "http://127.0.0.1:11434" : settings.EmbeddingEndpoint;
 
-        _httpClient = new()
-        {
-                BaseAddress = new(endpoint),
-                Timeout = TimeSpan.FromMinutes(2)
-        };
+        _httpClient = new() { BaseAddress = new(endpoint), Timeout = TimeSpan.FromMinutes(2) };
 
-        OllamaApiClient client = new(_httpClient, _modelId)
-        {
-                SelectedModel = _modelId
-        };
+        OllamaApiClient client = new(_httpClient, ModelId) { SelectedModel = ModelId };
 
         // OllamaApiClient implements IEmbeddingGenerator<string, Embedding<float>>; it is the only
         // capability this type needs, so the narrower interface is what gets retained.
@@ -80,8 +75,35 @@ public sealed class OllamaSignalEmbedder : ISignalEmbedder, IDisposable
 
 
 
+
+
+
+    /// <summary>
+    ///     Releases the HTTP transport used to reach the embedding endpoint.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _httpClient.Dispose();
+    }
+
+
+
+
+
+
+
+
     /// <inheritdoc />
-    public string ModelId => _modelId;
+    public string ModelId { get; }
+
+
+
 
 
 
@@ -108,27 +130,8 @@ public sealed class OllamaSignalEmbedder : ISignalEmbedder, IDisposable
         catch (Exception ex)
         {
             // Fail open: no vector means no whitelist match, never a blocked signal.
-            _logger.LogWarning(ex, "Signal embedding failed for model {ModelId}; treating signal as not whitelisted.", _modelId);
+            _logger.LogWarning(ex, "Signal embedding failed for model {ModelId}; treating signal as not whitelisted.", ModelId);
             return null;
         }
     }
-
-
-
-
-
-    /// <summary>
-    ///     Releases the HTTP transport used to reach the embedding endpoint.
-    /// </summary>
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _httpClient.Dispose();
-    }
-
 }

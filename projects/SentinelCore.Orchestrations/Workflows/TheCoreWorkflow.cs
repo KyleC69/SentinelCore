@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -50,24 +50,24 @@ namespace SentinelCore.Orchestrations.Workflows;
 public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 {
     private AIAgent? _adversarialAgent;
-    private AIAgent? _evidenceCollectorAgent;
-    private AIAgent? _finalReportWriterAgent;
 
-    private AIAgent? _managerAgent;
-    private AIAgent? _researcherAgent;
+
+    private readonly ISentinelAgentFactory _agentFactory;
 
     private bool _agentInitialized;
 
 
     private AIAgent? _classifierAgent;
-
-
-    private readonly ISentinelAgentFactory _agentFactory;
+    private AIAgent? _evidenceCollectorAgent;
     private readonly ExecutorFactory _executorFactory;
+    private AIAgent? _finalReportWriterAgent;
 
     private readonly object _initLock = new();
     private SemaphoreSlim _initializationGate = new(1, 1);
     private volatile bool _isInitialized;
+
+    private AIAgent? _managerAgent;
+    private AIAgent? _researcherAgent;
 
 
 
@@ -542,38 +542,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Condition for the safety gate's approval edge. The gate stamps every message it evaluates with its verdict,
-    ///     so only a message explicitly marked as allowed may continue down the processing branch.
-    /// </summary>
-    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
-    /// <returns><see langword="true" /> when the safety gate approved the message.</returns>
-    private static bool SafetyApproved(object? output) =>
-            output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Condition for the safety gate's review edge. Any message the gate did not explicitly approve — including one
-    ///     that never received a verdict — is routed to review, so the gate fails closed instead of dead-ending the run
-    ///     and dropping the user's request without a response.
-    /// </summary>
-    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
-    /// <returns><see langword="true" /> when the message must be held for review.</returns>
-    private static bool SafetyReviewRequired(object? output) => output is ChatMessage && !SafetyApproved(output);
-
-
-
-
-
-
-
-
-    /// <summary>
     ///     Reports a workflow execution exception through the system reporter.
     /// </summary>
     /// <param name="ex">The exception that occurred during execution.</param>
@@ -606,13 +574,29 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Condition for the whitelist edge. The whitelist gate returns the message when the signal is not
-    ///     whitelisted and <see langword="null" /> when the operator has declared it benign, so a suppressed
-    ///     signal dead-ends instead of opening a case.
+    ///     Condition for the safety gate's approval edge. The gate stamps every message it evaluates with its verdict,
+    ///     so only a message explicitly marked as allowed may continue down the processing branch.
     /// </summary>
-    /// <param name="output">The output produced by <see cref="WhiteListExecutor" />.</param>
-    /// <returns><c>true</c> when the signal was not suppressed and may proceed.</returns>
-    private static bool WhiteListNotSuppressed(object? output) => output is not null;
+    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
+    /// <returns><see langword="true" /> when the safety gate approved the message.</returns>
+    private static bool SafetyApproved(object? output) =>
+            output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Condition for the safety gate's review edge. Any message the gate did not explicitly approve — including one
+    ///     that never received a verdict — is routed to review, so the gate fails closed instead of dead-ending the run
+    ///     and dropping the user's request without a response.
+    /// </summary>
+    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
+    /// <returns><see langword="true" /> when the message must be held for review.</returns>
+    private static bool SafetyReviewRequired(object? output) => output is ChatMessage && !SafetyApproved(output);
 
 
 
@@ -738,4 +722,20 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             executionCts.Dispose();
         }
     }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Condition for the whitelist edge. The whitelist gate returns the message when the signal is not
+    ///     whitelisted and <see langword="null" /> when the operator has declared it benign, so a suppressed
+    ///     signal dead-ends instead of opening a case.
+    /// </summary>
+    /// <param name="output">The output produced by <see cref="WhiteListExecutor" />.</param>
+    /// <returns><c>true</c> when the signal was not suppressed and may proceed.</returns>
+    private static bool WhiteListNotSuppressed(object? output) => output is not null;
 }

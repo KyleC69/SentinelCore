@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelExecutorBase.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -55,13 +55,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </remarks>
 public abstract class SentinelExecutorBase : Executor
 {
-    /// <summary>The system reporting channel. Never <see langword="null" /> after construction.</summary>
-    protected ISystemReporter Reporter { get; }
-
-
-
-
-
 
 
 
@@ -95,6 +88,74 @@ public abstract class SentinelExecutorBase : Executor
     {
         Reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
     }
+
+
+
+
+
+
+
+
+    /// <summary>User-visible notice yielded when the inbound message is <see langword="null" />.</summary>
+    private string NullInputNotice
+    {
+        get => $"⚠️ {Id} received a null input; nothing was processed.";
+    }
+
+    /// <summary>The system reporting channel. Never <see langword="null" /> after construction.</summary>
+    protected ISystemReporter Reporter { get; }
+
+    /// <summary>User-visible notice yielded when the handler body exceeds its per-call budget.</summary>
+    private string TimeoutNotice
+    {
+        get => $"⚠️ {Id}: the call timed out; returning a fallback result.";
+    }
+
+    /// <summary>Reporter text for a timed-out handler body — a hung call, never a cancellation.</summary>
+    private string TimeoutReport
+    {
+        get => $"[{Id}] The handler did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung call).";
+    }
+
+
+
+
+
+
+
+
+    /// <summary>User-visible notice yielded when the handler body faults with an unexpected exception.</summary>
+    private string FaultNotice(Exception exception) => $"⚠️ An internal error occurred in {Id}: {exception.Message}";
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Handles a null input uniformly: reports why the run halts, yields the canonical
+    ///     null-input notice, and returns the caller's fallback value. This is the single
+    ///     place the null-input invariant is expressed for both envelope variants.
+    /// </summary>
+    private async ValueTask<TResult> NullInputFallbackAsync<TResult>(IWorkflowContext context, Func<FallbackReason, TResult> createFallback, CancellationToken cancellationToken)
+    {
+        Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
+        await YieldErrorNoticeAsync(context, NullInputNotice, cancellationToken).ConfigureAwait(false);
+
+        return createFallback(FallbackReason.NullInput);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>Reports terminal completion once per successful handler body.</summary>
+    private void ReportCompleted() => Reporter.ReportInfo($"[{Id}] Completed successfully.");
 
 
 
@@ -201,82 +262,6 @@ public abstract class SentinelExecutorBase : Executor
 
 
 
-    /// <summary>Reasons the envelope can produce a fallback result.</summary>
-    public enum FallbackReason
-    {
-        /// <summary>The inbound message was <see langword="null" />.</summary>
-        NullInput,
-
-        /// <summary>The handler body exceeded the per-call agent budget.</summary>
-        Timeout,
-
-        /// <summary>The handler body faulted with an unexpected exception.</summary>
-        Fault
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Handles a null input uniformly: reports why the run halts, yields the canonical
-    ///     null-input notice, and returns the caller's fallback value. This is the single
-    ///     place the null-input invariant is expressed for both envelope variants.
-    /// </summary>
-    private async ValueTask<TResult> NullInputFallbackAsync<TResult>(IWorkflowContext context, Func<FallbackReason, TResult> createFallback, CancellationToken cancellationToken)
-    {
-        Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
-        await YieldErrorNoticeAsync(context, NullInputNotice, cancellationToken).ConfigureAwait(false);
-
-        return createFallback(FallbackReason.NullInput);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>User-visible notice yielded when the inbound message is <see langword="null" />.</summary>
-    private string NullInputNotice => $"⚠️ {Id} received a null input; nothing was processed.";
-
-    /// <summary>User-visible notice yielded when the handler body exceeds its per-call budget.</summary>
-    private string TimeoutNotice => $"⚠️ {Id}: the call timed out; returning a fallback result.";
-
-    /// <summary>Reporter text for a timed-out handler body — a hung call, never a cancellation.</summary>
-    private string TimeoutReport => $"[{Id}] The handler did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung call).";
-
-
-
-
-
-
-
-
-    /// <summary>User-visible notice yielded when the handler body faults with an unexpected exception.</summary>
-    private string FaultNotice(Exception exception) => $"⚠️ An internal error occurred in {Id}: {exception.Message}";
-
-
-
-
-
-
-
-
-    /// <summary>Reports terminal completion once per successful handler body.</summary>
-    private void ReportCompleted() => Reporter.ReportInfo($"[{Id}] Completed successfully.");
-
-
-
-
-
-
-
-
     /// <summary>
     ///     Yields a single user-visible error notice through the explicit-yield channel.
     ///     Yield failure never fails the handler: reporting already captured the underlying error.
@@ -297,5 +282,25 @@ public abstract class SentinelExecutorBase : Executor
             // A UI-facing yield failure must never fail the handler; report it and continue.
             Reporter.ReportWarning($"[{Id}] Error notice could not be yielded: {ex.Message}", ex);
         }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>Reasons the envelope can produce a fallback result.</summary>
+    public enum FallbackReason
+    {
+        /// <summary>The inbound message was <see langword="null" />.</summary>
+        NullInput,
+
+        /// <summary>The handler body exceeded the per-call agent budget.</summary>
+        Timeout,
+
+        /// <summary>The handler body faulted with an unexpected exception.</summary>
+        Fault
     }
 }

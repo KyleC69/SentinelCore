@@ -2,12 +2,11 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorProgress.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
 using SentinelCore.Contracts.Abstractions;
-
 
 
 
@@ -29,8 +28,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </remarks>
 internal static class ExecutorProgress
 {
-
-
 
 
 

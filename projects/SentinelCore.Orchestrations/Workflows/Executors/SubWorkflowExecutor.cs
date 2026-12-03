@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SubWorkflowExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -13,7 +13,10 @@ using SentinelCore.Contracts.Abstractions;
 
 
 
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
 
 
 
@@ -27,6 +30,13 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
 {
     private readonly Workflow _evidence;
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="SubWorkflowExecutor" /> class.
     /// </summary>
@@ -37,6 +47,13 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
     {
         _evidence = evidenceGather ?? Throw.IfNull(evidenceGather);
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Runs the evidence-gathering sub-workflow. Tracing, reporting, null validation,
@@ -50,7 +67,7 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
     [MessageHandler]
     public async ValueTask<ChatMessage> HandleMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        return await RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        return await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;
@@ -115,8 +132,7 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                     ChatMessage report = new(ChatRole.User, finalOutput?.Data?.ToString() ?? string.Empty);
                     await ctx.YieldOutputAsync(report, ct).ConfigureAwait(false);
                     return report;
-                },
-            static _ => new ChatMessage(ChatRole.User, "The evidence-gathering run could not produce a report."),
-            cancellationToken).ConfigureAwait(false);
+                }, static _ => new ChatMessage(ChatRole.User, "The evidence-gathering run could not produce a report."), cancellationToken)
+                .ConfigureAwait(false);
     }
 }

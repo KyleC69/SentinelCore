@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SignalWhitelistOptions.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -29,24 +29,12 @@ namespace SentinelCore.Contracts.Contracts;
 public sealed class SignalWhitelistOptions
 {
 
-    /// <summary>
-    ///     Gets or sets a value indicating whether the whitelist gate suppresses matching signals.
-    ///     Defaults to <c>true</c>; set to <c>false</c> to disable the component entirely.
-    /// </summary>
-    public bool Enabled { get; set; } = true;
-
-
-
 
 
     /// <summary>
-    ///     Gets or sets the minimum cosine similarity, between zero and one, for a signal to be considered
-    ///     whitelisted by embedding. Verbose signals need a high threshold to avoid silencing a near-miss that
-    ///     deserves investigation.
+    ///     Gets or sets the endpoint of the Ollama instance that hosts the embedding model.
     /// </summary>
-    public double SimilarityThreshold { get; set; } = 0.92;
-
-
+    public string EmbeddingEndpoint { get; set; } = "http://127.0.0.1:11434";
 
 
 
@@ -59,16 +47,11 @@ public sealed class SignalWhitelistOptions
     /// </remarks>
     public string EmbeddingModelId { get; set; } = "nomic-embed-text";
 
-
-
-
-
     /// <summary>
-    ///     Gets or sets the endpoint of the Ollama instance that hosts the embedding model.
+    ///     Gets or sets a value indicating whether the whitelist gate suppresses matching signals.
+    ///     Defaults to <c>true</c>; set to <c>false</c> to disable the component entirely.
     /// </summary>
-    public string EmbeddingEndpoint { get; set; } = "http://127.0.0.1:11434";
-
-
+    public bool Enabled { get; set; } = true;
 
 
 
@@ -77,4 +60,12 @@ public sealed class SignalWhitelistOptions
     /// </summary>
     public string OperatorIdentity { get; set; } = "Operator";
 
+
+
+    /// <summary>
+    ///     Gets or sets the minimum cosine similarity, between zero and one, for a signal to be considered
+    ///     whitelisted by embedding. Verbose signals need a high threshold to avoid silencing a near-miss that
+    ///     deserves investigation.
+    /// </summary>
+    public double SimilarityThreshold { get; set; } = 0.92;
 }

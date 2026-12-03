@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         CustomGroupWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -17,9 +17,9 @@ using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
+using SentinelCore.Orchestrations.Infrastructure;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Services;
-using SentinelCore.Orchestrations.Infrastructure;
 
 
 
@@ -342,13 +342,6 @@ public sealed class CustomGroupWorkflow : WorkflowBase, IOrchestration
 
         return workflow;
     }
-
-
-
-
-
-
-
 
 
 

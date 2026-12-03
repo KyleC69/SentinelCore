@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         WhitelistCandidate.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -24,6 +24,16 @@ public sealed class WhitelistCandidate
 {
 
     /// <summary>
+    ///     When the signal was first seen by the platform.
+    /// </summary>
+    public DateTime FirstSeen { get; init; }
+
+    /// <summary>
+    ///     Whether the signal is already on the whitelist.
+    /// </summary>
+    public bool IsWhitelisted { get; init; }
+
+    /// <summary>
     ///     The database record identifier of the persisted signal.
     /// </summary>
     public int SignalEntityId { get; init; }
@@ -39,24 +49,13 @@ public sealed class WhitelistCandidate
     public string SignalText { get; init; } = string.Empty;
 
     /// <summary>
-    ///     The registered origin of the signal.
-    /// </summary>
-    public string Source { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     When the signal was first seen by the platform.
-    /// </summary>
-    public DateTime FirstSeen { get; init; }
-
-    /// <summary>
-    ///     Whether the signal is already on the whitelist.
-    /// </summary>
-    public bool IsWhitelisted { get; init; }
-
-    /// <summary>
     ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matching whitelist entry, or
     ///     <c>null</c> when the signal is not whitelisted.
     /// </summary>
     public int? SignalWhitelistId { get; init; }
 
+    /// <summary>
+    ///     The registered origin of the signal.
+    /// </summary>
+    public string Source { get; init; } = string.Empty;
 }

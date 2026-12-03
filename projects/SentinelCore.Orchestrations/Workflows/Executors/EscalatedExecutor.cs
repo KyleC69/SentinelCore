@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         EscalatedExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -31,30 +31,19 @@ internal sealed partial class EscalatedExecutor : SentinelExecutorBase
 
 
 
-
-
-
-
-
     /// <summary>
     ///     Initializes a new instance of the <see cref="EscalatedExecutor" /> class.
     /// </summary>
-    /// <param name="caseFlowEngine">The case flow engine used to advance the case lifecycle; reserved for the pending escalation flow.</param>
+    /// <param name="caseFlowEngine">
+    ///     The case flow engine used to advance the case lifecycle; reserved for the pending
+    ///     escalation flow.
+    /// </param>
     /// <param name="reporter">The system reporter for logging.</param>
     public EscalatedExecutor(ICaseFlowEngine caseFlowEngine, ISystemReporter reporter) : base("EscalatedExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
         // The engine is reserved for the pending escalation advancement; the stub handler
         // acts as a terminal sink today.
     }
-
-
-
-
-
-
-
-
-
 
 
 
@@ -78,6 +67,6 @@ internal sealed partial class EscalatedExecutor : SentinelExecutorBase
         // The envelope owns identity, reporting, tracing, null validation, cancellation
         // propagation, and fault handling. The pending escalation behavior is expressed
         // here as an empty body until the flow is wired.
-        return RunAsync<ChatMessage?>(message, context, static (_, _) => default(ValueTask), cancellationToken);
+        return this.RunAsync<ChatMessage?>(message, context, static (_, _) => default, cancellationToken);
     }
 }

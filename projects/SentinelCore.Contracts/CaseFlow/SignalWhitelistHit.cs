@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SignalWhitelistHit.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -24,34 +24,9 @@ public sealed class SignalWhitelistHit
 {
 
     /// <summary>
-    ///     The database record identifier of the hit.
+    ///     The moment the suppression occurred.
     /// </summary>
-    public int Id { get; init; }
-
-    /// <summary>
-    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the entry that produced the suppression.
-    /// </summary>
-    public int SignalWhitelistId { get; init; }
-
-    /// <summary>
-    ///     The signal text exactly as received from its source at the moment it was suppressed.
-    /// </summary>
-    public string SignalText { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The registered origin of the suppressed signal.
-    /// </summary>
-    public string Source { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The similarity score of the match, or <c>1.0</c> when the match was an exact text match.
-    /// </summary>
-    public double MatchScore { get; init; }
-
-    /// <summary>
-    ///     How the suppression was matched (exact text or embedding similarity).
-    /// </summary>
-    public WhitelistMatchKind MatchKind { get; init; }
+    public DateTime DetectedAt { get; init; }
 
     /// <summary>
     ///     The identifier of the embedding model used for the comparison, or an empty string for an exact match.
@@ -59,8 +34,32 @@ public sealed class SignalWhitelistHit
     public string EmbeddingModelId { get; init; } = string.Empty;
 
     /// <summary>
-    ///     The moment the suppression occurred.
+    ///     The database record identifier of the hit.
     /// </summary>
-    public DateTime DetectedAt { get; init; }
+    public int Id { get; init; }
 
+    /// <summary>
+    ///     How the suppression was matched (exact text or embedding similarity).
+    /// </summary>
+    public WhitelistMatchKind MatchKind { get; init; }
+
+    /// <summary>
+    ///     The similarity score of the match, or <c>1.0</c> when the match was an exact text match.
+    /// </summary>
+    public double MatchScore { get; init; }
+
+    /// <summary>
+    ///     The signal text exactly as received from its source at the moment it was suppressed.
+    /// </summary>
+    public string SignalText { get; init; } = string.Empty;
+
+    /// <summary>
+    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the entry that produced the suppression.
+    /// </summary>
+    public int SignalWhitelistId { get; init; }
+
+    /// <summary>
+    ///     The registered origin of the suppressed signal.
+    /// </summary>
+    public string Source { get; init; } = string.Empty;
 }

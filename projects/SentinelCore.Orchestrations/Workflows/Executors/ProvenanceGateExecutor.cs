@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ProvenanceGateExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -12,7 +12,10 @@ using SentinelCore.Security.Quarantine;
 
 
 
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
 
 
 
@@ -29,6 +32,13 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
     private readonly ISentinelSecurityService _provenanceService;
     private readonly IQuarantineStore _quarantineStore;
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="ProvenanceGateExecutor" /> class.
     /// </summary>
@@ -42,6 +52,13 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
     }
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Main executor entry point called by the MAF dispatcher. Tracing, reporting,
     ///     null validation, cancellation propagation, and fault handling are owned by the
@@ -54,7 +71,7 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage?>(message, context, async (ctx, ct) =>
+        return this.RunAsync<ChatMessage?, ChatMessage?>(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     Reporter.ReportInfo($"[{Id}] Validating message provenance.");
@@ -71,10 +88,16 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
                     }
 
                     return outcome;
-                },
-            _ => null, // Gate is fail-closed: null dead-ends the message on every failure path.
-            cancellationToken);
+                }, _ => null, // Gate is fail-closed: null dead-ends the message on every failure path.
+                cancellationToken);
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Domain logic: validates provenance and quarantines rejected messages. Validation

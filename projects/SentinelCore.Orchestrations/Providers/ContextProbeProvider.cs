@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ContextProbeProvider.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -10,13 +10,11 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 
-using Microsoft.Agents.AI;
-using Microsoft.Extensions.AI;
-
 
 
 
 namespace SentinelCore.Orchestrations.Providers;
+
 
 
 
@@ -43,20 +41,16 @@ namespace SentinelCore.Orchestrations.Providers;
 /// </remarks>
 public sealed class ContextProbeProvider : MessageAIContextProvider
 {
-    private static readonly ConcurrentDictionary<string, ContextProbeProvider> Registry = new(StringComparer.Ordinal);
 
-    private static int _sequence;
+    private readonly Lock _lock = new();
+    private static readonly ConcurrentDictionary<string, ContextProbeProvider> Registry = new(StringComparer.Ordinal);
 
     private static int _instanceCounter;
 
-    private readonly Lock _lock = new();
+    private static int _sequence;
 
 
 
-
-
-    /// <summary>Gets all probes currently attached to agents, keyed by registration id.</summary>
-    public static IReadOnlyDictionary<string, ContextProbeProvider> All => Registry;
 
 
 
@@ -76,30 +70,78 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    /// <summary>Gets or adds the probe registered for the named agent.</summary>
-    /// <param name="agentName">The agent name the probe is keyed by.</param>
-    /// <returns>The probe instance for <paramref name="agentName" />.</returns>
-    public static ContextProbeProvider GetOrAdd(string agentName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(agentName);
 
-        return Registry.GetOrAdd(agentName, static name => new ContextProbeProvider(name));
+
+
+    private ContextProbeProvider(string agentName)
+    {
+        AgentName = agentName;
     }
 
 
 
 
 
-    /// <summary>Clears every recorded call, keeping the registered probe instances.</summary>
-    public static void Reset()
-    {
-        foreach (ContextProbeProvider probe in Registry.Values)
-        {
-            probe.Clear();
-        }
 
-        _sequence = 0;
+
+
+    /// <summary>
+    ///     Gets the agent name the probe records for; "unresolved" until the first invocation supplies the
+    ///     concrete agent name.
+    /// </summary>
+    public string AgentName { get; private set; }
+
+
+
+    /// <summary>Gets all probes currently attached to agents, keyed by registration id.</summary>
+    public static IReadOnlyDictionary<string, ContextProbeProvider> All
+    {
+        get => Registry;
     }
+
+
+
+    /// <summary>Gets the recorded invocation snapshots, in invocation order.</summary>
+    /// <remarks>
+    ///     The <c>Invoked</c> phase record carries the exact accumulated request payload (user input + chat history +
+    ///     any provider context) that was sent to the model for that invocation.
+    /// </remarks>
+    public List<ContextProbeCall> Calls { get; } = [];
+
+
+
+
+
+
+
+
+    /// <inheritdoc />
+    protected override ValueTask<IEnumerable<ChatMessage>> ProvideMessagesAsync(InvokingContext context, CancellationToken cancellationToken = default)
+    {
+        // MAF 1.28 metadata annotates Agent and Session as nullable on the context types; the
+        // record pipeline already tolerates unresolved names and a null session.
+        Record("Invoking", context.Agent.Name ?? AgentName, context.Session, context.RequestMessages, null, null);
+
+        return base.ProvideMessagesAsync(context, cancellationToken);
+    }
+
+
+
+
+
+
+
+
+    /// <inheritdoc />
+    protected override ValueTask StoreAIContextAsync(InvokedContext context, CancellationToken cancellationToken = default)
+    {
+        Record("Invoked", context.Agent?.Name ?? AgentName, context.Session, context.RequestMessages, context.ResponseMessages, context.InvokeException?.GetType().Name);
+
+        return base.StoreAIContextAsync(context, cancellationToken);
+    }
+
+
+
 
 
 
@@ -140,33 +182,6 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    private ContextProbeProvider(string agentName)
-    {
-        AgentName = agentName;
-    }
-
-
-
-
-
-    /// <summary>
-    ///     Gets the agent name the probe records for; "unresolved" until the first invocation supplies the
-    ///     concrete agent name.
-    /// </summary>
-    public string AgentName { get; private set; }
-
-
-
-
-
-    /// <summary>Gets the recorded invocation snapshots, in invocation order.</summary>
-    /// <remarks>
-    ///     The <c>Invoked</c> phase record carries the exact accumulated request payload (user input + chat history +
-    ///     any provider context) that was sent to the model for that invocation.
-    /// </remarks>
-    public List<ContextProbeCall> Calls { get; } = [];
-
-
 
 
 
@@ -183,83 +198,37 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    /// <inheritdoc />
-    protected override ValueTask<IEnumerable<ChatMessage>> ProvideMessagesAsync(InvokingContext context, CancellationToken cancellationToken = default)
-    {
-        // MAF 1.28 metadata annotates Agent and Session as nullable on the context types; the
-        // record pipeline already tolerates unresolved names and a null session.
-        Record("Invoking", context.Agent.Name ?? AgentName, context.Session, context.RequestMessages, null, null);
 
-        return base.ProvideMessagesAsync(context, cancellationToken);
+
+
+    private static string Describe(AIContent content) => content switch
+    {
+            TextContent text => text.Text ?? string.Empty,
+            TextReasoningContent reasoning => reasoning.Text ?? string.Empty,
+            FunctionCallContent call => $"{call.Name}({SafeJson(call.Arguments)})",
+            FunctionResultContent result => SafeText(result),
+            _ => SafeJson(content)
+    };
+
+
+
+
+
+
+
+
+    /// <summary>Gets or adds the probe registered for the named agent.</summary>
+    /// <param name="agentName">The agent name the probe is keyed by.</param>
+    /// <returns>The probe instance for <paramref name="agentName" />.</returns>
+    public static ContextProbeProvider GetOrAdd(string agentName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentName);
+
+        return Registry.GetOrAdd(agentName, static name => new ContextProbeProvider(name));
     }
 
 
 
-
-
-    /// <inheritdoc />
-    protected override ValueTask StoreAIContextAsync(InvokedContext context, CancellationToken cancellationToken = default)
-    {
-        Record("Invoked", context.Agent?.Name ?? AgentName, context.Session, context.RequestMessages, context.ResponseMessages, context.InvokeException?.GetType().Name);
-
-        return base.StoreAIContextAsync(context, cancellationToken);
-    }
-
-
-
-
-
-    private void Record(string phase, string agent, AgentSession? session, IEnumerable<ChatMessage> requestMessages, IEnumerable<ChatMessage>? responseMessages, string? failure)
-    {
-        if (AgentName == "unresolved" && !string.IsNullOrWhiteSpace(agent))
-        {
-            AgentName = agent;
-        }
-
-        List<ProbeMessage> request = [.. requestMessages.Select(SnapshotMessage)];
-        List<ProbeMessage>? response = responseMessages is null ? null : [.. responseMessages.Select(SnapshotMessage)];
-
-        ContextProbeCall call = new()
-        {
-            Sequence = Interlocked.Increment(ref _sequence),
-            Agent = agent,
-            Phase = phase,
-            Failure = failure,
-            RequestMessages = request,
-            ResponseMessages = response,
-            Session = session
-        };
-
-        lock (_lock)
-        {
-            Calls.Add(call);
-        }
-    }
-
-
-
-
-
-    private static ProbeMessage SnapshotMessage(ChatMessage message, int index)
-    {
-        List<ProbeContent> contents = [];
-        int contentIndex = 0;
-
-        foreach (AIContent content in message.Contents)
-        {
-            contents.Add(new ProbeContent { Index = contentIndex++, TypeName = content.GetType().Name, Chars = JsonChars(content), Text = Describe(content) });
-        }
-
-        return new ProbeMessage
-        {
-            Index = index,
-            Role = message.Role.ToString(),
-            AuthorName = message.AuthorName,
-            Chars = JsonChars(message),
-            Text = message.Text ?? string.Empty,
-            Contents = contents
-        };
-    }
 
 
 
@@ -283,14 +252,75 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    private static string Describe(AIContent content) => content switch
+
+
+
+    private void Record(string phase, string agent, AgentSession? session, IEnumerable<ChatMessage> requestMessages, IEnumerable<ChatMessage>? responseMessages, string? failure)
     {
-        TextContent text => text.Text ?? string.Empty,
-        TextReasoningContent reasoning => reasoning.Text ?? string.Empty,
-        FunctionCallContent call => $"{call.Name}({SafeJson(call.Arguments)})",
-        FunctionResultContent result => SafeText(result),
-        _ => SafeJson(content)
-    };
+        if (AgentName == "unresolved" && !string.IsNullOrWhiteSpace(agent))
+        {
+            AgentName = agent;
+        }
+
+        List<ProbeMessage> request = [.. requestMessages.Select(SnapshotMessage)];
+        List<ProbeMessage>? response = responseMessages is null ? null : [.. responseMessages.Select(SnapshotMessage)];
+
+        ContextProbeCall call = new()
+        {
+                Sequence = Interlocked.Increment(ref _sequence),
+                Agent = agent,
+                Phase = phase,
+                Failure = failure,
+                RequestMessages = request,
+                ResponseMessages = response,
+                Session = session
+        };
+
+        lock (_lock)
+        {
+            Calls.Add(call);
+        }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>Clears every recorded call, keeping the registered probe instances.</summary>
+    public static void Reset()
+    {
+        foreach (ContextProbeProvider probe in Registry.Values)
+        {
+            probe.Clear();
+        }
+
+        _sequence = 0;
+    }
+
+
+
+
+
+
+
+
+    private static string SafeJson(object? value)
+    {
+        try
+        {
+            return value is null ? string.Empty : JsonSerializer.Serialize(value, AIJsonUtilities.DefaultOptions);
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+
+
 
 
 
@@ -312,16 +342,28 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 
 
 
-    private static string SafeJson(object? value)
+
+
+
+    private static ProbeMessage SnapshotMessage(ChatMessage message, int index)
     {
-        try
+        List<ProbeContent> contents = [];
+        int contentIndex = 0;
+
+        foreach (AIContent content in message.Contents)
         {
-            return value is null ? string.Empty : JsonSerializer.Serialize(value, AIJsonUtilities.DefaultOptions);
+            contents.Add(new ProbeContent { Index = contentIndex++, TypeName = content.GetType().Name, Chars = JsonChars(content), Text = Describe(content) });
         }
-        catch (Exception)
+
+        return new ProbeMessage
         {
-            return string.Empty;
-        }
+                Index = index,
+                Role = message.Role.ToString(),
+                AuthorName = message.AuthorName,
+                Chars = JsonChars(message),
+                Text = message.Text ?? string.Empty,
+                Contents = contents
+        };
     }
 }
 
@@ -332,38 +374,56 @@ public sealed class ContextProbeProvider : MessageAIContextProvider
 /// <summary>Snapshot of a single model invocation recorded by <see cref="ContextProbeProvider" />.</summary>
 public sealed class ContextProbeCall
 {
-    /// <summary>Gets the global, cross-agent invocation sequence number.</summary>
-    public required int Sequence { get; init; }
 
     /// <summary>Gets the name of the agent that was invoked.</summary>
     public required string Agent { get; init; }
 
-    /// <summary>Gets the lifecycle phase: <c>Invoking</c> is the filtered turn input before chat history is merged; <c>Invoked</c> is the final request payload sent to the model.</summary>
-    public required string Phase { get; init; }
-
     /// <summary>Gets the exception type name when the invocation failed; otherwise <see langword="null" />.</summary>
     public string? Failure { get; init; }
+
+    /// <summary>
+    ///     Gets the lifecycle phase: <c>Invoking</c> is the filtered turn input before chat history is merged;
+    ///     <c>Invoked</c> is the final request payload sent to the model.
+    /// </summary>
+    public required string Phase { get; init; }
+
+    /// <summary>Gets the total serialized request size in characters (token proxy).</summary>
+    public long RequestChars
+    {
+        get => RequestMessages.Sum(static m => m.Chars);
+    }
 
     /// <summary>Gets the request message snapshots.</summary>
     public required IReadOnlyList<ProbeMessage> RequestMessages { get; init; }
 
+    /// <summary>Gets the total serialized response size in characters (token proxy).</summary>
+    public long ResponseChars
+    {
+        get => ResponseMessages?.Sum(static m => m.Chars) ?? 0;
+    }
+
     /// <summary>Gets the response message snapshots when the invocation succeeded.</summary>
     public IReadOnlyList<ProbeMessage>? ResponseMessages { get; init; }
 
-    /// <summary>Gets the live agent session whose <c>StateBag</c> holds the chat history provider state. May be <see langword="null" /> — MAF 1.28 metadata annotates context sessions as nullable.</summary>
+    /// <summary>Gets the global, cross-agent invocation sequence number.</summary>
+    public required int Sequence { get; init; }
+
+    /// <summary>
+    ///     Gets the live agent session whose <c>StateBag</c> holds the chat history provider state. May be
+    ///     <see langword="null" /> — MAF 1.28 metadata annotates context sessions as nullable.
+    /// </summary>
     public AgentSession? Session { get; init; }
 
-    /// <summary>Gets the total serialized request size in characters (token proxy).</summary>
-    public long RequestChars => RequestMessages.Sum(static m => m.Chars);
 
-    /// <summary>Gets the total serialized response size in characters (token proxy).</summary>
-    public long ResponseChars => ResponseMessages?.Sum(static m => m.Chars) ?? 0;
+
+
+
+
+
 
     /// <inheritdoc />
     public override string ToString() =>
-        $"#{Sequence} {Phase} {Agent}: {RequestMessages.Count} request messages, {RequestChars:N0} chars"
-        + (ResponseMessages is null ? string.Empty : $", {ResponseMessages.Count} response messages, {ResponseChars:N0} chars")
-        + (Failure is null ? string.Empty : $", FAILED ({Failure})");
+            $"#{Sequence} {Phase} {Agent}: {RequestMessages.Count} request messages, {RequestChars:N0} chars" + (ResponseMessages is null ? string.Empty : $", {ResponseMessages.Count} response messages, {ResponseChars:N0} chars") + (Failure is null ? string.Empty : $", FAILED ({Failure})");
 }
 
 
@@ -373,11 +433,6 @@ public sealed class ContextProbeCall
 /// <summary>Snapshot of a single chat message, sized by its serialized form.</summary>
 public sealed class ProbeMessage
 {
-    /// <summary>Gets the position of the message in the request or response list.</summary>
-    public required int Index { get; init; }
-
-    /// <summary>Gets the message role.</summary>
-    public required string Role { get; init; }
 
     /// <summary>Gets the author name when the message carries one.</summary>
     public string? AuthorName { get; init; }
@@ -385,15 +440,28 @@ public sealed class ProbeMessage
     /// <summary>Gets the serialized message size in characters (token proxy).</summary>
     public required long Chars { get; init; }
 
-    /// <summary>Gets the concatenated text of the message's text contents.</summary>
-    public required string Text { get; init; }
-
     /// <summary>Gets the per-content snapshots, including tool call and tool result payloads.</summary>
     public required IReadOnlyList<ProbeContent> Contents { get; init; }
 
+    /// <summary>Gets the position of the message in the request or response list.</summary>
+    public required int Index { get; init; }
+
+    /// <summary>Gets the message role.</summary>
+    public required string Role { get; init; }
+
+    /// <summary>Gets the concatenated text of the message's text contents.</summary>
+    public required string Text { get; init; }
+
+
+
+
+
+
+
+
     /// <inheritdoc />
     public override string ToString() =>
-        $"[{Index}] {Role}{(string.IsNullOrEmpty(AuthorName) ? string.Empty : $" ({AuthorName})")} {Chars:N0} chars: {ProbeText.Preview(Text)}";
+            $"[{Index}] {Role}{(string.IsNullOrEmpty(AuthorName) ? string.Empty : $" ({AuthorName})")} {Chars:N0} chars: {ProbeText.Preview(Text)}";
 }
 
 
@@ -403,17 +471,25 @@ public sealed class ProbeMessage
 /// <summary>Snapshot of a single AI content item within a message.</summary>
 public sealed class ProbeContent
 {
-    /// <summary>Gets the position of the content item within its message.</summary>
-    public required int Index { get; init; }
-
-    /// <summary>Gets the concrete content type name, e.g. <c>FunctionResultContent</c>.</summary>
-    public required string TypeName { get; init; }
 
     /// <summary>Gets the serialized content size in characters (token proxy).</summary>
     public required long Chars { get; init; }
 
+    /// <summary>Gets the position of the content item within its message.</summary>
+    public required int Index { get; init; }
+
     /// <summary>Gets the best-effort readable payload of the content item.</summary>
     public required string Text { get; init; }
+
+    /// <summary>Gets the concrete content type name, e.g. <c>FunctionResultContent</c>.</summary>
+    public required string TypeName { get; init; }
+
+
+
+
+
+
+
 
     /// <inheritdoc />
     public override string ToString() => $"[{Index}] {TypeName} {Chars:N0} chars: {ProbeText.Preview(Text)}";

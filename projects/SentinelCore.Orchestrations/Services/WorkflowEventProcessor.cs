@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventProcessor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -515,6 +515,18 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
+    private string FormatProgressMarkerEvent(WorkflowEvent progressMarker)
+    {
+        return $"Executor progress: {progressMarker.Data}";
+    }
+
+
+
+
+
+
+
+
     private string? FormatReplannedEvent(MagenticReplannedEvent evt)
     {
         if (evt == null)
@@ -529,6 +541,33 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             stringBuilder.AppendLine($"- Plan ID: {evt.FullTaskLedger}");
             stringBuilder.AppendLine($"- Timestamp: {evt.Data}");
             stringBuilder.AppendLine($"- Reason: {evt.ToString()}");
+
+            return stringBuilder.ToString();
+        }
+        finally
+        {
+            ReturnStringBuilder(stringBuilder);
+        }
+    }
+
+
+
+
+
+
+
+
+    private string FormatRequestHaltEvent(WorkflowEvent requestHalt)
+    {
+        StringBuilder stringBuilder = GetStringBuilder();
+        try
+        {
+            stringBuilder.AppendLine("Workflow halt requested: an executor asked the run to halt, so no further processing will occur and the event stream will now end.");
+
+            if (requestHalt.Data is not null)
+            {
+                stringBuilder.AppendLine($"Halt context: {requestHalt.Data}");
+            }
 
             return stringBuilder.ToString();
         }
@@ -567,6 +606,9 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
+
+
+
     private string FormatSubworkflowWarningEvent(SubworkflowWarningEvent subworkflowWarning)
     {
         return $"Subworkflow warning: {subworkflowWarning.SubWorkflowId}, {subworkflowWarning.Data}";
@@ -576,50 +618,8 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    /// <summary>
-    ///     Determines whether the event is a halt request. MAF keeps <c>RequestHaltEvent</c> internal to its
-    ///     assembly, so the public <see cref="WorkflowEvent" /> instance is matched by type name instead.
-    /// </summary>
-    private static bool IsRequestHaltEvent(WorkflowEvent evt)
-    {
-        return string.Equals(evt.GetType().Name, "RequestHaltEvent", StringComparison.Ordinal);
-    }
 
 
-
-
-
-    private string FormatRequestHaltEvent(WorkflowEvent requestHalt)
-    {
-        StringBuilder stringBuilder = GetStringBuilder();
-        try
-        {
-            stringBuilder.AppendLine("Workflow halt requested: an executor asked the run to halt, so no further processing will occur and the event stream will now end.");
-
-            if (requestHalt.Data is not null)
-            {
-                stringBuilder.AppendLine($"Halt context: {requestHalt.Data}");
-            }
-
-            return stringBuilder.ToString();
-        }
-        finally
-        {
-            ReturnStringBuilder(stringBuilder);
-        }
-    }
-
-
-
-
-
-
-
-
-    private string FormatProgressMarkerEvent(WorkflowEvent progressMarker)
-    {
-        return $"Executor progress: {progressMarker.Data}";
-    }
 
     private string FormatSuperStepCompletedEvent(SuperStepCompletedEvent evt)
     {
@@ -821,6 +821,22 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         {
             return _pool.Count > 0 ? _pool.Pop() : new();
         }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Determines whether the event is a halt request. MAF keeps <c>RequestHaltEvent</c> internal to its
+    ///     assembly, so the public <see cref="WorkflowEvent" /> instance is matched by type name instead.
+    /// </summary>
+    private static bool IsRequestHaltEvent(WorkflowEvent evt)
+    {
+        return string.Equals(evt.GetType().Name, "RequestHaltEvent", StringComparison.Ordinal);
     }
 
 

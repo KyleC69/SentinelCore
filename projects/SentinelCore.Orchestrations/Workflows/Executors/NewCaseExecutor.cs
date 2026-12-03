@@ -2,16 +2,21 @@
 // Project:   SentinelCore.Orchestrations
 // File:         NewCaseExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
+
 
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
-
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
 
 
+
+
 namespace SentinelCore.Orchestrations.Workflows.Executors;
+
+
+
 
 
 /// <summary>
@@ -27,6 +32,12 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     private readonly ICaseFlowEngine _caseEng;
 
 
+
+
+
+
+
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="NewCaseExecutor" /> class.
     /// </summary>
@@ -36,6 +47,12 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     {
         _caseEng = caseEng ?? throw new ArgumentNullException(nameof(caseEng));
     }
+
+
+
+
+
+
 
 
     /// <summary>
@@ -50,27 +67,31 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    ChatMessage inbound = message!;
+        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        {
+            // The envelope validated non-null input before invoking this body.
+            ChatMessage inbound = message!;
 
-                    Case? created = await ProcessCaseAsync(inbound, ctx, ct).ConfigureAwait(false);
+            Case? created = await ProcessCaseAsync(inbound, ctx, ct).ConfigureAwait(false);
 
-                    if (created is not null)
-                    {
-                        Reporter.ReportInfo($"New case generation completed for case ID: {created.Id}.");
-                    }
+            if (created is not null)
+            {
+                Reporter.ReportInfo($"New case generation completed for case ID: {created.Id}.");
+            }
 
-                    // Under the explicit-yields policy the handler result is not auto-yielded:
-                    // surface the hypothesis to the UI explicitly, then pass it onward unchanged.
-                    await ctx.YieldOutputAsync(inbound, ct).ConfigureAwait(false);
+            // Under the explicit-yields policy the handler result is not auto-yielded:
+            // surface the hypothesis to the UI explicitly, then pass it onward unchanged.
+            await ctx.YieldOutputAsync(inbound, ct).ConfigureAwait(false);
 
-                    return inbound;
-                },
-            fallback => fallback == FallbackReason.NullInput ? new ChatMessage(ChatRole.Assistant, "No signal was supplied, so no case could be created.") : message!,
-            cancellationToken);
+            return inbound;
+        }, fallback => fallback == FallbackReason.NullInput ? new ChatMessage(ChatRole.Assistant, "No signal was supplied, so no case could be created.") : message!, cancellationToken);
     }
+
+
+
+
+
+
 
 
     /// <summary>

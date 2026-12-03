@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ISignalEmbedder.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -28,19 +28,6 @@ namespace SentinelCore.Orchestrations.Abstractions;
 public interface ISignalEmbedder
 {
 
-    /// <summary>
-    ///     Attempts to produce the embedding of a signal's text.
-    /// </summary>
-    /// <param name="signalText">The signal text exactly as received from its source.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The embedding vector, or <c>null</c> when no vector could be produced.</returns>
-    Task<float[]?> TryEmbedAsync(string signalText, CancellationToken cancellationToken = default);
-
-
-
-
-
-
 
 
     /// <summary>
@@ -48,4 +35,18 @@ public interface ISignalEmbedder
     /// </summary>
     string ModelId { get; }
 
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Attempts to produce the embedding of a signal's text.
+    /// </summary>
+    /// <param name="signalText">The signal text exactly as received from its source.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The embedding vector, or <c>null</c> when no vector could be produced.</returns>
+    Task<float[]?> TryEmbedAsync(string signalText, CancellationToken cancellationToken = default);
 }

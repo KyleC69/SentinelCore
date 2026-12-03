@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreExec.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -85,8 +85,7 @@ internal sealed partial class TheCoreExec : SentinelExecutorBase
     /// <param name="agent">The Core AI agent.</param>
     /// <param name="session">The persistent agent session.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public TheCoreExec(AIAgent agent, AgentSession session, ISystemReporter reporter)
-        : base("TheCoreExec", reporter)
+    public TheCoreExec(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("TheCoreExec", reporter)
     {
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -183,18 +182,13 @@ internal sealed partial class TheCoreExec : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<InvestigationObjective> HandleInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return RunAsync(
-            message,
-            context,
-            async (ctx, ct) =>
-            {
-                await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: received {nameof(InvestigationObjective)}.", ct).ConfigureAwait(false);
+        return this.RunAsync(message, context, async (ctx, ct) =>
+        {
+            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: received {nameof(InvestigationObjective)}.", ct).ConfigureAwait(false);
 
-                InvestigationObjective result = await GenerateDecisionAsync(message, ctx, ct).ConfigureAwait(false);
+            InvestigationObjective result = await GenerateDecisionAsync(message, ctx, ct).ConfigureAwait(false);
 
-                return result;
-            },
-            _ => new InvestigationObjective { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" },
-            cancellationToken);
+            return result;
+        }, _ => new InvestigationObjective { Id = 0, Source = "Fallback", SourceType = "Fallback", SignalSummary = "Fallback" }, cancellationToken);
     }
 }

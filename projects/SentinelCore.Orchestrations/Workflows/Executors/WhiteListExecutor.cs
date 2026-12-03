@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WhiteListExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  120221
 
 
 
@@ -46,12 +46,12 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(ChatMessage))]
 public sealed partial class WhiteListExecutor : SentinelExecutorBase
 {
-    private const string InvestigationChatType = nameof(ChatType.Investigation);
-    private const string DefaultSignalSource = "OperatorConsole";
 
     private readonly ISignalEmbedder _embedder;
     private readonly IOptions<SignalWhitelistOptions> _options;
     private readonly IWhitelistStore _store;
+    private const string DefaultSignalSource = "OperatorConsole";
+    private const string InvestigationChatType = nameof(ChatType.Investigation);
 
 
 
@@ -67,8 +67,7 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     /// <param name="store">The whitelist store used to look up and audit suppressions.</param>
     /// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
     /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
-    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options)
-        : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
@@ -100,30 +99,33 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     [MessageHandler]
     public ValueTask<ChatMessage?> HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
     {
-        return RunAsync(
-            message,
-            context,
-            async (ctx, token) =>
-            {
-                // The envelope validated non-null input before invoking this body.
-                ChatMessage signal = message!;
-                ChatMessage? result = await ProcessMessageAsync(signal, ctx, token).ConfigureAwait(false);
-
-                if (result is null)
+        return this.RunAsync(message, context, async (ctx, token) =>
                 {
-                    Reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
-                }
-                else
-                {
-                    Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
-                }
+                    // The envelope validated non-null input before invoking this body.
+                    ChatMessage signal = message!;
+                    ChatMessage? result = await ProcessMessageAsync(signal, ctx, token).ConfigureAwait(false);
 
-                return result;
-            },
-            // --- Fail open: a whitelist fault must never suppress an investigation ---
-            _ => message,
-            ct);
+                    if (result is null)
+                    {
+                        Reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
+                    }
+                    else
+                    {
+                        Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
+                    }
+
+                    return result;
+                },
+                // --- Fail open: a whitelist fault must never suppress an investigation ---
+                _ => message, ct);
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Core processing logic: decides whether the inbound signal is on the operator's whitelist.
@@ -131,7 +133,10 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     /// <param name="message">The inbound signal message.</param>
     /// <param name="context">The workflow context used to surface the suppression notice.</param>
     /// <param name="ct">The cancellation token.</param>
-    /// <returns>The message when it must continue, or <see langword="null" /> when it is whitelisted and the flow must dead-end.</returns>
+    /// <returns>
+    ///     The message when it must continue, or <see langword="null" /> when it is whitelisted and the flow must
+    ///     dead-end.
+    /// </returns>
     private async ValueTask<ChatMessage?> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken ct)
     {
         SignalWhitelistOptions options = _options.Value;
@@ -171,14 +176,9 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
         // Audit first: the operator must be able to see the suppression even if the notice cannot be shown.
         SignalWhitelistHit hit = await _store.RecordHitAsync(match, signalText, source, modelId, ct).ConfigureAwait(false);
 
-        Reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " +
-                             $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
+        Reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " + $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
 
-        ChatMessage notice = new(ChatRole.Assistant, $"ℹ️ This signal matches whitelist entry #{match.SignalWhitelistId} and is benign by operator definition. " +
-                                                     "It has been logged for review and no investigation was opened.")
-        {
-                AuthorName = "Whitelist"
-        };
+        ChatMessage notice = new(ChatRole.Assistant, $"ℹ️ This signal matches whitelist entry #{match.SignalWhitelistId} and is benign by operator definition. " + "It has been logged for review and no investigation was opened.") { AuthorName = "Whitelist" };
 
         await context.YieldOutputAsync(notice, ct).ConfigureAwait(false);
 
