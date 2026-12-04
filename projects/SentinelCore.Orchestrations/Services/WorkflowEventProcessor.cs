@@ -100,8 +100,10 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
                 // error event, so surface them at warning severity.
                 _reporter.ReportWarning(eventDetails);
             }
-            else if (evt is not WorkflowOutputEvent)
+            else
             {
+                // WorkflowOutputEvent is reported like every other event here; only its formatted
+                // text is additionally returned for UI display below.
                 _reporter.ReportInfo(eventDetails);
             }
 
@@ -637,7 +639,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed with unresolved work: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}. The run cannot complete until this work is answered or drained.");
         }
 
-        return $"SuperStep {evt.StepNumber} completed: activated=[{completionInfo.ActivatedExecutors}] instantiated=[{completionInfo.InstantiatedExecutors}] stateUpdated={completionInfo.StateUpdated} pendingMessages={completionInfo.HasPendingMessages} pendingRequests={completionInfo.HasPendingRequests}";
+        return $"SuperStep {evt.StepNumber} completed: activated=[{string.Join(", ", completionInfo.ActivatedExecutors)}] instantiated=[{string.Join(", ", completionInfo.InstantiatedExecutors)}] stateUpdated={completionInfo.StateUpdated} pendingMessages={completionInfo.HasPendingMessages} pendingRequests={completionInfo.HasPendingRequests}";
     }
 
 

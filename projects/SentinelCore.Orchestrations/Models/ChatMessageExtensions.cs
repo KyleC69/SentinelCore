@@ -98,14 +98,26 @@ public static class ChatMessageExtensions
     public static ChatMessage AddUserMessage(this ChatMessage message, string content)
     {
         Throw.IfNullOrEmpty(content);
-        ChatMessage msg = new ChatMessage(ChatRole.User, content);
-        msg.CreatedAt = DateTime.UtcNow;
-        msg.AuthorName = "User";
-        return msg;
+        ChatMessage newmsg = message.Clone();
+        newmsg.CreatedAt = DateTime.UtcNow;
+        newmsg.AuthorName = "User";
+        return newmsg;
     }
 
 
 
+
+
+
+
+
+    public static IList<ChatMessage> ToList(this ChatMessage message)
+    {
+        IList<ChatMessage> msgs = new List<ChatMessage>();
+        msgs.Add(message);
+
+        return msgs;
+    }
 
 
 

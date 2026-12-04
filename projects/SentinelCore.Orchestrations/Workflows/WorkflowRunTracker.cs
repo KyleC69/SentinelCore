@@ -127,12 +127,12 @@ internal sealed class WorkflowRunTracker
     {
         return evt switch
         {
-                ExecutorEvent executorEvent => $"{evt.GetType().Name} ({executorEvent.ExecutorId})",
-                SuperStepStartedEvent step => $"{evt.GetType().Name} (step {step.StepNumber})",
-                SuperStepCompletedEvent step => $"{evt.GetType().Name} (step {step.StepNumber})",
-                RequestInfoEvent requestInfo => $"{evt.GetType().Name} (request {requestInfo.Request.RequestId})",
-                WorkflowEvent progressMarker when progressMarker.GetType() == typeof(WorkflowEvent) => $"{evt.GetType().Name} ({progressMarker.Data})",
-                _ => evt.GetType().Name
+            ExecutorEvent executorEvent => $"{evt.GetType().Name} ({executorEvent.ExecutorId})",
+            SuperStepStartedEvent step => $"{evt.GetType().Name} (step {step.StepNumber})",
+            SuperStepCompletedEvent step => $"{evt.GetType().Name} (step {step.StepNumber})",
+            RequestInfoEvent requestInfo => $"{evt.GetType().Name} (request {requestInfo.Request.RequestId})",
+            WorkflowEvent progressMarker when progressMarker.GetType() == typeof(WorkflowEvent) => $"{evt.GetType().Name} ({progressMarker.Data})",
+            _ => evt.GetType().Name
         };
     }
 
@@ -144,9 +144,18 @@ internal sealed class WorkflowRunTracker
 
 
     /// <summary>
-    ///     Records an event observed on the run's stream, keeping a short history for stall snapshots.
+    /// Records a workflow event observed during the execution of a workflow run.
     /// </summary>
-    /// <param name="evt">The workflow event that was observed.</param>
+    /// <param name="evt">
+    /// The workflow event that was observed. This could include events such as outputs, 
+    /// superstep completions, or other significant occurrences in the workflow's lifecycle.
+    /// </param>
+    /// <remarks>
+    /// This method maintains a short history of recent events for diagnostic purposes, 
+    /// such as creating stall snapshots. It also tracks key indicators like pending messages 
+    /// or requests from the latest superstep to aid in identifying the state of the workflow 
+    /// when issues occur.
+    /// </remarks>
     public void RecordEvent(WorkflowEvent evt)
     {
         string description = DescribeEvent(evt);

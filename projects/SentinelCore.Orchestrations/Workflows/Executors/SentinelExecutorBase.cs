@@ -7,6 +7,7 @@
 
 
 using SentinelCore.Contracts.Abstractions;
+using System.Text;
 
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
@@ -154,8 +155,30 @@ public abstract class SentinelExecutorBase : Executor
 
 
 
-    /// <summary>Reports terminal completion once per successful handler body.</summary>
-    private void ReportCompleted() => Reporter.ReportInfo($"[{Id}] Completed successfully.");
+    /// <summary>
+    ///     Reports terminal completion once per successful handler body, naming the output type
+    ///     when the body produced one (void handlers produce no result).
+    /// </summary>
+    /// <param name="result">The body's result, or <see langword="null" /> when the handler produced none.</param>
+    private void ReportCompleted(object? result) => Reporter.ReportInfo(result is null ? $"[{Id}] Completed successfully." : $"[{Id}] Completed successfully. Output type: {result.GetType().Name}.");
+
+    /// <summary>
+    ///     Builds the structured fault record: what failed, where, with which exception. The file
+    ///     log renders only the report message, so the stack trace is embedded here to reach it;
+    ///     the exception object still rides alongside for publishers that render exceptions.
+    /// </summary>
+    /// <param name="ex">The exception that ended the handler body.</param>
+    /// <returns>The multi-line fault record.</returns>
+    private string BuildFaultReport(Exception ex)
+    {
+        StringBuilder fault = new();
+        fault.AppendLine("[CRITICAL WORKFLOW ERROR]");
+        fault.AppendLine($"Failed at {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}: executor [{Id}] faulted before completion.");
+        fault.AppendLine($"Exception Type: {ex.GetType().FullName}");
+        fault.AppendLine($"Message: {ex.Message}");
+        fault.AppendLine($"Stack Trace: {ex.StackTrace ?? "unavailable"}");
+        return fault.ToString();
+    }
 
 
 
@@ -202,7 +225,7 @@ public abstract class SentinelExecutorBase : Executor
         {
             TResult result = await handlerBody(context, cancellationToken).ConfigureAwait(false);
 
-            ReportCompleted();
+            ReportCompleted(result);
 
             return result;
         }
@@ -222,7 +245,7 @@ public abstract class SentinelExecutorBase : Executor
         }
         catch (Exception ex)
         {
-            Reporter.ReportError($"[{Id}] Exception: {ex.Message}", ex);
+            Reporter.ReportError(BuildFaultReport(ex), ex);
             await YieldErrorNoticeAsync(context, FaultNotice(ex), cancellationToken).ConfigureAwait(false);
             return createFallback(FallbackReason.Fault);
         }

@@ -657,8 +657,10 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     ///     disposed when the caller finishes enumerating, releasing the workflow for subsequent runs. Every
     ///     observed event is recorded in the run tracker so a stalled, halted, cancelled, or output-less run
     ///     can be reported with a snapshot of where it stopped, following the same reporting conventions as
-    ///     the other orchestrations. Events are reported exactly once by the consumer through the unified
-    ///     <see cref="IWorkflowEventProcessor" /> pipeline, never inside the stream wrapper itself.
+    ///     the other orchestrations. UI-facing event reporting remains exactly once with the consumer
+    ///     through the unified <see cref="IWorkflowEventProcessor" /> pipeline; the wrapper adds only the
+    ///     development pathways: every event is appended to the workflow event log and streamed agent
+    ///     contents are echoed to the console.
     /// </summary>
     /// <param name="run">The streaming run to watch.</param>
     /// <param name="runTracker">The tracker recording the run's lifecycle.</param>
@@ -700,6 +702,18 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
                     }
 
                     runTracker.RecordEvent(currentEvent);
+
+                    // Development pathways restored on the active streaming path: append every event to
+                    // the workflow event log and echo streamed agent contents to the console.
+                    // LogWorkflowEventToFileAsync swallows its own logging failures, so a logging fault
+                    // can never break event streaming.
+                    await LogWorkflowEventToFileAsync(currentEvent, executionCts.Token).ConfigureAwait(false);
+
+                    if (currentEvent is AgentResponseUpdateEvent streamedContent)
+                    {
+                        LogAIContents(streamedContent.ExecutorId, streamedContent.Update.Contents);
+                    }
+
                     yield return currentEvent;
                 }
 

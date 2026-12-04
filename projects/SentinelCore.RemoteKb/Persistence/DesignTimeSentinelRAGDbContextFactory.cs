@@ -22,7 +22,7 @@ namespace SentinelCore.RemoteKb.Persistence;
 /// <summary>
 ///     Provides a design-time <see cref="SentinelRAGDBContext" /> for EF Core tools.
 ///     The runtime host supplies the connection string through <c>AddRemoteKb(...)</c>, but design-time
-///     operations (<c>dotnet ef migrations</c>, Power Tools) need a concrete connection string. This
+///     operations (<c>dotnet ef dbcontext info</c>, Power Tools) need a concrete connection string. This
 ///     factory reads it from, in priority order:
 ///     1. Environment variable <c>REMOTEKB</c>
 ///     2. User secrets (via <c>dotnet user-secrets</c>)
@@ -31,6 +31,9 @@ namespace SentinelCore.RemoteKb.Persistence;
 /// <remarks>
 ///     The environment variable matches the host's required <c>REMOTEKB</c> setting, so scaffolding and
 ///     the running application resolve the same database without duplicate configuration.
+///     The remote knowledge schema is script-owned: the numbered scripts under <c>Persistence/Schema/Scripts</c>
+///     are applied by <see cref="Schema.RemoteKbSchemaInitializer" /> on startup. EF migrations are not
+///     used for this context, so this factory exists only so diagnostic tooling can read the model.
 /// </remarks>
 public sealed class DesignTimeSentinelRAGDbContextFactory : IDesignTimeDbContextFactory<SentinelRAGDBContext>
 {

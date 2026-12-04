@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.RemoteKb.Persistence;
+using SentinelCore.RemoteKb.Persistence.Schema;
 
 
 
@@ -66,6 +67,11 @@ public static class RemoteKbBuilderExtensions
         // stores so the persistence graph can never be partially wired.
         services.RemoveAll<IDbContextFactory<SentinelRAGDBContext>>();
         services.AddDbContextFactory<SentinelRAGDBContext>(options => options.UseSqlServer(connectionString));
+
+        // The schema is script-owned, not migration-owned: the host runs this before any store touches
+        // the database, so the shape is repaired in place on startup.
+        services.RemoveAll<IRemoteKbSchemaInitializer>();
+        services.AddTransient<IRemoteKbSchemaInitializer, RemoteKbSchemaInitializer>();
 
         // Transient, matching the Case Flow Engine's stores: each store injects the singleton factory and
         // creates a short-lived context per operation, so it never captures a scoped dependency.

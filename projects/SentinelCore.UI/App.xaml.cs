@@ -25,6 +25,7 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
+using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
 using SentinelCore.Orchestrations.Application;
@@ -32,8 +33,11 @@ using SentinelCore.Orchestrations.Infrastructure;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 using SentinelCore.Orchestrations.Mcp;
+using SentinelCore.RemoteKb.Infrastructure.DependencyInjection;
+using SentinelCore.RemoteKb.Persistence.Schema;
 using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;
+using SentinelCore.UI.Views;
 
 
 
@@ -57,6 +61,19 @@ namespace SentinelCore.UI;
 public sealed partial class App
 {
     private IHost? _host;
+
+    /// <summary>
+    ///     In-application console-output window that receives forwarded
+    ///     Console.Out / Console.Error writes on the WinExe build.
+    /// </summary>
+    private OutputWindow? _outputWindow;
+
+    /// <summary>
+    ///     Writer installed over Console.Out / Console.Error so that first-touch
+    ///     console initialization binds to the Output window instead of the raw
+    ///     process stdout handle.
+    /// </summary>
+    private OutputConsoleWriter? _outputConsoleWriter;
 
     /// <summary>
     ///     Tracks whether the <see cref="IHost" /> has been started.
@@ -149,6 +166,10 @@ public sealed partial class App
         // required — it owns case lifecycle state and every SQL-backed store. The connection string
         // travels on the settings object so the host does not reference EF context types.
         services.AddSentinelCore(sentinelSettings);
+
+        // The remote knowledge base is a second, independent database. It is registered here so the
+        // host owns both persistence seams and can bring both schemas up before any work starts.
+        services.AddRemoteKb(Environment.GetEnvironmentVariable("REMOTEKB") ?? throw new InvalidOperationException("The REMOTEKB connection string is required: the remote knowledge base is registered at startup."));
 
         // UI layer — services, ViewModels, Views, and navigation
         services.AddSentinelCoreUi();
@@ -486,6 +507,17 @@ public sealed partial class App
         // Startup breadcrumb — visible in the VS Output window.
         Debug.WriteLine("Starting host…");
 
+        // Defuse the console-subsystem startup hang (OutputType Exe): first-touch
+        // Console.Out initialization probes the raw process stdout handle, which
+        // blocks forever when the host pipe (e.g. a stale Visual Studio debug
+        // console) has no active reader. Installing the Output-window writer here
+        // binds console initialization to managed code before any logger or tracer
+        // exporter can touch the native handle.
+        _outputWindow = new OutputWindow();
+        _outputConsoleWriter = new OutputConsoleWriter(_outputWindow);
+        Console.SetOut(_outputConsoleWriter);
+        Console.SetError(_outputConsoleWriter);
+
         // Fail fast with a clear message when required configuration is missing;
         // otherwise EF Core surfaces a cryptic activation error much later.
         string? caseFlowConnection = Environment.GetEnvironmentVariable("SENTINEL_CORE");
@@ -544,18 +576,49 @@ public sealed partial class App
                     JsonLoggerOptions loggerOptions = new() { MinimumLevel = LogLevel.Trace, Indented = true, Output = JsonLoggerOutput.Console };
                     //       logging.AddProvider(new JsonLoggerProvider(loggerOptions, formatter));
 
-                    logging.AddConsole();
+                    // Forward log entries to the in-application Output window instead of the
+                    // console subsystem; the writer is already installed over Console.Out.
+                    logging.AddProvider(new OutputWindowLoggerProvider(_outputConsoleWriter
+                        ?? throw new InvalidOperationException("Console output writer must be installed before the host is built.")));
+
+                    // Restore the Visual Studio Output-window sink for development logging.
+                    logging.AddDebug();
 
                     logging.SetMinimumLevel(LogLevel.Trace);
                 })
                 .Build();
 
 
+        await EnsureDatabaseSchemasAsync(ShutdownToken);
+
         await StartHostOnceAsync(ShutdownToken);
 
 
         AISystemsInitialization aiStartlup = Services.GetRequiredService<AISystemsInitialization>();
         await aiStartlup.ExecuteAsync(ShutdownToken);
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Brings both databases to the shape the EF model expects before any store runs a query.
+    /// </summary>
+    /// <remarks>
+    ///     The schema is owned by embedded SQL scripts rather than migrations. Running them here — before
+    ///     the host starts its services — means a database that is missing or has drifted is repaired in
+    ///     place, and a shape that cannot be repaired fails startup instead of the first write.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that represents the asynchronous initialization.</returns>
+    private async Task EnsureDatabaseSchemasAsync(CancellationToken cancellationToken)
+    {
+        ICaseFlowSchemaInitializer caseFlowSchema = Services.GetRequiredService<ICaseFlowSchemaInitializer>();
+        await caseFlowSchema.EnsureSchemaAsync(cancellationToken);
+
+        IRemoteKbSchemaInitializer remoteKbSchema = Services.GetRequiredService<IRemoteKbSchemaInitializer>();
+        await remoteKbSchema.EnsureSchemaAsync(cancellationToken);
     }
 
 
@@ -619,6 +682,8 @@ public sealed partial class App
         // (RPC server unavailable). WPF swallows it and treats the session as active, so it is benign.
         MainWindow.Show();
 
-
+        // Surface forwarded console output for development diagnostics; the
+        // window is non-modal and closing it does not shut the application down.
+        _outputWindow?.Show();
     }
 }

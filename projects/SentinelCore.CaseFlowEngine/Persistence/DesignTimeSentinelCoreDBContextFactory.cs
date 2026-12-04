@@ -25,13 +25,19 @@ namespace SentinelCore.CaseFlowEngine.Persistence;
 ///     Provides a design‑time <see cref="SentinelCoreDBContext" /> for EF Core tools.
 ///     The runtime host supplies the connection string via
 ///     <see cref="SentinelCore.Contracts.Contracts.SentinelCoreSettings.SqlConnectionString" />,
-///     but design‑time operations (e.g., <c>dotnet ef migrations</c>) need a concrete connection string.
+///     but design‑time operations (e.g., <c>dotnet ef dbcontext info</c>, Power Tools reverse
+///     engineering) need a concrete connection string.
 ///     This factory reads the connection string from the following sources in priority order:
 ///     1. Environment variable <c>SENTINELCORE_CONNECTIONSTRING</c>
 ///     2. User secrets (via <c>dotnet user-secrets</c>)
 ///     3. <c>appsettings.json</c> / <c>appsettings.Development.json</c> in the project directory
 ///     4. Falls back to a LocalDB instance for development and CI environments
 /// </summary>
+/// <remarks>
+///     The case-flow schema is script-owned: the numbered scripts under <c>Persistence/Schema/Scripts</c>
+///     are applied by <see cref="Schema.CaseFlowSchemaInitializer" /> on startup. EF migrations are not
+///     used for this context, so this factory exists only so diagnostic tooling can read the model.
+/// </remarks>
 public sealed class DesignTimeSentinelCoreDbContextFactory : IDesignTimeDbContextFactory<SentinelCoreDBContext>
 {
     private const string ConfigKey = "SentinelCore:SqlConnectionString";

@@ -415,21 +415,26 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         EnsureManagerHasNoTools(presetKind, tools);
 
         string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
-
+        var options = new ReasoningOptions
+        {
+            Effort = ReasoningEffort.Low, // or low, Medium, etc.
+            Output = ReasoningOutput.Summary
+        };
         ChatOptions chatOptions = new()
         {
-                ConversationId = Guid.NewGuid().ToString("N"),
-                Instructions = instructions,
-                Temperature = preset.ModelProfile?.Temperature,
-                MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
-                TopP = preset.ModelProfile?.TopP ?? .10f,
-                TopK = preset.ModelProfile?.TopK ?? 30,
-                Seed = 69,
-                ModelId = preset.ModelProfile?.ModelId,
-                AllowMultipleToolCalls = true,
-                ToolMode = ChatToolMode.Auto,
-                Tools = [.. tools],
-                ResponseFormat = chatResponseFormat
+            ConversationId = Guid.NewGuid().ToString("N"),
+            Instructions = instructions,
+            Temperature = preset.ModelProfile?.Temperature,
+            MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
+            TopP = preset.ModelProfile?.TopP ?? .10f,
+            TopK = preset.ModelProfile?.TopK ?? 30,
+            Seed = 69,
+            ModelId = preset.ModelProfile?.ModelId,
+            AllowMultipleToolCalls = true,
+            ToolMode = ChatToolMode.Auto,
+            Tools = [.. tools],
+            ResponseFormat = chatResponseFormat,
+            Reasoning = options,
         };
 
 
@@ -443,20 +448,20 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return new(chatClient, new ChatClientAgentOptions
         {
-                Id = preset.AgentId,
-                Name = preset.AgentName,
-                Description = preset.Description,
-                ChatOptions = chatOptions,
-                AIContextProviders = effectiveContextProviders,
-                UseProvidedChatClientAsIs = false,
-                AllowConcurrentInvocation = false,
-                ClearOnChatHistoryProviderConflict = false,
-                WarnOnChatHistoryProviderConflict = false,
-                ThrowOnChatHistoryProviderConflict = false,
-                RequirePerServiceCallChatHistoryPersistence = false,
-                EnableMessageInjection = false,
-                DisableApprovalNotRequiredFunctionBypassing = false,
-                DisableApprovalResponseBinding = false
+            Id = preset.AgentId,
+            Name = preset.AgentName,
+            Description = preset.Description,
+            ChatOptions = chatOptions,
+            AIContextProviders = effectiveContextProviders,
+            UseProvidedChatClientAsIs = false,
+            AllowConcurrentInvocation = false,
+            ClearOnChatHistoryProviderConflict = false,
+            WarnOnChatHistoryProviderConflict = false,
+            ThrowOnChatHistoryProviderConflict = false,
+            RequirePerServiceCallChatHistoryPersistence = false,
+            EnableMessageInjection = false,
+            DisableApprovalNotRequiredFunctionBypassing = false,
+            DisableApprovalResponseBinding = false
         });
     }
 
@@ -848,11 +853,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return toolSelection.Kind switch
         {
-                AgentToolSelectionKind.None => [],
-                AgentToolSelectionKind.All => ResolveAllTools(),
-                AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
-                AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
-                _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
+            AgentToolSelectionKind.None => [],
+            AgentToolSelectionKind.All => ResolveAllTools(),
+            AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
+            AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
+            _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
         };
     }
 }

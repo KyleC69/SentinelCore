@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
@@ -83,6 +83,9 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
         {
             // The envelope validated non-null input before invoking this body.
             ChatMessage inbound = message!;
+            var prompt = message.ToList();
+
+            prompt.Add(new ChatMessage(ChatRole.User, "Respond in pure Json as clean object, do not wrap or add commentary"));
 
             await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: classifying signal and generating the investigation objective.", ct).ConfigureAwait(false);
 
@@ -93,7 +96,7 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
             await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", ct).ConfigureAwait(false);
 
             AgentSession session = await _agent.CreateSessionAsync(ct);
-            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(inbound, session, null, null, ct).WaitAsync(WorkflowBase.AgentCallTimeout, ct);
+            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(prompt, session, null, null, ct).WaitAsync(WorkflowBase.AgentCallTimeout, ct);
 
             await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier agent responded with the investigation objective.", ct).ConfigureAwait(false);
 

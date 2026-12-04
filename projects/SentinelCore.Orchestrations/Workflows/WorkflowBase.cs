@@ -36,6 +36,10 @@ public abstract class WorkflowBase
     protected ILoggerFactory _loggerFactory;
     protected ISystemReporter _reporter;
 
+    // Resolved once per workflow instance so per-event logging appends to a single file
+    // instead of creating a new timestamped file for every event.
+    private string? _workflowEventLogFilePath;
+
     /// <summary>
     ///     Upper bound for a single agent invocation inside an executor so a hung model call surfaces as a
     ///     reported, named timeout instead of silently consuming the whole run budget. Generous enough for
@@ -98,9 +102,18 @@ public abstract class WorkflowBase
     /// <summary>
     ///     Gets the file path for workflow event logging in the LocalApplicationData\SentinelCore folder.
     /// </summary>
+    /// <remarks>
+    ///     The path is resolved once per workflow instance so per-event logging appends to a single
+    ///     file for the whole run instead of creating one timestamped file per call.
+    /// </remarks>
     /// <returns>The full path to the workflow event log file.</returns>
-    private string GetWorkflowEventLogFilePath()
+    protected string GetWorkflowEventLogFilePath()
     {
+        if (_workflowEventLogFilePath is not null)
+        {
+            return _workflowEventLogFilePath;
+        }
+
         string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string logFileName = $"WorkflowEvents_{timestamp}.log";
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -109,7 +122,9 @@ public abstract class WorkflowBase
         // Ensure the directory exists
         Directory.CreateDirectory(sentinelCoreFolder);
 
-        return Path.Combine(sentinelCoreFolder, logFileName);
+        _workflowEventLogFilePath = Path.Combine(sentinelCoreFolder, logFileName);
+
+        return _workflowEventLogFilePath;
     }
 
 
@@ -124,7 +139,7 @@ public abstract class WorkflowBase
     /// </summary>
     /// <param name="agent">The name of the agent that produced the contents.</param>
     /// <param name="contents">The contents to write, if any.</param>
-    private static void LogAIContents(string agent, IEnumerable<AIContent>? contents)
+    protected static void LogAIContents(string agent, IEnumerable<AIContent>? contents)
     {
         if (contents is null)
         {
@@ -209,7 +224,7 @@ public abstract class WorkflowBase
     /// <param name="workflowEvent">The workflow event to log.</param>
     /// <param name="token">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
     /// <returns>A <see cref="Task" /> representing the asynchronous operation.</returns>
-    private async Task LogWorkflowEventToFileAsync(WorkflowEvent workflowEvent, CancellationToken token)
+    protected async Task LogWorkflowEventToFileAsync(WorkflowEvent workflowEvent, CancellationToken token)
     {
         try
         {
@@ -620,7 +635,7 @@ public abstract class WorkflowBase
     /// </remarks>
     /// <param name="transcript">The final conversation transcript, if the workflow produced one.</param>
     /// <param name="reportText">The final report text, if the workflow produced one.</param>
-    protected static void WriteFinalTranscriptToDebugWindow(IReadOnlyList<ChatMessage>? transcript, string? reportText)
+    public static void WriteFinalTranscriptToDebugWindow(IReadOnlyList<ChatMessage>? transcript, string? reportText)
     {
         StringBuilder output = new();
         output.AppendLine();
@@ -669,7 +684,7 @@ public abstract class WorkflowBase
     /// </summary>
     /// <param name="title">The Magentic message category.</param>
     /// <param name="content">The message content, if any.</param>
-    protected static void WriteMagenticMessage(string title, string? content)
+    public static void WriteMagenticMessage(string title, string? content)
     {
         Console.WriteLine();
         Console.WriteLine($"[Magentic {title}]");

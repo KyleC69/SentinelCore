@@ -1,0 +1,91 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace SentinelCore.RemoteKb.Persistence.Schema;
+
+
+
+
+
+/// <summary>
+///     Brings the remote knowledge database to the shape the model expects.
+/// </summary>
+public interface IRemoteKbSchemaInitializer
+{
+    /// <summary>
+    ///     Runs every embedded schema script, in order, against the remote knowledge database.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the schema is known to be current.</returns>
+    Task EnsureSchemaAsync(CancellationToken cancellationToken = default);
+}
+
+
+
+
+
+/// <summary>
+///     Applies the embedded SQL scripts that own the remote knowledge schema.
+/// </summary>
+/// <remarks>
+///     Migrations are deliberately not used: the schema is defined by numbered, idempotent scripts that run
+///     on startup, so an existing database is repaired in place instead of being version-stamped. The whole
+///     run is a single transaction — a partially applied shape is never left behind, and a failure surfaces
+///     at startup rather than on the first write.
+/// </remarks>
+public sealed class RemoteKbSchemaInitializer : IRemoteKbSchemaInitializer
+{
+    private readonly IDbContextFactory<SentinelRAGDBContext> _contextFactory;
+    private readonly ILogger<RemoteKbSchemaInitializer> _logger;
+
+
+
+
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="RemoteKbSchemaInitializer" /> class.
+    /// </summary>
+    /// <param name="contextFactory">The factory used to create the context the scripts run on.</param>
+    /// <param name="logger">
+    ///     The logger. A host that does not register logging still gets a working initializer: the
+    ///     parameter is optional and falls back to <see cref="NullLogger{T}" />.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="contextFactory" /> is <see langword="null" />.</exception>
+    public RemoteKbSchemaInitializer(IDbContextFactory<SentinelRAGDBContext> contextFactory, ILogger<RemoteKbSchemaInitializer>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(contextFactory);
+
+        _contextFactory = contextFactory;
+        _logger = logger ?? NullLogger<RemoteKbSchemaInitializer>.Instance;
+    }
+
+
+
+
+
+
+
+
+    /// <inheritdoc />
+    public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        await using SentinelRAGDBContext context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (SchemaScript script in SchemaScriptCatalog.All)
+        {
+            foreach (string batch in script.Batches)
+            {
+                await context.Database.ExecuteSqlRawAsync(batch, cancellationToken).ConfigureAwait(false);
+            }
+
+            _logger.LogDebug("Ensured remote knowledge schema script {Script}.", script.Name);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation("Remote knowledge schema ensured with {Count} script(s).", SchemaScriptCatalog.All.Count);
+    }
+}

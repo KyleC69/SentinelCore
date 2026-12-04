@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
@@ -14,6 +14,9 @@
   <ItemGroup>
     <ProjectReference Include="..\SentinelCore.Contracts\SentinelCore.Contracts.csproj" />
     <ProjectReference Include="..\SentinelCore.CaseFlowEngine\SentinelCore.CaseFlowEngine.csproj" />
+    <ProjectReference Include="..\SentinelCore.Orchestrations\SentinelCore.Orchestrations.csproj" />
+    <ProjectReference Include="..\SentinelCore.RemoteKb\SentinelCore.RemoteKb.csproj" />
+    <ProjectReference Include="..\SentinelCore.UI\SentinelCore.UI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

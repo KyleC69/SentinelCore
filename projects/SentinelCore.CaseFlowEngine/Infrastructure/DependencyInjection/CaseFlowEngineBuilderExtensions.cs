@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.CaseFlowEngine.Persistence;
+using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Abstractions;
 
 
@@ -67,6 +68,11 @@ public static class CaseFlowEngineBuilderExtensions
         // The factory is the seam every store resolves through. It is registered in the same call as
         // the stores so the persistence graph can never be partially wired.
         services.AddDbContextFactory<SentinelCoreDBContext>(options => options.UseSqlServer(connectionString));
+
+        // The schema is script-owned, not migration-owned: the host runs this before any store touches
+        // the database, so the shape is repaired in place on startup.
+        services.RemoveAll<ICaseFlowSchemaInitializer>();
+        services.AddTransient<ICaseFlowSchemaInitializer, CaseFlowSchemaInitializer>();
 
         services.RemoveAll<ICaseFlowEngine>();
         services.AddTransient<ICaseFlowEngine, Lifecycle.CaseFlowEngine>();

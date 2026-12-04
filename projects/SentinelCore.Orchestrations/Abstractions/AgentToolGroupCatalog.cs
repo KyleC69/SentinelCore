@@ -32,10 +32,10 @@ namespace SentinelCore.Orchestrations.Abstractions;
 public static class AgentToolGroupCatalog
 {
 
-    // The groups are fields declared above 'All' and 'Names' because static initializers run in declaration
-    // order: an initializer reading a static member declared later in this type observes its default value
-    // (null), which crashed type initialization. The public properties below expose these instances and carry
-    // no initializers of their own, so their declaration order is irrelevant.
+    // The groups are declared above 'All' and 'Names' because static initializers run in declaration order:
+    // an initializer reading a static member declared later in this type observes its default value (null),
+    // which crashed type initialization. 'All' therefore follows every group it enumerates, and 'Names' must
+    // follow 'All' because its initializer projects the names out of it.
 
 
 
@@ -116,11 +116,6 @@ public static class AgentToolGroupCatalog
 
     // ReSharper disable All
 
-    /// <summary>
-    ///     Gets the names of every registered tool group.
-    /// </summary>
-    public static IReadOnlyList<string> Names { get; } = [.. All.Select(group => group.Name)];
-
     /// <summary>Gets the group for network state and perimeter configuration.</summary>
     public static AgentToolGroup NetworkAccess { get; } = new("NetworkAccess", "Connections, name resolution and perimeter configuration.");
 
@@ -143,6 +138,11 @@ public static class AgentToolGroupCatalog
             CaseWork, Execution, Persistence, Forensics, MemoryInspection, Identity, NetworkAccess,
             Cryptography, Hardening, Configuration, Hardware, Utilities, WebResearch, Knowledge, Internal
     ];
+
+    /// <summary>
+    ///     Gets the names of every registered tool group.
+    /// </summary>
+    public static IReadOnlyList<string> Names { get; } = [.. All.Select(group => group.Name)];
 
 
 

@@ -504,10 +504,10 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
             db.Attach(signal);
 
 
+            // A new case requires only its signal. Pattern memory is produced after the case
+            // concludes, so the case is inserted with PatternMemoryEntityId left null.
             CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Open, CreatedAt = DateTime.Now };
 
-            db.Attach(parent);
-            //TEST
             // Save the parent with the child attached
             db.CaseEntities!.Add(parent);
 

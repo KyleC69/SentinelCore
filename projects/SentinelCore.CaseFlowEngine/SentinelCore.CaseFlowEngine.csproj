@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
 	<!-- Windows 10 (build 17763) and above is the ONLY supported platform.
@@ -15,6 +15,12 @@
 
   <ItemGroup>
 	<InternalsVisibleTo Include="SentinelCore.Tests" />
+  </ItemGroup>
+
+  <!-- The schema is owned by numbered SQL scripts rather than EF migrations; embedding them keeps
+	   the deployed assembly self-sufficient. -->
+  <ItemGroup>
+	<EmbeddedResource Include="Persistence\Schema\Scripts\*.sql" />
   </ItemGroup>
 
   <ItemGroup>

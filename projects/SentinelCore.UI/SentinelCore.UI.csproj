@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType>WinExe</OutputType>
     <!-- Windows 10 (build 17763) and above is the ONLY supported platform.
          TargetPlatformVersion selects the Windows SDK used to build (22621, matching the
          Tests project and the pinned Microsoft.Windows.SDK.* packages);
@@ -37,6 +37,7 @@
     <ProjectReference Include="..\SentinelCore.Contracts\SentinelCore.Contracts.csproj" />
     <ProjectReference Include="..\SentinelCore.Orchestrations\SentinelCore.Orchestrations.csproj" />
     <ProjectReference Include="..\SentinelCore.CaseFlowEngine\SentinelCore.CaseFlowEngine.csproj" />
+    <ProjectReference Include="..\SentinelCore.RemoteKb\SentinelCore.RemoteKb.csproj" />
   </ItemGroup>
 
 </Project>

@@ -13,6 +13,12 @@
 	<InternalsVisibleTo Include="SentinelCore.Tests" />
   </ItemGroup>
 
+  <!-- The schema is owned by numbered SQL scripts rather than EF migrations; embedding them keeps
+	   the deployed assembly self-sufficient. -->
+  <ItemGroup>
+	<EmbeddedResource Include="Persistence\Schema\Scripts\*.sql" />
+  </ItemGroup>
+
   <!-- Same EF surface as SentinelCore.CaseFlowEngine: this project owns a second,
        independent database (SENTINEL_CORE vs REMOTEKB) and must be able to generate
        and migrate its own context without referencing the case-flow project. -->
