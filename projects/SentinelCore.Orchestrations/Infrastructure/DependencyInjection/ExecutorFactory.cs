@@ -74,10 +74,8 @@ internal sealed class ExecutorFactory
                 ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
                 SafetyExecutor = Create<SafetyExecutor>(),
                 PatternCheckExecutor = Create<PatternCheckExecutor>(),
-                EscalatedExecutor = Create<EscalatedExecutor>(),
                 PersistEvidenceExecutor = Create<PersistEvidence>(),
                 NewCaseExecutor = Create<NewCaseExecutor>(),
-                MoreInformationExecutor = Create<MoreInformationExecutor>(),
                 SafetyReviewExecutor = Create<SafetyReviewExecutor>(),
                 WhiteListExecutor = Create<WhiteListExecutor>(),
                 SignalClassifierExecutor = Create<SignalClassifierExecutor>(),
@@ -98,8 +96,6 @@ internal sealed class ExecutorFactory
 internal sealed class ExecutorCollection
 {
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
-    public required EscalatedExecutor EscalatedExecutor { get; init; }
-    public required MoreInformationExecutor MoreInformationExecutor { get; init; }
     public required NewCaseExecutor NewCaseExecutor { get; init; }
     public required PatternCheckExecutor PatternCheckExecutor { get; init; }
     public required PersistEvidence PersistEvidenceExecutor { get; init; }

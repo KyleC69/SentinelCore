@@ -24,26 +24,18 @@ public class CaseEntityConfiguration : IEntityTypeConfiguration<CaseEntity>
         builder.Property(x => x.UpdatedAt).HasColumnName(@"UpdatedAt").HasColumnType("datetime2").IsRequired(false);
         builder.Property(x => x.CaseTranscript).HasColumnName(@"CaseTranscript").HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.SignalEntityId).HasColumnName(@"SignalEntityId").HasColumnType("int");
-        builder.Property(x => x.InvestigationObjectiveId).HasColumnName(@"InvestigationObjectiveId").HasColumnType("int").IsRequired(false);
         builder.Property(x => x.InvestigationOutcomeId).HasColumnName(@"InvestigationOutcomeId").HasColumnType("int").IsRequired(false);
         builder.Property(x => x.PatternMemoryEntityId).HasColumnName(@"PatternMemoryEntityId").HasColumnType("int").IsRequired(false);
         builder.Property(x => x.Notes).HasColumnName(@"Notes").HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.Findings).HasColumnName(@"Findings").HasColumnType("nvarchar(max)").IsRequired(false);
+        builder.Property(x => x.RawReport).HasColumnName(@"RawReport").HasColumnType("nvarchar(max)").IsRequired(false);
 
         // Foreign keys
-        builder.HasOne(a => a.InvestigationObjective).WithMany(b => b.CaseEntities).HasForeignKey(c => c.InvestigationObjectiveId).OnDelete(DeleteBehavior.ClientSetNull).HasConstraintName("FK_CaseEntity_InvestigationObjective_InvestigationObjectiveId");
-        // One-to-one by design: the case may exist before its pattern memory is produced, so the link is
-        // optional on the case side but a pattern memory can never be claimed by more than one case.
-        builder.HasOne(a => a.PatternMemoryEntity).WithOne(b => b.CaseEntity).HasForeignKey<CaseEntity>(c => c.PatternMemoryEntityId).IsRequired(false).OnDelete(DeleteBehavior.ClientSetNull).HasConstraintName("FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId");
+        builder.HasOne(a => a.PatternMemoryEntity).WithMany(b => b.CaseEntities).HasForeignKey(c => c.PatternMemoryEntityId).OnDelete(DeleteBehavior.ClientSetNull).HasConstraintName("FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId");
         builder.HasOne(a => a.SignalEntity).WithMany(b => b.CaseEntities).HasForeignKey(c => c.SignalEntityId).HasConstraintName("FK_CaseEntity_SignalEntity_SignalEntityId");
 
         builder.HasIndex(x => x.CreatedAt).HasDatabaseName("IX_CaseEntities_CreatedAt");
         builder.HasIndex(x => x.SignalEntityId).HasDatabaseName("IX_CaseEntity").IsUnique();
-        builder.HasIndex(x => x.InvestigationObjectiveId).HasDatabaseName("IX_CaseEntity_InvestigationObjectiveId").IsUnique().HasFilter(@"([InvestigationObjectiveId] IS NOT NULL)");
-        builder.HasIndex(x => x.InvestigationObjectiveId).HasDatabaseName("IX_CaseEntity_InvestigationObjectiveId1");
-        builder.HasIndex(x => x.InvestigationOutcomeId).HasDatabaseName("IX_CaseEntity_InvestigationOutcomeId");
-        // A unique index enforces the one-to-one link. It is filtered because SQL Server treats NULLs as
-        // equal in a unique index, and every active case legitimately has no pattern memory yet.
         builder.HasIndex(x => x.PatternMemoryEntityId).HasDatabaseName("IX_CaseEntity_PatternMemoryEntityId").IsUnique().HasFilter(@"([PatternMemoryEntityId] IS NOT NULL)");
     }
 }

@@ -6,13 +6,11 @@
 
 
 
-using SentinelCore.CaseFlowEngine.Infrastructure;
+using Microsoft.Extensions.AI;
+
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
-using SentinelCore.Orchestrations.Agents;
-using SentinelCore.Orchestrations.Agents.AgentPresets;
-using SentinelCore.Orchestrations.Infrastructure;
-using SentinelCore.Orchestrations.Models;
 using SentinelCore.Security.Sources;
 
 
@@ -25,21 +23,29 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 /// <summary>
-///     Classifies an investigation signal and generates the structured
+///     Classifies an investigation signal and produces the structured
 ///     <see cref="InvestigationObjective" /> that defines the investigative goal for a case.
 /// </summary>
 /// <remarks>
-///     The classifier agent is created per invocation from the factory preset; the objective
-///     is stamped Internal and yielded for downstream workflow steps, and a turn token is
-///     sent to hand control back to the orchestrating loop.
+///     <para>
+///         The executor is a thin adapter over <see cref="IObjectiveClassificationService" />, which owns
+///         prompt assembly, the schema-bound agent call, the per-call budget, required-field validation,
+///         and the single corrective retry. The executor translates the outcome into egress: a
+///         <see cref="ClassificationOutcome.Succeeded" /> yields the objective to the operator and sends it
+///         to the investigation team; a <see cref="ClassificationOutcome.Rejected" /> halts the branch with
+///         an operator notice and sends nothing.
+///     </para>
+///     <para>
+///         No turn token is sent: the objective has to arrive as the first message of the evidence-gathering
+///         team's run, and a turn token that lands first starts the team on an empty task.
+///     </para>
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
-[SendsMessage(typeof(ChatMessage))]
-[SendsMessage(typeof(TurnToken))]
+[SendsMessage(typeof(InvestigationObjective))]
 public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
 {
-    private AIAgent? _agent;
-    private readonly ISentinelAgentFactory _agentfactory;
+
+    private readonly IObjectiveClassificationService _classificationService;
 
 
 
@@ -51,12 +57,12 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
     /// <summary>
     ///     Initializes a new instance of the <see cref="SignalClassifierExecutor" /> class.
     /// </summary>
-    /// <param name="agentFactory">The factory creating the classifier agent per invocation.</param>
+    /// <param name="classificationService">The classification service that turns a signal into an objective.</param>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
-    public SignalClassifierExecutor(ISentinelAgentFactory agentFactory, ISystemReporter reporter) : base("SignalClassifierExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SignalClassifierExecutor(IObjectiveClassificationService classificationService, ISystemReporter reporter) : base("SignalClassifierExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
-        _agentfactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
+        _classificationService = classificationService ?? throw new ArgumentNullException(nameof(classificationService));
     }
 
 
@@ -67,55 +73,56 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Entry: classifies the signal and generates the investigation objective via the
-    ///     classifier agent. Tracing, reporting, null validation, cancellation propagation,
-    ///     and timeout/fault fallbacks are owned by the <see cref="SentinelExecutorBase" />
-    ///     envelope; the body performs the agent call and internal-message stamping only.
+    ///     Classifies the signal carried by the request and emits the investigation objective.
     /// </summary>
-    /// <param name="message">The signal message to classify.</param>
+    /// <param name="request">The typed classification handoff carrying the signal and its case id.</param>
     /// <param name="context">The workflow context for yielding and messaging.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The stamped internal message carrying the objective text.</returns>
+    /// <returns>
+    ///     The objective sent to the investigation team, or <see langword="null" /> when classification was
+    ///     rejected and the branch halted.
+    /// </returns>
     [MessageHandler]
-    public ValueTask<ChatMessage> GenerateInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask GenerateInvestigationObjectiveAsync(ClassificationRequest? request, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ClassificationRequest?, InvestigationObjective>(request, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
-            ChatMessage inbound = message!;
-            var prompt = message.ToList();
+            ClassificationRequest handoff = request!;
 
-            prompt.Add(new ChatMessage(ChatRole.User, "Respond in pure Json as clean object, do not wrap or add commentary"));
+            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: classifying signal for case {handoff.CaseId}.", ct).ConfigureAwait(false);
 
-            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Entry: classifying signal and generating the investigation objective.", ct).ConfigureAwait(false);
+            ClassificationOutcome outcome = await _classificationService.ClassifyAsync(handoff.Signal, ct).ConfigureAwait(false);
 
-            _agent = await _agentfactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ChatResponseFormat.ForJsonSchema<InvestigationObjective>(), ct);
-            Throw.IfNull(_agent);
-
-            // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
-            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Invoking classifier agent (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", ct).ConfigureAwait(false);
-
-            AgentSession session = await _agent.CreateSessionAsync(ct);
-            AgentResponse<InvestigationObjective> response = await _agent.RunAsync<InvestigationObjective>(prompt, session, null, null, ct).WaitAsync(WorkflowBase.AgentCallTimeout, ct);
-
-            await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier agent responded with the investigation objective.", ct).ConfigureAwait(false);
-
-            if (response.Result.OriginalSignal.IsWhiteSpace())
+            switch (outcome)
             {
-                Reporter.ReportError($"Failed to generate InvestigationObjective from message: {inbound.Text}");
-                ChatMessage errmsg = new(ChatRole.Assistant, $"Failed to generate InvestigationObjective from message: {inbound.Text}");
-                await ctx.SendMessageAsync(errmsg, ct);
-                return errmsg;
+                case ClassificationOutcome.Succeeded succeeded:
+                {
+                    await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier produced the investigation objective.", ct).ConfigureAwait(false);
+
+                    // Yield the objective for operator visibility; the send is the envelope's job.
+                    string notice = $"Investigation objective: {succeeded.Objective.SignalSummary}";
+
+                    return StepOutcome<InvestigationObjective>.Continue(succeeded.Objective, notice);
+                }
+
+                case ClassificationOutcome.Rejected rejected:
+                {
+                    Reporter.ReportError($"[{Id}] Classification rejected for case {handoff.CaseId}: {rejected.Reason}");
+                    return StepOutcome<InvestigationObjective>.Halt($"⚠️ Signal classification failed: {rejected.Reason}");
+                }
+
+                default:
+                {
+                    // An outcome type added without an executor branch is a contract defect; halt loudly.
+                    Reporter.ReportError($"[{Id}] Unhandled classification outcome '{outcome.GetType().Name}' for case {handoff.CaseId}.");
+                    return StepOutcome<InvestigationObjective>.Halt("⚠️ Signal classification produced an unrecognised outcome.");
+                }
             }
-
-            // Stamp internal message for tracking and provenance within the workflow.
-            ChatMessage msg = new(ChatRole.User, response.Text);
-            msg.WithMessageSource(SentinelSources.Internal);
-
-            // Yield the internal message to the workflow context for use in subsequent workflow steps.
-            await ctx.YieldOutputAsync(msg, ct);
-            await ctx.SendMessageAsync(new TurnToken(true), cancellationToken: ct);
-            return msg;
-        }, static reason => new ChatMessage(ChatRole.Assistant, reason == FallbackReason.Timeout ? "Signal classification timed out; a fallback objective was returned." : "Signal classification failed; a fallback objective was returned."), cancellationToken);
+        }, "⚠️ Signal classification did not complete; the investigation team was not started.", cancellationToken).ConfigureAwait(false);
     }
+
+
+
+
 }

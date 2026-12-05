@@ -7,6 +7,7 @@
 
 
 using System.ComponentModel;
+using System.Globalization;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.CaseFlow;
@@ -84,12 +85,17 @@ public class CaseEngineTools
     /// <summary>
     ///     Inserts the summaries extracted from the final report into the database.
     /// </summary>
-    /// <param name="caseID">The case id to insert into.</param>
+    /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCase" />.</param>
     /// <param name="finalReport">The extracted report information.</param>
     /// <returns>A result describing the outcome of the insert.</returns>
     [Description("Inserts the summaries extracted from the final report")]
-    public Task<ToolResult> InsertPatternSummaries([Description("The case id to insert into")] Guid caseID, [Description("Extracted report info wrapped in ReportInfoDto")] ReportInfoDto finalReport)
+    public Task<ToolResult> InsertPatternSummaries([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("Extracted report info wrapped in ReportInfoDto")] ReportInfoDto finalReport)
     {
+        if (!TryValidateCaseId(caseID, out string failureDetails))
+        {
+            return Task.FromResult(ToolResult.Fail(failureDetails));
+        }
+
         // Persistence for extracted summaries is not implemented yet; the tool reports the same
         // no-op result as InsertReport so that an agent can call it without failing.
         return Task.FromResult(ToolResult.Ok("No results"));
@@ -105,15 +111,44 @@ public class CaseEngineTools
     /// <summary>
     ///     Inserts the final investigation report for a case into the database.
     /// </summary>
-    /// <param name="caseID">The case id to insert into.</param>
+    /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCase" />.</param>
     /// <param name="finalReport">The final investigation report text.</param>
     /// <returns>A result describing the outcome of the insert.</returns>
     [Description("Inserts the final investigation report for a case")]
-    public Task<ToolResult> InsertReport([Description("The case id to insert into")] Guid caseID, [Description("The final investigation report text")] string finalReport)
+    public Task<ToolResult> InsertReport([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("The final investigation report text")] string finalReport)
     {
+        if (!TryValidateCaseId(caseID, out string failureDetails))
+        {
+            return Task.FromResult(ToolResult.Fail(failureDetails));
+        }
+
         // Persistence for the final report is not implemented yet; the tool reports a no-op result
         // so that an agent can call it without failing.
         return Task.FromResult(ToolResult.Ok("No results"));
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Validates a caller-supplied case id against the platform's case identity: the numeric id
+    ///     returned by <see cref="CreateCase" />. A malformed id becomes a recoverable tool failure
+    ///     instead of an exception that fails the calling agent's turn.
+    /// </summary>
+    /// <param name="caseID">The caller-supplied case id.</param>
+    /// <param name="failureDetails">When validation fails, the guidance returned to the caller; otherwise empty.</param>
+    /// <returns><see langword="true" /> when the id is a positive integer; otherwise <see langword="false" />.</returns>
+    private static bool TryValidateCaseId(string? caseID, out string failureDetails)
+    {
+        if (int.TryParse(caseID?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int caseId) && caseId > 0)
+        {
+            failureDetails = string.Empty;
+            return true;
+        }
+
+        failureDetails = $"'{caseID}' is not a valid case id. The case id must be the numeric id returned by CreateCase (for example '12').";
+        return false;
     }
 
 

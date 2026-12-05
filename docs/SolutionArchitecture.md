@@ -105,11 +105,11 @@ sequenceDiagram
 
 Reading the diagram:
 
-- **Every exit is a dead-end, not an error.** A gate that rejects returns `null`, which matches no conditional edge; the run completes rather than faults. Only `OperationCanceledException` propagates out of the executor envelope.
-- **Only explicitly yielded output reaches the UI.** Every executor wired into this graph is constructed with `ExecutorOutputPolicy.CreateExplicitYieldsOnly()`, so MAF's handler-return auto-yield is suppressed; only `YieldOutputAsync` calls surface. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
+- **Every exit is a halt, not an error.** A gate that rejects returns a `Halt` outcome, which the envelope sends nowhere; the run completes rather than faults. Only `OperationCanceledException` propagates out of the executor envelope.
+- **Only envelope egress reaches the UI or the next step.** Every executor is constructed with `ExecutorOutputPolicy.CreateExplicitEgress()`, which disables both MAF auto-send and auto-yield. The envelope sends a `Continue` payload along the typed edges and yields notices explicitly; a `Halt` sends nothing. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
 - **Deterministic routing.** `ChatTypeRouterExecutor` reads the host stamp only; a missing or unknown chat type yields a notice and halts, so no model can choose a branch.
-- **Safety-flagged messages currently reach no one.** `SafetyReviewExecutor` passes the prompt through and `EscalatedExecutor` is an empty terminal sink that yields nothing, so a flagged message ends the run without a user-visible escalation notice. The diagram shows this as a silent exit because that is the implemented behavior, not the intended one.
-- **Only the whitelist and the two provenance gates can dead-end.** `WhiteListExecutor`, `ProvenanceGateExecutor`, and `SecurityGate` return `null` on rejection. `PatternCheckExecutor` cannot: its fallback is `PassThroughFallback`, a message, so it always forwards something.
+- **A flagged message ends in a review notice.** `SafetyReviewExecutor` forwards the prompt behind a review notice; escalation is a known implementation gap, so a flagged message currently produces the review notice and no case-level escalation.
+- **Only the whitelist and the two provenance gates can halt on rejection.** `WhiteListExecutor`, `ProvenanceGateExecutor`, and `SecurityGate` halt when they reject. `PatternCheckExecutor` cannot: it always continues with the message it received.
 - **The stream is produced by the run, consumed by the host.** `WatchWorkflowStreamAsync` yields events and `CoreChatViewModel` converts them to chat text; the workflow itself never writes to the UI.
 
 ### Trust path

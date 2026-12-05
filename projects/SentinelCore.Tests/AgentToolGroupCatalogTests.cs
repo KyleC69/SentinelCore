@@ -189,4 +189,122 @@ public sealed class AgentToolGroupCatalogTests
     {
         Assert.ThrowsExactly<ArgumentNullException>(() => AgentToolGroupCatalog.Uncategorized(null!));
     }
+
+
+
+    /// <summary>
+    ///     The reserved alias matches by name ignoring casing and surrounding whitespace, and never matches a
+    ///     name that merely starts with it.
+    /// </summary>
+    [TestMethod]
+    public void IsAllAlias_AcceptsCasingAndWhitespaceVariantsOnly()
+    {
+        Assert.IsTrue(AgentToolGroupCatalog.IsAllAlias("All"));
+        Assert.IsTrue(AgentToolGroupCatalog.IsAllAlias(" ALL "));
+        Assert.IsTrue(AgentToolGroupCatalog.IsAllAlias("all"));
+        Assert.IsFalse(AgentToolGroupCatalog.IsAllAlias("AllTools"));
+        Assert.IsFalse(AgentToolGroupCatalog.IsAllAlias(string.Empty));
+        Assert.IsFalse(AgentToolGroupCatalog.IsAllAlias(null));
+    }
+
+
+
+    /// <summary>
+    ///     The reserved alias resolves to every registered group in declaration order: the group-list path must
+    ///     stay equivalent to the prefix-based catch-all.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_AllAlias_ExpandsToEveryRegisteredGroup()
+    {
+        foreach (string alias in new[] { "All", " ALL ", "all" })
+        {
+            IReadOnlyList<AgentToolGroup> resolved = AgentToolGroupCatalog.Resolve([alias]);
+
+            CollectionAssert.AreEqual(AgentToolGroupCatalog.Names.ToList(), resolved.Select(group => group.Name).ToList());
+        }
+    }
+
+
+
+    /// <summary>
+    ///     A name list that mixes the alias with registered groups resolves every group exactly once, keeping
+    ///     first-occurrence order.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_MixedAliasAndNames_ExpandsWithoutDuplicates()
+    {
+        IReadOnlyList<AgentToolGroup> resolved = AgentToolGroupCatalog.Resolve(["Utilities", "all", "Forensics"]);
+
+        List<string> expected = ["Utilities", .. AgentToolGroupCatalog.Names.Where(name => !string.Equals(name, "Utilities", StringComparison.OrdinalIgnoreCase))];
+
+        CollectionAssert.AreEqual(expected, resolved.Select(group => group.Name).ToList());
+        Assert.AreEqual(expected.Count, resolved.Select(group => group.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "The alias expansion must not duplicate a group named alongside it.");
+    }
+
+
+
+    /// <summary>
+    ///     Registered names resolve to the catalog's own group instances, and no other group is bound.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_NamesOnly_ResolvesTheCatalogGroupInstances()
+    {
+        IReadOnlyList<AgentToolGroup> resolved = AgentToolGroupCatalog.Resolve(["Forensics", "Utilities"]);
+
+        Assert.AreEqual(2, resolved.Count);
+        Assert.AreSame(AgentToolGroupCatalog.FindRequired("Forensics"), resolved.Single(group => string.Equals(group.Name, "Forensics", StringComparison.OrdinalIgnoreCase)));
+        Assert.AreSame(AgentToolGroupCatalog.FindRequired("Utilities"), resolved.Single(group => string.Equals(group.Name, "Utilities", StringComparison.OrdinalIgnoreCase)));
+    }
+
+
+
+    /// <summary>
+    ///     The alias must not masquerade as a registered group in single-group lookups: the error has to say the
+    ///     name is the catch-all alias and where it is accepted.
+    /// </summary>
+    [TestMethod]
+    public void FindRequired_AllAlias_ThrowsWithAnActionableMessage()
+    {
+        InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(() => AgentToolGroupCatalog.FindRequired("All"));
+
+        Assert.IsTrue(exception.Message.Contains("reserved alias", StringComparison.Ordinal), $"The error must identify 'All' as the reserved alias: {exception.Message}");
+        Assert.IsTrue(exception.Message.Contains(nameof(AgentToolGroupCatalog.Resolve), StringComparison.Ordinal), $"The error must point at the alias-aware resolution entry point: {exception.Message}");
+    }
+
+
+
+    /// <summary>
+    ///     An unknown name in a resolved list is the same configuration defect as for a single lookup, so the
+    ///     error names every registered group.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_UnknownName_ThrowsAndNamesTheRegisteredGroups()
+    {
+        InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(() => AgentToolGroupCatalog.Resolve(["Forensics", "NoSuchGroup"]));
+
+        Assert.IsTrue(exception.Message.Contains("NoSuchGroup", StringComparison.Ordinal), $"The error must name the offending group: {exception.Message}");
+
+        foreach (string name in AgentToolGroupCatalog.Names)
+        {
+            Assert.IsTrue(exception.Message.Contains(name, StringComparison.Ordinal), $"The error message must list the registered group '{name}': {exception.Message}");
+        }
+    }
+
+
+
+    /// <summary>Rejects a null name list for <see cref="AgentToolGroupCatalog.Resolve" />.</summary>
+    [TestMethod]
+    public void Resolve_RejectsANullNameList()
+    {
+        Assert.ThrowsExactly<ArgumentNullException>(() => AgentToolGroupCatalog.Resolve(null!));
+    }
+
+
+
+    /// <summary>An empty name list resolves to an empty set rather than throwing or binding everything.</summary>
+    [TestMethod]
+    public void Resolve_EmptyList_ReturnsAnEmptySet()
+    {
+        Assert.AreEqual(0, AgentToolGroupCatalog.Resolve([]).Count);
+    }
 }

@@ -9,8 +9,6 @@
 using System.Diagnostics;
 using System.Text;
 
-using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
-
 
 
 
@@ -57,9 +55,6 @@ internal sealed class WorkflowRunTracker
     public WorkflowRunTracker(string workflowName)
     {
         _workflowName = workflowName;
-
-        // Every tracker implies a run, so make sure the span bridge listener exists for this process.
-        WorkflowActivityBridge.EnsureStarted();
     }
 
 
@@ -99,13 +94,6 @@ internal sealed class WorkflowRunTracker
             }
 
             snapshot.Append(_recentEvents.Count == 0 ? "; no events were received, so the run stopped before producing any event" : $"; last events (oldest first): [{string.Join(" -> ", _recentEvents)}]");
-
-            // Spans that started but never stopped point at the exact operation the run stalled in.
-            string inFlightSpans = WorkflowActivityBridge.DescribeInFlight();
-            if (inFlightSpans.Length > 0)
-            {
-                snapshot.Append("; ").Append(inFlightSpans);
-            }
 
             return snapshot.ToString();
         }

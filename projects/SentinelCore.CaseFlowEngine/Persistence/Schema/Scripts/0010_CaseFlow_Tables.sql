@@ -28,21 +28,6 @@ GO
 -- ---------------------------------------------------------------------------------------------
 -- Tables. Foreign keys are added separately below so creation order never matters.
 -- ---------------------------------------------------------------------------------------------
-IF OBJECT_ID(N'[dbo].[InvestigationObjective]', N'U') IS NULL
-BEGIN
-	CREATE TABLE [dbo].[InvestigationObjective] (
-		[Id] int NOT NULL IDENTITY,
-		[OriginalSignal] nvarchar(max) NULL,
-		[SignalSummary] nvarchar(max) NULL,
-		[Source] nvarchar(max) NULL,
-		[SourceType] nvarchar(max) NULL,
-		[Severity] nvarchar(max) NULL,
-		[InvestigationQuestions] nvarchar(max) NULL,
-		[TimeStamp] datetime2 NOT NULL,
-		CONSTRAINT [PK_InvestigationObjective] PRIMARY KEY CLUSTERED ([Id])
-	);
-END;
-GO
 
 IF OBJECT_ID(N'[dbo].[PatternMemoryEntity]', N'U') IS NULL
 BEGIN
@@ -124,7 +109,6 @@ BEGIN
 		[UpdatedAt] datetime2 NULL,
 		[CaseTranscript] nvarchar(max) NULL,
 		[SignalEntityId] int NOT NULL,
-		[InvestigationObjectiveId] int NULL,
 		[InvestigationOutcomeId] int NULL,
 		[PatternMemoryEntityId] int NULL,
 		[Notes] nvarchar(max) NULL,
@@ -200,9 +184,6 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CaseEntity' AND objec
 	CREATE UNIQUE INDEX [IX_CaseEntity] ON [dbo].[CaseEntity] ([SignalEntityId]);
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CaseEntity_InvestigationObjectiveId1' AND object_id = OBJECT_ID(N'[dbo].[CaseEntity]'))
-	CREATE UNIQUE INDEX [IX_CaseEntity_InvestigationObjectiveId1] ON [dbo].[CaseEntity] ([InvestigationObjectiveId]) WHERE ([InvestigationObjectiveId] IS NOT NULL);
-GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CaseEntity_InvestigationOutcomeId' AND object_id = OBJECT_ID(N'[dbo].[CaseEntity]'))
 	CREATE INDEX [IX_CaseEntity_InvestigationOutcomeId] ON [dbo].[CaseEntity] ([InvestigationOutcomeId]);
@@ -243,11 +224,6 @@ GO
 -- ---------------------------------------------------------------------------------------------
 -- Foreign keys.
 -- ---------------------------------------------------------------------------------------------
-IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_CaseEntity_InvestigationObjective_InvestigationObjectiveId')
-	ALTER TABLE [dbo].[CaseEntity] ADD CONSTRAINT [FK_CaseEntity_InvestigationObjective_InvestigationObjectiveId]
-		FOREIGN KEY ([InvestigationObjectiveId]) REFERENCES [dbo].[InvestigationObjective] ([Id]);
-GO
-
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_CaseEntity_SignalEntity_SignalEntityId')
 	ALTER TABLE [dbo].[CaseEntity] ADD CONSTRAINT [FK_CaseEntity_SignalEntity_SignalEntityId]
 		FOREIGN KEY ([SignalEntityId]) REFERENCES [dbo].[SignalEntity] ([Id]) ON DELETE CASCADE;

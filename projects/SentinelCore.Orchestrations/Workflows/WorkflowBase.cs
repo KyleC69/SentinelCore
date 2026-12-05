@@ -7,6 +7,7 @@
 
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
@@ -39,6 +40,12 @@ public abstract class WorkflowBase
     // Resolved once per workflow instance so per-event logging appends to a single file
     // instead of creating a new timestamped file for every event.
     private string? _workflowEventLogFilePath;
+
+    // Held open for the whole run so per-event logging costs one buffered write instead of a
+    // file open/write/close cycle per workflow event. The streaming loop awaited that cycle for
+    // every event, including multi-kilobyte agent response updates.
+    private StreamWriter? _workflowEventWriter;
+    private readonly object _workflowEventWriterLock = new();
 
     /// <summary>
     ///     Upper bound for a single agent invocation inside an executor so a hung model call surfaces as a
@@ -114,17 +121,95 @@ public abstract class WorkflowBase
             return _workflowEventLogFilePath;
         }
 
-        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        string logFileName = $"WorkflowEvents_{timestamp}.log";
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string sentinelCoreFolder = Path.Combine(localAppData, "SentinelCore");
+        lock (_workflowEventWriterLock)
+        {
+            if (_workflowEventLogFilePath is not null)
+            {
+                return _workflowEventLogFilePath;
+            }
 
-        // Ensure the directory exists
-        Directory.CreateDirectory(sentinelCoreFolder);
+            string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            string logFileName = $"WorkflowEvents_{timestamp}.log";
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string sentinelCoreFolder = Path.Combine(localAppData, "SentinelCore");
 
-        _workflowEventLogFilePath = Path.Combine(sentinelCoreFolder, logFileName);
+            // Ensure the directory exists
+            Directory.CreateDirectory(sentinelCoreFolder);
 
-        return _workflowEventLogFilePath;
+            _workflowEventLogFilePath = Path.Combine(sentinelCoreFolder, logFileName);
+
+            return _workflowEventLogFilePath;
+        }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Releases the workflow event log writer, flushing anything still buffered.
+    /// </summary>
+    /// <remarks>
+    ///     A workflow run owns the writer for the length of the run, so the run must call this in a
+    ///     <c>finally</c> block. A flush failure is reported and swallowed: diagnostics must never
+    ///     fail a run.
+    /// </remarks>
+    protected void CloseWorkflowEventLog()
+    {
+        StreamWriter? writer;
+
+        lock (_workflowEventWriterLock)
+        {
+            writer = _workflowEventWriter;
+            _workflowEventWriter = null;
+        }
+
+        if (writer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            writer.Flush();
+            writer.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to close the workflow event log: {ex.Message}");
+        }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Appends one formatted event line to the workflow event log, opening the writer on first use.
+    /// </summary>
+    /// <param name="line">The fully formatted log line, including its trailing newline.</param>
+    /// <exception cref="IOException">Thrown when the log file cannot be opened or written.</exception>
+    /// <remarks>
+    ///     The writer is held for the run; each call is one buffered write. A logging fault is the
+    ///     caller's to report and swallow.
+    /// </remarks>
+    private void AppendWorkflowEventLine(string line)
+    {
+        lock (_workflowEventWriterLock)
+        {
+            if (_workflowEventWriter is null)
+            {
+                _workflowEventWriter = new StreamWriter(GetWorkflowEventLogFilePath(), append: true) { AutoFlush = false };
+            }
+
+            _workflowEventWriter.Write(line);
+        }
     }
 
 
@@ -223,91 +308,105 @@ public abstract class WorkflowBase
     /// </summary>
     /// <param name="workflowEvent">The workflow event to log.</param>
     /// <param name="token">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
-    /// <returns>A <see cref="Task" /> representing the asynchronous operation.</returns>
-    protected async Task LogWorkflowEventToFileAsync(WorkflowEvent workflowEvent, CancellationToken token)
+    /// <returns>A completed <see cref="Task" /> once the line has been buffered for writing.</returns>
+    /// <remarks>
+    ///     The line is written through a writer held for the whole run, so logging costs one buffered
+    ///     write per event. Payload text — which can be tens of kilobytes per agent response update — is
+    ///     formatted only when trace logging is enabled for this category; at information level the line
+    ///     carries event shape and identity only.
+    /// </remarks>
+    protected Task LogWorkflowEventToFileAsync(WorkflowEvent workflowEvent, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+
         try
         {
-            string logFilePath = GetWorkflowEventLogFilePath();
-            string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-            string eventType = workflowEvent.GetType().Name;
+            bool includePayload = _logger.IsEnabled(LogLevel.Trace);
+            string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            StringBuilder logEntry = new(160);
 
-            string logEntry = $"[{timestamp}] {eventType}";
+            logEntry.Append('[').Append(timestamp).Append("] ").Append(workflowEvent.GetType().Name);
 
             // Add event-specific details to the log entry
             switch (workflowEvent)
             {
                 case AgentResponseUpdateEvent updateEvent:
-                    logEntry += $" - Executor: {updateEvent.ExecutorId}, ResponseId: {updateEvent.Update.ResponseId ?? "null"}, MessageId: {updateEvent.Update.MessageId ?? "null"}";
-                    if (updateEvent.Update.Contents.Count > 0)
+                    logEntry.Append(" - Executor: ").Append(updateEvent.ExecutorId);
+                    logEntry.Append(", ResponseId: ").Append(updateEvent.Update.ResponseId ?? "null");
+                    logEntry.Append(", MessageId: ").Append(updateEvent.Update.MessageId ?? "null");
+                    logEntry.Append(", Contents Count: ").Append(updateEvent.Update.Contents.Count);
+
+                    if (includePayload)
                     {
-                        logEntry += $", Contents Count: {updateEvent.Update.Contents.Count}";
-                        logEntry += $", Text: \"{updateEvent.Update.Text}\"";
+                        logEntry.Append(", Text: \"").Append(updateEvent.Update.Text).Append('"');
                     }
 
                     break;
 
                 case ExecutorCompletedEvent completedEvent:
-                    logEntry += $" - Executor: {completedEvent.ExecutorId}";
+                    logEntry.Append(" - Executor: ").Append(completedEvent.ExecutorId);
                     break;
 
                 case MagenticPlanCreatedEvent planCreated:
-                    logEntry += $" - Plan Length: {planCreated.FullTaskLedger.Text?.Length ?? 0} chars";
+                    logEntry.Append(" - Plan Length: ").Append(planCreated.FullTaskLedger.Text?.Length ?? 0).Append(" chars");
                     break;
 
                 case MagenticReplannedEvent replanned:
-                    logEntry += $" - Replan Length: {replanned.FullTaskLedger.Text?.Length ?? 0} chars";
+                    logEntry.Append(" - Replan Length: ").Append(replanned.FullTaskLedger.Text?.Length ?? 0).Append(" chars");
                     break;
 
                 case MagenticProgressLedgerUpdatedEvent progressUpdated:
                     MagenticProgressLedger ledger = progressUpdated.ProgressLedger;
-                    logEntry += $" - Satisfied: {ledger.IsRequestSatisfied}, InLoop: {ledger.IsInLoop}, Progressing: {ledger.IsProgressBeingMade}";
-                    logEntry += $", NextSpeaker: {ledger.NextSpeaker ?? "null"}";
+                    logEntry.Append(" - Satisfied: ").Append(ledger.IsRequestSatisfied);
+                    logEntry.Append(", InLoop: ").Append(ledger.IsInLoop);
+                    logEntry.Append(", Progressing: ").Append(ledger.IsProgressBeingMade);
+                    logEntry.Append(", NextSpeaker: ").Append(ledger.NextSpeaker ?? "null");
                     break;
 
                 case WorkflowOutputEvent outputEvent:
-                    logEntry += $" - Data Type: {outputEvent.Data?.GetType().FullName ?? "null"}";
-                    if (outputEvent.Data is not null)
-                    {
-                        string dataStr = outputEvent.Data.ToString() ?? string.Empty;
+                    logEntry.Append(" - Data Type: ").Append(outputEvent.Data?.GetType().FullName ?? "null");
 
-                        logEntry += $", Data: {dataStr}";
+                    if (includePayload && outputEvent.Data is not null)
+                    {
+                        logEntry.Append(", Data: ").Append(outputEvent.Data.ToString());
                     }
 
                     break;
 
                 case WorkflowErrorEvent workflowError:
-                    logEntry += $" - Exception: {workflowError.Exception?.Message ?? "Unknown error"}";
-                    if (workflowError.Exception != null)
+                    logEntry.Append(" - Exception: ").Append(workflowError.Exception?.Message ?? "Unknown error");
+                    if (workflowError.Exception is not null)
                     {
-                        logEntry += $" - Type: {workflowError.Exception.GetType().FullName}";
+                        logEntry.Append(" - Type: ").Append(workflowError.Exception.GetType().FullName);
                     }
 
                     break;
 
                 case ExecutorFailedEvent executorFailed:
-                    logEntry += $" - Executor: {executorFailed.ExecutorId}";
-                    logEntry += $" - Error: {executorFailed.Data?.ToString() ?? "unknown error"}";
+                    logEntry.Append(" - Executor: ").Append(executorFailed.ExecutorId);
+                    logEntry.Append(" - Error: ").Append(executorFailed.Data?.ToString() ?? "unknown error");
                     break;
 
                 case ExecutorInvokedEvent executorInvokedEvent:
-                    logEntry += $" - Executor: {executorInvokedEvent.ExecutorId}";
+                    logEntry.Append(" - Executor: ").Append(executorInvokedEvent.ExecutorId);
                     break;
 
                 default:
-                    logEntry += " - No additional details";
+                    logEntry.Append(" - No additional details");
                     break;
             }
 
-            logEntry += Environment.NewLine;
+            logEntry.AppendLine();
 
-            await SaveLinesToFileAsync(logFilePath, logEntry, token);
+            AppendWorkflowEventLine(logEntry.ToString());
         }
         catch (Exception ex)
         {
             // Don't let logging failures break the workflow
             Console.WriteLine($"Failed to log workflow event to file: {ex.Message}");
         }
+
+        return Task.CompletedTask;
     }
 
 
@@ -588,33 +687,6 @@ public abstract class WorkflowBase
         }
 
         _reporter.ReportError(message, exception);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Appends the specified lines to a file asynchronously.
-    /// </summary>
-    /// <param name="filePath">The path to the file where lines should be saved.</param>
-    /// <param name="lines">The text to append to the file.</param>
-    /// <param name="token">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
-    /// <returns>A <see cref="Task" /> representing the asynchronous operation.</returns>
-    public async Task SaveLinesToFileAsync(string filePath, string lines, CancellationToken token)
-    {
-        try
-        {
-            await File.AppendAllTextAsync(filePath, lines, token).ConfigureAwait(false);
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine($"Failed to save lines to file {filePath}: {e.Message}");
-            throw;
-        }
     }
 
 

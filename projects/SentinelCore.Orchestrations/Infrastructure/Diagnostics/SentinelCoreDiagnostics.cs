@@ -48,7 +48,7 @@ public static class SentinelCoreDiagnostics
     ///     Maps to the executor namespace. Executor spans are named <c>&lt;ExecutorName&gt;.&lt;operation&gt;</c>
     ///     (begin, handle, end) so telemetry is keyed by the executor that did the work, not by the workflow
     ///     that happened to contain it. Registered by the host's tracer provider alongside
-    ///     <see cref="ActivitySourceName" /> and listened to by <see cref="WorkflowActivityBridge" />.
+    ///     <see cref="ActivitySourceName" />.
     /// </remarks>
     public const string ExecutorsActivitySourceName = "SentinelCore.Executors";
 

@@ -14,10 +14,10 @@ using Microsoft.Extensions.Logging;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
-using SentinelCore.Orchestrations.Infrastructure;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Services;
 

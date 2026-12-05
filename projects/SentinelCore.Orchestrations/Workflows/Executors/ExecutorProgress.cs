@@ -36,7 +36,7 @@ internal static class ExecutorProgress
     /// </summary>
     /// <param name="context">The workflow context used to publish the event.</param>
     /// <param name="reporter">The system reporter used if emission itself fails.</param>
-    /// <param name="message">The phase text, e.g. "[TheCoreExec] Invoking agent...".</param>
+    /// <param name="message">The phase text, e.g. "[SignalClassifierExecutor] Invoking agent...".</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A task representing the asynchronous emission.</returns>
     public static async ValueTask EmitAsync(IWorkflowContext context, ISystemReporter reporter, string message, CancellationToken cancellationToken)

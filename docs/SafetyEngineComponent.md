@@ -62,10 +62,9 @@ flowchart LR
     P["Validated message"] --> S["SafetyExecutor"]
     S -->|explicitly allowed| W["Whitelist / normal processing"]
     S -->|blocked or absent verdict| R["SafetyReviewExecutor"]
-    R --> E["EscalatedExecutor"]
 ```
 
-Anything not explicitly allowed is treated as requiring review. This is fail-closed routing.
+Anything not explicitly allowed is treated as requiring review. This is fail-closed routing. The review branch terminates at the review notice; human approval and case escalation are not yet implemented.
 
 ## Configuration
 
@@ -78,7 +77,7 @@ The shared object exposes custom terms/patterns, blocked response text, rate/out
 
 ## Review and blocked-message behavior
 
-The graph does not terminate blocked messages immediately. It sends them to `SafetyReviewExecutor`, which emits a processing notice and currently returns the original message after a placeholder delay. That executor then routes to `EscalatedExecutor`.
+The graph does not terminate blocked messages immediately. It sends them to `SafetyReviewExecutor`, which emits a processing notice and forwards the original message after a placeholder delay. Human approval, case blocking and operator escalation are not implemented yet.
 
 This is a known implementation gap. Do not treat the review branch as human approval, case blocking, or a completed escalation process until those behaviors are implemented.
 
@@ -86,10 +85,9 @@ This is a known implementation gap. Do not treat the review branch as human appr
 
 - Provenance is evaluated before safety; quarantined input never reaches rules.
 - Rule exceptions block by default.
-- If the safety executor itself fails, it yields a user-visible fallback. The caller must not interpret a fallback as an approved verdict.
+- If the safety executor itself fails, the step halts and the operator sees a notice. The caller must not interpret a halt as an approved verdict.
 - Missing/ambiguous verdicts use the review branch.
 
 ## Extending the engine
 
 Add a rule by implementing `ISafetyRule` and registering it in DI. A rule must be deterministic for the supplied `SafetyEvaluationContext`, honor cancellation, and return a typed severity/action. If custom registrations are used, the engine intentionally uses that collection instead of the built-in collection; register the desired complete rule set.
-

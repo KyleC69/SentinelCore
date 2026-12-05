@@ -22,10 +22,19 @@ This manifest is the **index and authority register** for the design documentati
 | [Memory Layer](MemoryLayerComponent.md) | In-memory RAG, pattern memory, and whitelist embeddings |
 | [Tooling](ToolingComponent.md) | Local/MCP tool catalog, groups, selection, and agent presets |
 
+## Design records
+
+| Document | Scope |
+| --- | --- |
+| [Executor egress contract](design/executor-egress-contract.md) | Frozen executor egress protocol, classification contracts, and verification requirements |
+| [ADR-0001](ADR/0001-explicit-executor-egress.md) | Why egress is explicit, why a halt is non-routable, and why the objective is an attribute-free DTO |
+
 ## Evidence convention
 
 Each component document identifies the source types that establish the design. When implementation and product wording differ, the implementation is the authority for current behavior. A TODO or pass-through executor is not treated as a completed feature.
 
 ## ADRs
 
-Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`. That directory is created lazily the first time a decision is recorded; its absence means no decision has been recorded yet, not that decisions are undocumented elsewhere.
+Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`:
+
+- [ADR-0001: Explicit executor egress](ADR/0001-explicit-executor-egress.md)

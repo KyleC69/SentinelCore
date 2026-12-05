@@ -24,8 +24,24 @@ A conversational reply from **The Core** that answers a message without opening 
 _Avoid_: chat, quick answer
 
 **Investigation Objective**:
-The structured statement of what a **Case** must answer, derived from its **Signal**: a summary, the **Signal Severity**, the source, and the questions the investigation should answer. This is handed to the **Investigation Team** to guide the evidence gathering and analysis.
+The structured statement of what a **Case** must answer, derived from its **Signal**: a summary, the **Signal Severity**, the source, and the questions the investigation should answer. This is handed to the **Investigation Team** to guide the evidence gathering and analysis. It is a pure transport object: it carries no persistence or serialization attributes, and it holds no case identity or timestamp.
 _Avoid_: plan, hypothesis
+
+**Classification Request**:
+The typed handoff that carries a **Signal** and its case id from case creation to classification. Being a distinct type, an operator status line cannot be dispatched as a classification job.
+_Avoid_: prompt, job
+
+**Classification Outcome**:
+The result of classifying one **Signal**: either a validated **Investigation Objective** or a rejection with an operator-readable reason. It never carries message text, so prose can never be read as an objective.
+_Avoid_: result, response
+
+**Step Outcome**:
+What an executor returns. A **Continue** outcome sends exactly one payload along the executor's typed edges; a **Halt** outcome sends nothing. Faults, timeouts and null input always halt.
+_Avoid_: result, output
+
+**Halt**:
+Ending an executor's branch without sending anything. The operator may still see a notice; nothing crosses the graph. Replaces the old convention of returning `null`.
+_Avoid_: null return, no-op
 
 ## Cases and Lifecycle
 
@@ -159,7 +175,7 @@ The team member whose job is to break the leading theory before anyone relies on
 _Avoid_: critic, devil's advocate
 
 **Report Writer**:
-The team member that composes the **Report** from the team's output.
+The team member that composes the **Report** from the team's output. The Report Writer owns no case surfaces: it never opens a **Case** and never writes into one, so it carries no case tools.
 _Avoid_: aggregator, summarizer
 
 **Persona**:

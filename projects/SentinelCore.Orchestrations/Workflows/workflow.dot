@@ -9,8 +9,8 @@ digraph Workflow {
   "WhitelistExecutor" [label="WhitelistExecutor"];
   "PatternCheckExecutor" [label="PatternCheckExecutor"];
   "SecurityGate" [label="SecurityGate"];
-  "EscalatedExecutor" [label="EscalatedExecutor"];
   "ChatTypeRouterExecutor" [label="ChatTypeRouterExecutor"];
+  "EscalatedExecutor" [label="EscalatedExecutor"];
   "DirectAnswer" [label="DirectAnswer"];
   "CreateNewCase" [label="CreateNewCase"];
   "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
@@ -21,8 +21,8 @@ digraph Workflow {
   "SafetyExecutor" -> "WhitelistExecutor" [style=dashed, label="conditional"];
   "WhitelistExecutor" -> "PatternCheckExecutor" [style=dashed, label="conditional"];
   "PatternCheckExecutor" -> "SecurityGate";
-  "SafetyReviewExecutor" -> "EscalatedExecutor";
   "SecurityGate" -> "ChatTypeRouterExecutor" [style=dashed, label="conditional"];
+  "SafetyReviewExecutor" -> "EscalatedExecutor";
   "ChatTypeRouterExecutor" -> "DirectAnswer" [style=dashed, label="conditional"];
   "ChatTypeRouterExecutor" -> "CreateNewCase" [style=dashed, label="conditional"];
   "CreateNewCase" -> "SignalClassifierExecutor";

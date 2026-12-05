@@ -83,7 +83,8 @@ public sealed record AgentPresetDefinition
     /// </summary>
     /// <remarks>
     ///     Group names are resolved against <see cref="Abstractions.AgentToolGroupCatalog" /> when the agent is
-    ///     built. An unknown name is a preset defect and throws. An empty list is legal and binds no tools; the
+    ///     built. An unknown name is a preset defect and throws. The reserved alias 'All' expands to every
+    ///     registered group. An empty list is legal and binds no tools; the
     ///     Manager relies on this because the manager must never carry tools. A call-site
     ///     <see cref="Abstractions.AgentToolSelection" /> replaces this default entirely rather than adding to it.
     /// </remarks>
@@ -122,18 +123,18 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "GenericWorkerAgent",
-                AgentName = name ?? "GenericWorkerAgent",
-                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
-                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Worker,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "GenericWorkerAgent",
+            AgentName = name ?? "GenericWorkerAgent",
+            Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
+            ToolGroups = ["All"],
+            RoleInstructions = null,
+            Tier = ModelTier.Worker,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -148,24 +149,29 @@ public sealed record AgentPresetDefinition
     ///     Defines the aggregator role for an agent, responsible for collecting and collating information while performing
     ///     auxiliary tasks and supporting core workflow operations.
     /// </summary>
+    /// <remarks>
+    ///     The aggregator instantiates the team's final report author in the group orchestration workflow. The report
+    ///     author composes the report from the team's output and must never carry the case lifecycle tools; case
+    ///     surfaces are owned by the Core and the Case Flow Engine.
+    /// </remarks>
     /// <returns></returns>
     private static AgentPresetDefinition AggregatorRole()
     {
         return new()
         {
-                AgentId = "AggregatorAgent",
-                AgentName = "AggregatorAgent",
-                Description = "Utility agent responsible for collecting and collating information while performing auxiliary tasks and supporting core workflow operations.",
-                ToolGroups = ["Internal", "Utilities"],
-                RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
-                Tier = ModelTier.Utility,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = "AggregatorAgent",
+            AgentName = "AggregatorAgent",
+            Description = "Utility agent responsible for collecting and collating information while performing auxiliary tasks and supporting core workflow operations.",
+            ToolGroups = ["Utilities"],
+            RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
+            Tier = ModelTier.Utility,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            ChatProvider = new ContextProbeProvider(),
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -180,17 +186,17 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "ClassifierAgent",
-                AgentName = name ?? "ClassifierAgent",
-                Description = "Agent responsible for classifying inputs. Primary usage is in complex workflow switching.",
-                ToolGroups = ["Utilities"],
-                Tier = ModelTier.Utility,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                RoleInstructions = AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "ClassifierAgent",
+            AgentName = name ?? "ClassifierAgent",
+            Description = "Agent responsible for classifying inputs. Primary usage is in complex workflow switching.",
+            ToolGroups = ["Utilities"],
+            Tier = ModelTier.Utility,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            RoleInstructions = AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -209,17 +215,17 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentName = name ?? "TheCore",
-                AgentId = id ?? "TheCore",
-                Description = "Core reasoning agent responsible for advanced analytical tasks and operator support.",
-                ToolGroups = ["Internal", "Knowledge", "Utilities"],
-                Tier = ModelTier.Core,
-                UsePatternMemory = true,
-                UseLogging = true,
-                UseRagSearch = true,
-                UseContextEnrichers = true,
-                RoleInstructions = AgentInstructionConstants.SENTINEL_CORE_INSTRUCTIONS,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentName = name ?? "TheCore",
+            AgentId = id ?? "TheCore",
+            Description = "Core reasoning agent responsible for advanced analytical tasks and operator support.",
+            ToolGroups = ["Internal", "Knowledge", "Utilities"],
+            Tier = ModelTier.Core,
+            UsePatternMemory = true,
+            UseLogging = true,
+            UseRagSearch = true,
+            UseContextEnrichers = true,
+            RoleInstructions = AgentInstructionConstants.SENTINEL_CORE_INSTRUCTIONS,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -234,18 +240,18 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "GenericWorkerAgent",
-                AgentName = name ?? "GenericWorkerAgent",
-                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
-                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Worker,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "GenericWorkerAgent",
+            AgentName = name ?? "EvidenceCollectorAgent",
+            Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
+            ToolGroups = ["All"],
+            RoleInstructions = null,
+            Tier = ModelTier.Worker,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -260,17 +266,17 @@ public sealed record AgentPresetDefinition
     {
         return presetName switch
         {
-                AgentPreset.CoreAgent => CoreRole(),
-                AgentPreset.ManagerAgent => ManagerRole(),
-                AgentPreset.SafetyAgent => SafetyAgent(),
-                AgentPreset.EvidenceCollectorRole => EvidenceCollectorRole(),
-                AgentPreset.UtilityAgent => UtilityRole(),
-                AgentPreset.ClassifierAgent => ClassifierRole(),
-                AgentPreset.WorkerAgent => WorkerRole(),
-                AgentPreset.AggregatorAgent => AggregatorRole(),
-                AgentPreset.ReportWriterAgent => ReportWriterRole(),
-                AgentPreset.AdversarialAgent => AdversarialRole(),
-                _ => throw new ArgumentOutOfRangeException(nameof(presetName), presetName, null)
+            AgentPreset.CoreAgent => CoreRole(),
+            AgentPreset.ManagerAgent => ManagerRole(),
+            AgentPreset.SafetyAgent => SafetyAgent(),
+            AgentPreset.EvidenceCollectorRole => EvidenceCollectorRole(),
+            AgentPreset.UtilityAgent => UtilityRole(),
+            AgentPreset.ClassifierAgent => ClassifierRole(),
+            AgentPreset.WorkerAgent => WorkerRole(),
+            AgentPreset.AggregatorAgent => AggregatorRole(),
+            AgentPreset.ReportWriterAgent => ReportWriterRole(),
+            AgentPreset.AdversarialAgent => AdversarialRole(),
+            _ => throw new ArgumentOutOfRangeException(nameof(presetName), presetName, null)
         };
 
     }
@@ -291,19 +297,19 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentName = name ?? "GroupManagerAgent",
-                AgentId = id ?? "GroupManagerAgent",
-                Description = "Manager/orchestrator agent responsible for coordinating Magentic Group Orchestration workflows.",
-                ToolGroups = [],
-                Tier = ModelTier.Manager,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = true,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
-                RoleInstructions = AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentName = name ?? "GroupManagerAgent",
+            AgentId = id ?? "GroupManagerAgent",
+            Description = "Manager/orchestrator agent responsible for coordinating Magentic Group Orchestration workflows.",
+            ToolGroups = [],
+            Tier = ModelTier.Manager,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = true,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            ChatProvider = new ContextProbeProvider(),
+            RoleInstructions = AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -314,22 +320,31 @@ public sealed record AgentPresetDefinition
 
 
 
+    /// <summary>
+    ///     Defines the report writer role for an agent, responsible for compiling data and generating reports from
+    ///     unstructured data.
+    /// </summary>
+    /// <remarks>
+    ///     The report writer composes the report from the team's output and must never carry the case lifecycle
+    ///     tools; case surfaces are owned by the Core and the Case Flow Engine.
+    /// </remarks>
+    /// <returns></returns>
     private static AgentPresetDefinition ReportWriterRole(string? name = null, string? id = null)
     {
         return new()
         {
-                AgentId = id ?? "ReportWriterAgent",
-                AgentName = name ?? "ReportWriterAgent",
-                Description = "Agent responsible for compiling data and generating reports from unstructured data.",
-                ToolGroups = ["Internal", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Utility,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "ReportWriterAgent",
+            AgentName = name ?? "ReportWriterAgent",
+            Description = "Agent responsible for compiling data and generating reports from unstructured data.",
+            ToolGroups = ["Knowledge"],
+            RoleInstructions = null,
+            Tier = ModelTier.Utility,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -344,18 +359,18 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "SafetyAgent",
-                AgentName = name ?? "SafetyAgent",
-                ModelProfile = null,
-                Description = "Safety geared agent to operate within the system safties.",
-                ToolGroups = ["Hardening", "Identity", "Configuration", "Utilities"],
-                Tier = ModelTier.Utility,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                RoleInstructions = AgentInstructionConstants.SAFETY_AGENT_INSTRUCTIONS,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "SafetyAgent",
+            AgentName = name ?? "SafetyAgent",
+            ModelProfile = null,
+            Description = "Safety geared agent to operate within the system safties.",
+            ToolGroups = ["Hardening", "Identity", "Configuration", "Utilities"],
+            Tier = ModelTier.Utility,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            RoleInstructions = AgentInstructionConstants.SAFETY_AGENT_INSTRUCTIONS,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -374,17 +389,17 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "UtilityAgent",
-                AgentName = name ?? "UtilityAgent",
-                Description = "Utility agent responsible for performing auxiliary tasks and supporting core workflow operations.",
-                ToolGroups = ["Utilities"],
-                Tier = ModelTier.Utility,
-                UseLogging = true,
-                UsePatternMemory = false,
-                RoleInstructions = AgentInstructionConstants.UTILITY_AGENT_INSTRUCTIONS,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "UtilityAgent",
+            AgentName = name ?? "UtilityAgent",
+            Description = "Utility agent responsible for performing auxiliary tasks and supporting core workflow operations.",
+            ToolGroups = ["All"],
+            Tier = ModelTier.Utility,
+            UseLogging = true,
+            UsePatternMemory = false,
+            RoleInstructions = AgentInstructionConstants.UTILITY_AGENT_INSTRUCTIONS,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 
@@ -399,19 +414,19 @@ public sealed record AgentPresetDefinition
     {
         return new()
         {
-                AgentId = id ?? "GenericWorkerAgent",
-                AgentName = name ?? "GenericWorkerAgent",
-                Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
-                ToolGroups = ["Forensics", "Persistence", "Execution", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Utilities"],
-                RoleInstructions = null,
-                Tier = ModelTier.Worker,
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
-                DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
+            AgentId = id ?? "GenericWorkerAgent",
+            AgentName = name ?? "GenericWorkerAgent",
+            Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
+            ToolGroups = ["All"],
+            RoleInstructions = null,
+            Tier = ModelTier.Worker,
+            UseLogging = true,
+            UsePatternMemory = false,
+            UseRagSearch = false,
+            UseContextEnrichers = false,
+            UseChatHistory = true,
+            ChatProvider = new ContextProbeProvider(),
+            DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
 }

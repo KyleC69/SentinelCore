@@ -69,10 +69,14 @@ public class PatternMemoryEntity
     // Reverse navigation
 
     /// <summary>
-    /// The single CaseEntity that owns this pattern memory (FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId).
-    /// The link is one-to-one: a pattern memory belongs to at most one case.
+    /// Child CaseEntities where [CaseEntity].[PatternMemoryEntityId] point to this entity (FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId)
     /// </summary>
-    public CaseEntity CaseEntity { get; set; } // CaseEntity.FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId
+    public ICollection<CaseEntity> CaseEntities { get; set; } // CaseEntity.FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId
+
+    public PatternMemoryEntity()
+    {
+        CaseEntities = new List<CaseEntity>();
+    }
 }
 
 // </auto-generated>

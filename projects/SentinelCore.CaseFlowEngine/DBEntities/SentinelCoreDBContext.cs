@@ -44,7 +44,6 @@ public class SentinelCoreDBContext : DbContext
     public DbSet<ArtifactEntity> ArtifactEntities { get; set; } // ArtifactEntity
     public DbSet<CaseEntity> CaseEntities { get; set; } // CaseEntity
     public DbSet<EvidenceEntity> EvidenceEntities { get; set; } // EvidenceEntity
-    public DbSet<InvestigationObjective> InvestigationObjectives { get; set; } // InvestigationObjective
     public DbSet<PatternMemoryEntity> PatternMemoryEntities { get; set; } // PatternMemoryEntity
     public DbSet<RemediationEntity> RemediationEntities { get; set; } // RemediationEntity
     public DbSet<SignalEntity> SignalEntities { get; set; } // SignalEntity
@@ -79,7 +78,6 @@ public class SentinelCoreDBContext : DbContext
         modelBuilder.ApplyConfiguration(new ArtifactEntityConfiguration());
         modelBuilder.ApplyConfiguration(new CaseEntityConfiguration());
         modelBuilder.ApplyConfiguration(new EvidenceEntityConfiguration());
-        modelBuilder.ApplyConfiguration(new InvestigationObjectiveConfiguration());
         modelBuilder.ApplyConfiguration(new PatternMemoryEntityConfiguration());
         modelBuilder.ApplyConfiguration(new RemediationEntityConfiguration());
         modelBuilder.ApplyConfiguration(new SignalEntityConfiguration());

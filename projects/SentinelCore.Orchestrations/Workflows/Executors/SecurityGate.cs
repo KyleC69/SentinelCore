@@ -32,7 +32,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Routing is not performed here: <see cref="ChatTypeRouterExecutor" /> owns the deterministic chat-type decision
 ///     so this executor remains a single-responsibility security check with no model contact.
 /// </remarks>
-[YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
+[YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class SecurityGate : SentinelExecutorBase
 {
     private readonly ISentinelSecurityService _provenanceService;
@@ -52,7 +53,7 @@ public sealed partial class SecurityGate : SentinelExecutorBase
     /// <param name="provenanceService">The provenance service for model-boundary integrity re-validation.</param>
     /// <param name="quarantineStore">The store receiving messages that fail re-validation, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
-    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
@@ -81,9 +82,9 @@ public sealed partial class SecurityGate : SentinelExecutorBase
     ///     including reporting the issue and yielding an error message to the workflow context.
     /// </remarks>
     [MessageHandler]
-    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;
@@ -93,15 +94,14 @@ public sealed partial class SecurityGate : SentinelExecutorBase
                     // message as a replay — only the non-consuming integrity check runs. ---
                     if (!ValidateIntegrity(inbound))
                     {
-                        await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ Message rejected: provenance validation failed. The message has been quarantined.").WithMessageSource(SentinelSources.Internal), ct).ConfigureAwait(false);
-                        return null;
+                        return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Halt("⚠️ Message rejected: provenance validation failed. The message has been quarantined."));
                     }
 
                     Reporter.ReportInfo($"[{Id}] Integrity re-check passed. Forwarding message to the chat-type router.");
 
-                    return inbound;
-                }, _ => null, // Gate is fail-closed: null dead-ends the message on every failure path.
-                cancellationToken);
+                    return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Continue(inbound));
+                }, $"⚠️ {nameof(SecurityGate)} could not complete the integrity re-check; the message was not forwarded.",
+                cancellationToken).ConfigureAwait(false);
     }
 
 

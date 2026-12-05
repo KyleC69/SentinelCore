@@ -6,11 +6,12 @@
 
 
 
+using System.Text;
+
 using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
-using System.Text;
 
 
 
@@ -28,6 +29,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     transcript message is yielded as the user-visible report.
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))]
 public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
 {
     private readonly Workflow _evidence;
@@ -45,7 +47,7 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
     /// <param name="evidenceGather">The evidence-gathering workflow to execute; must not be null.</param>
     /// <param name="reporter">The system reporter for streaming sub-workflow diagnostics.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="evidenceGather" /> is <see langword="null" />.</exception>
-    public SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter) : base("SubWorkflowExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter) : base("SubWorkflowExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _evidence = evidenceGather ?? Throw.IfNull(evidenceGather);
     }
@@ -67,9 +69,9 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The final sub-workflow output rendered as a report message.</returns>
     [MessageHandler]
-    public async ValueTask<ChatMessage> HandleMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
+    public async ValueTask HandleMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        return await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;
@@ -81,6 +83,7 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                     // so each participant response is rendered once, instead of shreds per token.
                     List<(string ExecutorId, StringBuilder Text)> responses = [];
                     Dictionary<string, StringBuilder> responseIndex = new(StringComparer.Ordinal);
+                    string? lastResponseId = null;
                     WorkflowOutputEvent? finalOutput = null;
                     bool hadErrors = false;
 
@@ -97,6 +100,7 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                                     responses.Add((updateEvent.ExecutorId, response));
                                 }
 
+                                lastResponseId = responseId;
                                 response.Append(updateEvent.Update.Text);
                                 break;
 
@@ -117,7 +121,11 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                                 Reporter.ReportInfo($"[Magentic Progress Ledger] {ledgerSummary}");
                                 break;
 
-                            case WorkflowOutputEvent outputEvent when outputEvent.Is<List<ChatMessage>>():
+                            // Every output event is a candidate: the sub-run's terminal output may be a
+                            // transcript, a single message, an agent response, or plain text, and the last
+                            // one observed wins. Agent-shaped events are matched by the cases above, so this
+                            // case only sees the non-streaming shapes.
+                            case WorkflowOutputEvent outputEvent:
                                 finalOutput = outputEvent;
                                 break;
 
@@ -148,10 +156,46 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                         Reporter.ReportInfo($"[{executorId}] Response:{Environment.NewLine}{response}");
                     }
 
-                    // Unbox the boxed transcript: the sub-workflow's terminal output is the conversation
-                    // that produced the report, not a single string.
-                    List<ChatMessage>? transcript = finalOutput?.As<List<ChatMessage>>();
-                    string reportText = transcript is { Count: > 0 } ? transcript[^1].Text : string.Empty;
+                    // Normalize whatever shape the sub-run surfaced into a transcript plus report text.
+                    List<ChatMessage>? transcript = null;
+                    string reportText = string.Empty;
+
+                    switch (finalOutput?.Data)
+                    {
+                        case List<ChatMessage> messages:
+                            transcript = messages;
+                            break;
+
+                        case IReadOnlyList<ChatMessage> readOnlyMessages:
+                            transcript = [.. readOnlyMessages];
+                            break;
+
+                        case ChatMessage message:
+                            transcript = [message];
+                            break;
+
+                        case AgentResponse agentResponse:
+                            transcript = [.. agentResponse.Messages];
+                            reportText = agentResponse.Text;
+                            break;
+
+                        case string text:
+                            reportText = text;
+                            break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(reportText) && transcript is { Count: > 0 })
+                    {
+                        reportText = transcript[^1].Text;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(reportText) && lastResponseId is not null && responseIndex.TryGetValue(lastResponseId, out StringBuilder? streamedResponse))
+                    {
+                        // The Magentic team answers through the manager's synthesized final message, which is
+                        // never surfaced as a workflow output, so the last streamed participant response is the
+                        // report. This mirrors the reference harness.
+                        reportText = streamedResponse.ToString();
+                    }
 
                     WorkflowBase.WriteFinalTranscriptToDebugWindow(transcript, reportText);
 
@@ -199,9 +243,8 @@ public sealed partial class SubWorkflowExecutor : SentinelExecutorBase
                     Reporter.ReportDebug($"[{Id}] Sub-run ended in status {status}.");
 
                     ChatMessage report = new(ChatRole.User, reportText);
-                    await ctx.YieldOutputAsync(report, ct).ConfigureAwait(false);
-                    return report;
-                }, static _ => new ChatMessage(ChatRole.User, "The evidence-gathering run could not produce a report."), cancellationToken)
+                    return StepOutcome<ChatMessage>.Continue(report);
+                }, "⚠️ The evidence-gathering run could not produce a report; the investigation stopped here.", cancellationToken)
                 .ConfigureAwait(false);
     }
 }

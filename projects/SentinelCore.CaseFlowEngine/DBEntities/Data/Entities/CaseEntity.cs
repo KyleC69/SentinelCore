@@ -43,9 +43,6 @@ public class CaseEntity
     [Display(Name = "Signal entity ID")]
     public int SignalEntityId { get; set; } // SignalEntityId
 
-    [Display(Name = "Investigation objective ID")]
-    public int? InvestigationObjectiveId { get; set; } // InvestigationObjectiveId
-
     [Display(Name = "Investigation outcome ID")]
     public int? InvestigationOutcomeId { get; set; } // InvestigationOutcomeId
 
@@ -57,6 +54,9 @@ public class CaseEntity
 
     [Display(Name = "Findings")]
     public string Findings { get; set; } // Findings
+
+    [Display(Name = "Raw report")]
+    public string RawReport { get; set; } // RawReport
 
     // Reverse navigation
 
@@ -78,13 +78,7 @@ public class CaseEntity
     // Foreign keys
 
     /// <summary>
-    /// Parent InvestigationObjective pointed by [CaseEntity].([InvestigationObjectiveId]) (FK_CaseEntity_InvestigationObjective_InvestigationObjectiveId)
-    /// </summary>
-    public InvestigationObjective InvestigationObjective { get; set; } // FK_CaseEntity_InvestigationObjective_InvestigationObjectiveId
-
-    /// <summary>
     /// Parent PatternMemoryEntity pointed by [CaseEntity].([PatternMemoryEntityId]) (FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId)
-    /// Pattern memory is produced only after a case concludes, so this is null while the case is active.
     /// </summary>
     public PatternMemoryEntity PatternMemoryEntity { get; set; } // FK_CaseEntity_PatternMemoryEntity_PatternMemoryEntityId
 

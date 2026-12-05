@@ -33,7 +33,6 @@ public class FakeSentinelCoreDBContext
     public DbSet<ArtifactEntity> ArtifactEntities { get; set; } = null!; // ArtifactEntity
     public DbSet<CaseEntity> CaseEntities { get; set; } = null!; // CaseEntity
     public DbSet<EvidenceEntity> EvidenceEntities { get; set; } = null!; // EvidenceEntity
-    public DbSet<InvestigationObjective> InvestigationObjectives { get; set; } = null!; // InvestigationObjective
     public DbSet<PatternMemoryEntity> PatternMemoryEntities { get; set; } = null!; // PatternMemoryEntity
     public DbSet<RemediationEntity> RemediationEntities { get; set; } = null!; // RemediationEntity
     public DbSet<SignalEntity> SignalEntities { get; set; } = null!; // SignalEntity
@@ -48,7 +47,6 @@ public class FakeSentinelCoreDBContext
         ArtifactEntities = new FakeDbSet<ArtifactEntity>("Id");
         CaseEntities = new FakeDbSet<CaseEntity>("Id");
         EvidenceEntities = new FakeDbSet<EvidenceEntity>("Id");
-        InvestigationObjectives = new FakeDbSet<InvestigationObjective>("Id");
         PatternMemoryEntities = new FakeDbSet<PatternMemoryEntity>("Id");
         RemediationEntities = new FakeDbSet<RemediationEntity>("Id");
         SignalEntities = new FakeDbSet<SignalEntity>("Id");

@@ -26,7 +26,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     unchanged, a rejection notice is yielded to the UI, and no further executor runs.
 ///     Fail-closed by design.
 /// </summary>
-[YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
+[YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
 {
     private readonly ISentinelSecurityService _provenanceService;
@@ -46,7 +47,7 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
     /// <param name="provenanceService">The provenance service performing entry-point validation.</param>
     /// <param name="quarantineStore">The store receiving rejected messages, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
-    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
@@ -69,9 +70,9 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The validated message, or <c>null</c> when the message was rejected.</returns>
     [MessageHandler]
-    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage?>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     Reporter.ReportInfo($"[{Id}] Validating message provenance.");
@@ -80,16 +81,14 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
 
                     if (outcome is null)
                     {
-                        await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ Message rejected: provenance validation failed. The message has been quarantined."), ct).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        Reporter.ReportInfo($"[{Id}] Provenance validated. Forwarding message to the safety gate.");
+                        // A rejected message halts: the notice reaches the operator, nothing crosses the graph.
+                        return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Halt("⚠️ Message rejected: provenance validation failed. The message has been quarantined."));
                     }
 
-                    return outcome;
-                }, _ => null, // Gate is fail-closed: null dead-ends the message on every failure path.
-                cancellationToken);
+                    Reporter.ReportInfo($"[{Id}] Provenance validated. Forwarding message to the safety gate.");
+                    return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Continue(outcome));
+                }, $"⚠️ {nameof(ProvenanceGateExecutor)} could not complete provenance validation; the message was not forwarded.",
+                cancellationToken).ConfigureAwait(false);
     }
 
 

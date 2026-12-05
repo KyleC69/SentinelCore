@@ -22,7 +22,6 @@ using SentinelCore.Orchestrations.Agents;
 using SentinelCore.Orchestrations.Agents.Core.Tools;
 using SentinelCore.Orchestrations.Agents.Middleware;
 using SentinelCore.Orchestrations.Application;
-using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 using SentinelCore.Orchestrations.Infrastructure.Embeddings;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
@@ -150,9 +149,6 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<ISystemReporter, SystemReporter>();
         services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
         services.AddSingleton<TheCoreWorkflow>();
-        // Start the span bridge at boot so SentinelCore activities are recorded (and in-flight spans are
-        // tracked for stall snapshots) even before the first run and regardless of OTel export.
-        WorkflowActivityBridge.EnsureStarted();
         services.AddSingleton<CaseEngineTools>();
         RegisterLocalAgentTools(services);
         // Register factory with model resolver dependency
@@ -169,6 +165,11 @@ public static class SentinelCoreServiceExtensions
         });
 
         services.AddSingleton<IOrchestrationFactory, OrchestrationFactory>();
+
+        // The classification concern lives behind one interface so the classifier executor and the
+        // alternate orchestration both use the same prompt assembly, budget, validation and retry.
+        services.AddSingleton<IObjectiveClassificationService, ObjectiveClassificationService>();
+
         services.RegisterExecutors();
 
         // -- Message provenance security --

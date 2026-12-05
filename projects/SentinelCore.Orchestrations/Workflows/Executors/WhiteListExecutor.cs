@@ -44,6 +44,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     </para>
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))]
 public sealed partial class WhiteListExecutor : SentinelExecutorBase
 {
 
@@ -67,7 +68,7 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     /// <param name="store">The whitelist store used to look up and audit suppressions.</param>
     /// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
     /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
-    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
@@ -97,9 +98,9 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     ///     was recognised as whitelisted, and the suppression is recorded for later review.
     /// </remarks>
     [MessageHandler]
-    public ValueTask<ChatMessage?> HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
+    public async ValueTask HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
     {
-        return this.RunAsync(message, context, async (ctx, token) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, token) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage signal = message!;
@@ -108,16 +109,13 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
                     if (result is null)
                     {
                         Reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
-                    }
-                    else
-                    {
-                        Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
+                        return StepOutcome<ChatMessage>.Halt($"⚠️ The signal matched the operator whitelist and was suppressed; no case was opened.");
                     }
 
-                    return result;
+                    Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
+                    return StepOutcome<ChatMessage>.Continue(result);
                 },
-                // --- Fail open: a whitelist fault must never suppress an investigation ---
-                _ => message, ct);
+                $"⚠️ {nameof(WhiteListExecutor)} could not evaluate the operator whitelist; the signal was not forwarded.", ct).ConfigureAwait(false);
     }
 
 

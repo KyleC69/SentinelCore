@@ -25,7 +25,7 @@ public sealed class SentinelCoreSettings
 {
 
     /// <summary>
-    ///     Enables the diagnostic <see cref="IChatClient" /> logging wrapper in <c>SentinelAgentFactory</c>.
+    ///     Enables the trace diagnostic <see cref="IChatClient" /> logging wrapper for MAF framework in <c>SentinelAgentFactory</c>.
     /// </summary>
     public bool ChatClientLoggingEnabled { get; set; } = true;
 

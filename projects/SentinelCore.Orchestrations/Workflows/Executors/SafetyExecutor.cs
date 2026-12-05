@@ -34,6 +34,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     the floor (fail-open guard).
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))]
 public sealed partial class SafetyExecutor : SentinelExecutorBase
 {
     private readonly SafetyRuleEngine _ruleEngine;
@@ -95,7 +96,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     /// <param name="agentFactory">Unused today; retained in the signature pending the safety-agent wiring.</param>
     /// <param name="loggerFactory">The logger factory for creating safety engine loggers.</param>
     /// <param name="rules">Optional rule overrides; null or empty resolves to the built-in rule set.</param>
-    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         // The agent factory is retained in the signature pending the safety-agent wiring,
         // but nothing consumes it today — no field, no assignment, no DI break via
@@ -161,11 +162,11 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     /// <param name="message">The message to evaluate against safety rules.</param>
     /// <param name="context">The workflow context providing shared state and yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The tagged message if allowed, or a blocked fallback response.</returns>
+    /// <returns>The tagged message when the evaluation completes; nothing is forwarded on failure.</returns>
     [MessageHandler]
-    public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
             ChatMessage inbound = message!;
@@ -179,8 +180,8 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
 
             // The metadata is the source of truth for the downstream routing decision;
             // the tagged message flows onward either way.
-            return result;
-        }, static _ => new ChatMessage(ChatRole.Assistant, "The message could not be evaluated for safety and was blocked by default.").WithMessageSource(SentinelSources.Internal), cancellationToken);
+            return StepOutcome<ChatMessage>.Continue(result);
+        }, "⚠️ The message could not be evaluated for safety and was not forwarded.", cancellationToken).ConfigureAwait(false);
     }
 
 

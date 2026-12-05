@@ -35,7 +35,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     No model is contacted by this executor; routing is fully deterministic so a model can never redirect a
 ///     non-investigation message into case creation (or silently swallow an investigation request).
 /// </remarks>
-[YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
+[YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
 {
     private readonly ISentinelSecurityService _provenance;
@@ -53,7 +54,7 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <param name="provenance">The provenance service consulted at the routing boundary.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
     }
@@ -77,9 +78,9 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="InvalidOperationException"></exception>
     [MessageHandler]
-    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
                 {
                     // The envelope validated non-null input before invoking this body.
                     ChatMessage inbound = message!;
@@ -96,17 +97,16 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
                         _ = parsedChatType;
                         string supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
                         Reporter.ReportWarning($"[{Id}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
-                        await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The message does not declare a recognised chat type, so no processing route was selected."), ct).ConfigureAwait(false);
                         //Terminate the workflow execution to prevent further processing of the message
                         await ctx.RequestHaltAsync().ConfigureAwait(false);
-                        return null;
+                        return StepOutcome<ChatMessage>.Halt("⚠️ The message does not declare a recognised chat type, so no processing route was selected.");
                     }
 
                     Reporter.ReportInfo($"[{Id}] Selected route for chat type '{chatType}'.");
 
-                    return inbound;
-                }, _ => null, // Router is fail-closed: null matches no outgoing conditional edge.
-                cancellationToken);
+                    return StepOutcome<ChatMessage>.Continue(inbound);
+                }, $"⚠️ {nameof(ChatTypeRouterExecutor)} could not determine a route; no processing was started.",
+                cancellationToken).ConfigureAwait(false);
     }
 
 

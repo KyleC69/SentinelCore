@@ -12,7 +12,7 @@ using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Agents;
 
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
-using InvestigationObjective = SentinelCore.Orchestrations.Infrastructure.InvestigationObjective;
+using InvestigationObjective = SentinelCore.Contracts.Contracts.InvestigationObjective;
 
 
 

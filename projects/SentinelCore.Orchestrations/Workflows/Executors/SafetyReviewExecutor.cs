@@ -23,7 +23,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     review, keeps the run visibly alive, and passes the prompt through unchanged until
 ///     the actual review flow is implemented.
 /// </summary>
-[YieldsOutput(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
+[YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
 public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
 {
     /// <summary>
@@ -31,7 +32,7 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
     /// </summary>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <c>null</c>.</exception>
-    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
     }
 
@@ -44,28 +45,23 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
 
     /// <summary>
     ///     Main executor entry point called by the MAF dispatcher. Tracing, reporting,
-    ///     null validation, cancellation propagation, and fault fallbacks are owned by
+    ///     null validation, cancellation propagation, and fault handling are owned by
     ///     the <see cref="SentinelExecutorBase" /> envelope.
     /// </summary>
     /// <param name="message">The input message to process.</param>
     /// <param name="context">The workflow context for shared-state updates and output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The result of processing, or a fallback value on error.</returns>
+    /// <returns>The review notice on success, or the halt notice on failure.</returns>
     [MessageHandler]
-    public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
-            await ctx.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, $"Processing your request in {Id}..."), ct).ConfigureAwait(false);
+            ChatMessage processed = await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
 
-            return await ProcessMessageAsync(message!, ctx, ct).ConfigureAwait(false);
-        }, static reason => reason switch
-        {
-                FallbackReason.NullInput => new ChatMessage(ChatRole.Assistant, "Nothing was supplied to review."),
-                FallbackReason.Timeout => new ChatMessage(ChatRole.Assistant, "The review did not complete in its budget and returned a fallback result."),
-                _ => new ChatMessage(ChatRole.Assistant, "An error occurred while processing the review request.")
-        }, cancellationToken);
+            return StepOutcome<ChatMessage>.Continue(processed, $"Processing your request in {Id}...");
+        }, $"⚠️ {nameof(SafetyReviewExecutor)} could not review the message; it was not forwarded.", cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -86,10 +82,10 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The result of processing the wrapped prompt.</returns>
     [MessageHandler]
-    public ValueTask<ChatMessage> HandleSafetyDecisionAsync(DetectionBoolResult decision, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public ValueTask HandleSafetyDecisionAsync(DetectionBoolResult decision, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        // Tracing, reporting, null validation, and fallback semantics run in the same
-        // envelope as the primary handler; only the message extraction differs.
+        // Tracing, reporting, null validation, and fault handling run in the same envelope as the
+        // primary handler; only the message extraction differs.
         return HandleChatMessageAsync(decision.Prompt, context, cancellationToken);
     }
 

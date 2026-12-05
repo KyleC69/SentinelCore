@@ -13,7 +13,6 @@ using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Exceptions;
-using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
 
 
 
@@ -119,9 +118,6 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
         // Tracks where the run was and what was happening when it stopped, so stalls and silent ends can be
         // reported through the system reporter pipeline.
         WorkflowRunTracker runTracker = new(Name);
-
-        // The span bridge needs the reporter before its first report; EnsureStarted is idempotent.
-        WorkflowActivityBridge.EnsureStarted(_reporter);
 
         StreamingRun? run = null;
 

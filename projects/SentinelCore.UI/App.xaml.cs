@@ -133,20 +133,20 @@ public sealed partial class App
         // are overridden by profiles from the persisted document.
         SentinelCoreSettings sentinelSettings = new()
         {
-                SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
-                TraceEnabled = false,
-                ChatClientLoggingEnabled = false,
-                OpenTelemetryTracingEnabled = false,
-                OpenTelemetryLoggingEnabled = true,
-                TraceLogLevel = LogLevel.Trace,
-                OrchestrationType = OrchestrationType.TheCore
+            SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
+            TraceEnabled = false,
+            ChatClientLoggingEnabled = false,
+            OpenTelemetryTracingEnabled = false,
+            OpenTelemetryLoggingEnabled = false,
+            TraceLogLevel = LogLevel.Trace,
+            OrchestrationType = OrchestrationType.TheCore
         };
 
         // Seed every tier so the first orchestration can start with the default
         // profiles; saved profiles override the corresponding defaults.
         foreach (ModelTier tier in Enum.GetValues<ModelTier>())
         {
-            sentinelSettings.TierModels[tier] = new(endpoint: "http://127.0.0.1:11434", modelId: "gpt-oss:120b-cloud", temperature: 0.1f, provider: ModelProfile.ModelProvider.Ollama, alias: tier.ToString());
+            sentinelSettings.TierModels[tier] = new(endpoint: "http://127.0.0.1:11434", modelId: "gemma4:cloud", temperature: 0.1f, provider: ModelProfile.ModelProvider.Ollama, alias: tier.ToString());
         }
 
         FileModelConfigStore seedStore = new(NullLogger<FileModelConfigStore>.Instance);

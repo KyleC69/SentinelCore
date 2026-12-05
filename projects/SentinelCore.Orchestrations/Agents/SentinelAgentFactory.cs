@@ -58,8 +58,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     private readonly ILogger<SentinelAgentFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
 
-    // The legacy profile builder is no longer used for new code.
-    // private readonly IAgentProfileBuilder _profileBuilder;
+
     private readonly IModelResolver _modelResolver;
 
     private readonly IPatternMatcher _patternMatcher;
@@ -413,13 +412,14 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     {
         IReadOnlyList<AITool> tools = ResolveTools(presetKind, preset, toolSelection);
         EnsureManagerHasNoTools(presetKind, tools);
+        EnsureReportWriterHasNoCaseTools(presetKind, tools);
 
         string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
-        var options = new ReasoningOptions
-        {
-            Effort = ReasoningEffort.Low, // or low, Medium, etc.
-            Output = ReasoningOutput.Summary
-        };
+
+        var options = new ReasoningOptions { Effort = ReasoningEffort.None, Output = ReasoningOutput.None };
+
+
+
         ChatOptions chatOptions = new()
         {
             ConversationId = Guid.NewGuid().ToString("N"),
@@ -434,7 +434,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
             ToolMode = ChatToolMode.Auto,
             Tools = [.. tools],
             ResponseFormat = chatResponseFormat,
-            Reasoning = options,
+            Reasoning = options
         };
 
 
@@ -611,6 +611,53 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
 
+    /// <summary>
+    ///     The name prefix shared by every case lifecycle tool registered in the local tool catalog
+    ///     (<c>sc_internal_case_create</c>, <c>sc_internal_case_insert_report</c> and
+    ///     <c>sc_internal_case_insert_pattern_summaries</c>).
+    /// </summary>
+    private const string CaseToolNamePrefix = "sc_internal_case_";
+
+
+
+
+
+    /// <summary>
+    ///     Enforces the report-author role invariant: the report writer agents must never be given case tools.
+    /// </summary>
+    /// <param name="presetKind">The preset enum that identifies the agent's role.</param>
+    /// <param name="tools">The tools that were resolved for the agent.</param>
+    /// <exception cref="InvalidOperationException">Thrown when a report-author preset is given a case tool.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The report author composes the report from the team's output and never owns case lifecycle surfaces;
+    ///         the case id is an integer owned by the Case Flow Engine. The presets already declare tool groups that
+    ///         claim no case tool; this guard catches a call site that overrides a report-author preset with a
+    ///         selection that resolves one.
+    ///     </para>
+    ///     <para>
+    ///         Enforced both by the presets and by this factory guard, per the tooling contract.
+    ///     </para>
+    /// </remarks>
+    private static void EnsureReportWriterHasNoCaseTools(AgentPreset presetKind, IReadOnlyList<AITool> tools)
+    {
+        if (presetKind is not (AgentPreset.ReportWriterAgent or AgentPreset.AggregatorAgent))
+        {
+            return;
+        }
+
+        AITool? caseTool = tools.FirstOrDefault(tool => tool.Name.StartsWith(CaseToolNamePrefix, StringComparison.OrdinalIgnoreCase));
+
+        if (caseTool is not null)
+        {
+            throw new InvalidOperationException($"The report author agents ('{AgentPreset.ReportWriterAgent}' and '{AgentPreset.AggregatorAgent}') must never carry case tools. The report author composes the report from the team's output and never owns case lifecycle surfaces. Offending tool: '{caseTool.Name}'.");
+        }
+    }
+
+
+
+
+
 
 
 
@@ -730,9 +777,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="groupNames">The case-insensitive group names whose tools should be bound.</param>
     /// <returns>The union of the group tools, de-duplicated by name and ordered for deterministic construction.</returns>
     /// <remarks>
-    ///     An unknown group name is a preset or call-site configuration defect and throws. A registered group whose
-    ///     prefix claims zero live tools is a soft warning: the group can legitimately be empty when the MCP server
-    ///     that owns it is not loaded, and the agent is built without that group's tools.
+    ///     Names are resolved by <see cref="AgentToolGroupCatalog.Resolve" />, which expands the reserved
+    ///     'All' alias to every registered group and treats an unknown name as a preset or call-site
+    ///     configuration defect that throws. A registered group whose prefix claims zero live tools is a soft
+    ///     warning: the group can legitimately be empty when the MCP server that owns it is not loaded, and the
+    ///     agent is built without that group's tools.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when a group name is not registered.</exception>
     private IReadOnlyList<AITool> ResolveGroupTools(IReadOnlyList<string> groupNames)
@@ -743,12 +792,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         }
 
         Dictionary<string, AITool> catalog = BuildToolCatalog();
-        List<AgentToolGroup> groups = new(groupNames.Count);
-
-        foreach (string groupName in groupNames)
-        {
-            groups.Add(AgentToolGroupCatalog.FindRequired(groupName));
-        }
+        IReadOnlyList<AgentToolGroup> groups = AgentToolGroupCatalog.Resolve(groupNames);
 
         HashSet<string> selected = new(StringComparer.OrdinalIgnoreCase);
 

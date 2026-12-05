@@ -79,7 +79,8 @@ Agent operations are therefore bounded, but report generation and tool activity 
 
 ## Executor design
 
-Executors form the graph's deterministic boundary. MAF handler returns move values inside the graph; only `YieldOutputAsync` values surface as user-visible `WorkflowOutputEvent` values. Every current output-producing executor declares `YieldsOutput` and uses an explicit-yields policy where appropriate.
+Executors form the graph's deterministic boundary. Every executor returns a `StepOutcome`: a
+`Continue` outcome sends exactly one payload along the executor's typed outgoing edges, while a`Halt` outcome sends nothing. MAF auto-send and auto-yield are both disabled (`ExecutorOutputPolicy.CreateExplicitEgress`), so the envelope in `SentinelExecutorBase` is the only source of egress. Faults, timeouts and null input resolve to a halt, which is why an error notice can never be routed as work.
 
 Executor responsibilities include:
 
@@ -87,15 +88,24 @@ Executor responsibilities include:
 | --- | --- |
 | `ProvenanceGateExecutor` | Entry validation and quarantine |
 | `SafetyExecutor` | Evaluate rules and stamp verdict metadata |
+| `SafetyReviewExecutor` | Review branch for flagged messages; the notice is the branch's output |
 | `WhiteListExecutor` | Suppress benign investigation signals and audit hits |
 | `PatternCheckExecutor` | Pattern-memory extension point; currently pass-through |
 | `SecurityGate` | Non-consuming provenance re-check |
 | `ChatTypeRouterExecutor` | Deterministic Chat/Investigation routing |
-| `NewCaseExecutor` | Create an Open case and publish its id |
-| `SignalClassifierExecutor` | Ask the classifier for an `InvestigationObjective` |
+| `NewCaseExecutor` | Create an Open case and send the typed `ClassificationRequest` |
+| `SignalClassifierExecutor` | Delegate to `IObjectiveClassificationService` and send the `InvestigationObjective` |
 | `SubWorkflowExecutor` | Run the bounded Magentic investigation team |
 | `PersistEvidence` | Intended evidence persistence seam; currently pass-through |
 | `DirectAnswerExecutor` | Invoke the Core agent for Chat mode |
+
+### Investigation objective classification
+
+`IObjectiveClassificationService.ClassifyAsync` is a deep module: one method, one discriminated
+result (`Succeeded` / `Rejected`). It owns prompt assembly, the schema-bound agent call, the per-call
+budget, required-field validation, and one corrective retry. `SignalClassifierExecutor` is a thin
+adapter that turns the outcome into egress. The interface cannot return a `ChatMessage`, so prose can
+never be mistaken for an objective.
 
 ## Workflow state
 
@@ -114,8 +124,7 @@ State is retrieved by concrete executors instead of being encoded as a model res
 | Operation | Limit |
 | --- | ---: |
 | Agent initialization | 5 minutes |
-| Classification | 10 minutes (declared) |
-| Individual agent call | 5 minutes |
+| Individual agent call (including classification) | 5 minutes |
 | Whole streaming run | 10 minutes |
 | Run startup | 2 minutes |
 | Run shutdown/disposal | 30 seconds |
@@ -135,12 +144,13 @@ The workflow builder is connected to `SentinelCoreDiagnostics.SharedActivitySour
 
 ## Known gaps
 
-- The safety-review executor does not yet perform review and currently forwards the message.
+- `SafetyReviewExecutor` does not yet perform review; it forwards the message behind a review notice.
 - `PersistEvidence` does not invoke `IEvidenceStore`.
-- `CaseUpdateExecutor` throws `NotImplementedException`.
-- Several lifecycle executors exist but are not connected to the active graph.
 - `PatternCheckExecutor` does not search pattern memory.
 - `CustomGroupWorkflow` is a registration/factory seam; the current UI selects `TheCore`.
 
-When wiring a new executor, declare accepted/yielded types, register it once, add all graph edges, register it with `WithOutputFrom` when it may yield operator output, and preserve cancellation/fail-closed behavior.
-
+When wiring a new executor, return a `StepOutcome`, declare the payload type with `[SendsMessage]` and any
+yielded type with `[YieldsOutput]`, register it once, add all graph edges (typed where the payload is more
+specific than `ChatMessage`), register it with `WithOutputFrom` when it may yield operator output, and
+preserve cancellation/fail-closed behavior. Never call `SendMessageAsync` in a handler: the envelope owns
+egress.

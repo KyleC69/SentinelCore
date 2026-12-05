@@ -82,7 +82,7 @@ public sealed class AgentSpawnTools
     ///     agent's answer.
     /// </summary>
     /// <param name="task">The task for the spawned agent to perform.</param>
-    /// <param name="groups">The registered Sentinel Core tool group names the spawned agent may use.</param>
+    /// <param name="groups">The registered Sentinel Core tool group names the spawned agent may use, or the reserved 'All' alias for every registered group.</param>
     /// <param name="cancellationToken">A token to cancel the spawn and the task run.</param>
     /// <returns>A success result carrying the spawned agent's answer, or a failure result describing the error.</returns>
     /// <remarks>
@@ -90,8 +90,8 @@ public sealed class AgentSpawnTools
     ///     caller. Every other exception is reported as a failure result so the calling agent receives a
     ///     <see cref="ToolResult" /> as mandated by the tooling contract.
     /// </remarks>
-    [Description("Spawns a one-shot utility agent with the requested tool groups, runs the supplied task and returns the agent's answer. Group names must be registered Sentinel Core tool group names.")]
-    public async Task<ToolResult> SpawnAgent([Description("The task for the spawned agent to perform")] string task, [Description("The tool group names the spawned agent may use")] string[]? groups, CancellationToken cancellationToken)
+    [Description("Spawns a one-shot utility agent with the requested tool groups, runs the supplied task and returns the agent's answer. Group names must be registered Sentinel Core tool group names, or the alias 'All' to use every registered group.")]
+    public async Task<ToolResult> SpawnAgent([Description("The task for the spawned agent to perform")] string task, [Description("The tool group names the spawned agent may use, or 'All' for every registered group")] string[]? groups, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(task))
         {
@@ -100,7 +100,7 @@ public sealed class AgentSpawnTools
 
         if (groups is null || groups.Length == 0)
         {
-            return ToolResult.Fail($"At least one tool group name is required. Valid group names: {string.Join(", ", AgentToolGroupCatalog.Names)}.");
+            return ToolResult.Fail($"At least one tool group name is required. Valid group names: {string.Join(", ", AgentToolGroupCatalog.Names)}. The alias '{AgentToolGroupCatalog.AllAlias}' selects every registered group.");
         }
 
         try

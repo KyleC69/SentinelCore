@@ -6,8 +6,9 @@
 
 
 
-using SentinelCore.Contracts.Abstractions;
 using System.Text;
+
+using SentinelCore.Contracts.Abstractions;
 
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
@@ -22,9 +23,9 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 /// <summary>
 ///     Abstract sentinel base class for every SentinelCore workflow <see cref="Executor" />
-///     (MAF: Microsoft Agent Framework). Encodes the executor invariants that were previously
-///     duplicated executor-by-executor under the copy-paste template convention:
-///     identity, reporting channel, tracing, and the single canonical execution envelope.
+///     (MAF: Microsoft Agent Framework). Encodes the executor invariants that would otherwise be
+///     duplicated executor-by-executor: identity, reporting channel, tracing, and the single
+///     canonical execution envelope.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -32,26 +33,23 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///         and defines <b>no</b> <c>ConfigureProtocol</c> implementation. The MAF source generator
 ///         emits <c>ConfigureProtocol</c> per leaf class and chains through the inheritance chain
 ///         only when an intermediate type declares one; with none declared, leaf generation is
-///         byte-for-byte the same as under the old copy-paste convention, so the
-///         <c>[MessageHandler]</c> / <c>[YieldsOutput]</c> / <c>[SendsMessage]</c> route
-///         attributes keep doing their compile-time validation work unchanged.
+///         unchanged, so the <c>[MessageHandler]</c> / <c>[YieldsOutput]</c> /
+///         <c>[SendsMessage]</c> route attributes keep doing their compile-time validation work.
 ///     </para>
 ///     <para>
 ///         <b>Leaves stay partial, sealed and handler-owning.</b> Derived executors keep the
 ///         <c>partial</c> keyword (required by the generator), declare their own
 ///         <c>[MessageHandler]</c> methods, and express variable behavior only — identity,
-///         reporting, tracing, and envelope semantics are supplied here.
+///         reporting, tracing, and egress semantics are supplied here.
 ///     </para>
 ///     <para>
-///         <b>The envelope.</b> Call the result-returning envelope
-///         (<c>RunAsync&lt;TInput, TResult&gt;</c>) or the void envelope
-///         (<c>RunAsync&lt;TInput&gt;</c>) from inside the handler body. The envelope
-///         provides, in order: invocation span (<c>.begin</c>), handler span
-///         (<c>.handle</c>, closed by <c>.end</c> on every exit path), start reporting,
-///         null-input validation, cooperative cancellation propagation
-///         (<see cref="OperationCanceledException" /> is never swallowed), exception reporting,
-///         user-visible fallback yield, and terminal fallback result. Handlers never implement
-///         any of these concerns themselves.
+///         <b>Egress is the envelope's job.</b> Handlers return a <see cref="StepOutcome{T}" />.
+///         The envelope, and only the envelope, crosses the graph: a
+///         <see cref="StepOutcome{T}.Continue" /> outcome sends its payload along the executor's
+///         edges; a <see cref="StepOutcome{T}.Halt" /> outcome sends nothing. Faults, timeouts and
+///         null input always resolve to a halt, so operator-facing text can never be routed as work.
+///         Reporting, tracing, null validation and cooperative cancellation propagation all live
+///         here so handlers never implement them.
 ///     </para>
 /// </remarks>
 public abstract class SentinelExecutorBase : Executor
@@ -60,14 +58,14 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SentinelExecutorBase" /> class.
+    ///     Initializes a new instance of the <see cref="SentinelExecutorBase" /> class using the
+    ///     canonical explicit-egress policy.
     /// </summary>
     /// <param name="id">The unique executor identifier; also the tracing and reporting name.</param>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    protected SentinelExecutorBase(string id, ISystemReporter reporter) : base(id)
+    protected SentinelExecutorBase(string id, ISystemReporter reporter) : this(id, reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
-        Reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
     }
 
 
@@ -83,7 +81,7 @@ public abstract class SentinelExecutorBase : Executor
     /// </summary>
     /// <param name="id">The unique executor identifier; also the tracing and reporting name.</param>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
-    /// <param name="options">The executor output policy, e.g. <see cref="ExecutorOutputPolicy.CreateExplicitYieldsOnly" />.</param>
+    /// <param name="options">The executor output policy.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
     protected SentinelExecutorBase(string id, ISystemReporter reporter, ExecutorOptions options) : base(id, options)
     {
@@ -97,37 +95,11 @@ public abstract class SentinelExecutorBase : Executor
 
 
 
-    /// <summary>User-visible notice yielded when the inbound message is <see langword="null" />.</summary>
-    private string NullInputNotice
-    {
-        get => $"⚠️ {Id} received a null input; nothing was processed.";
-    }
-
-    /// <summary>The system reporting channel. Never <see langword="null" /> after construction.</summary>
+    /// <summary>
+    ///     Gets the system reporting channel. Never <see langword="null" /> after construction.
+    /// </summary>
     protected ISystemReporter Reporter { get; }
 
-    /// <summary>User-visible notice yielded when the handler body exceeds its per-call budget.</summary>
-    private string TimeoutNotice
-    {
-        get => $"⚠️ {Id}: the call timed out; returning a fallback result.";
-    }
-
-    /// <summary>Reporter text for a timed-out handler body — a hung call, never a cancellation.</summary>
-    private string TimeoutReport
-    {
-        get => $"[{Id}] The handler did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung call).";
-    }
-
-
-
-
-
-
-
-
-    /// <summary>User-visible notice yielded when the handler body faults with an unexpected exception.</summary>
-    private string FaultNotice(Exception exception) => $"⚠️ An internal error occurred in {Id}: {exception.Message}";
-
 
 
 
@@ -136,16 +108,12 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     Handles a null input uniformly: reports why the run halts, yields the canonical
-    ///     null-input notice, and returns the caller's fallback value. This is the single
-    ///     place the null-input invariant is expressed for both envelope variants.
+    ///     Reports terminal completion once per handler body invocation.
     /// </summary>
-    private async ValueTask<TResult> NullInputFallbackAsync<TResult>(IWorkflowContext context, Func<FallbackReason, TResult> createFallback, CancellationToken cancellationToken)
+    /// <param name="sent">The payload that crossed the graph, or <see langword="null" /> when the step halted.</param>
+    private void ReportCompleted(object? sent)
     {
-        Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
-        await YieldErrorNoticeAsync(context, NullInputNotice, cancellationToken).ConfigureAwait(false);
-
-        return createFallback(FallbackReason.NullInput);
+        Reporter.ReportInfo(sent is null ? $"[{Id}] Completed successfully. Step halted; nothing was sent." : $"[{Id}] Completed successfully. Sent: {sent.GetType().Name}.");
     }
 
 
@@ -154,18 +122,11 @@ public abstract class SentinelExecutorBase : Executor
 
 
 
-
-    /// <summary>
-    ///     Reports terminal completion once per successful handler body, naming the output type
-    ///     when the body produced one (void handlers produce no result).
-    /// </summary>
-    /// <param name="result">The body's result, or <see langword="null" /> when the handler produced none.</param>
-    private void ReportCompleted(object? result) => Reporter.ReportInfo(result is null ? $"[{Id}] Completed successfully." : $"[{Id}] Completed successfully. Output type: {result.GetType().Name}.");
 
     /// <summary>
     ///     Builds the structured fault record: what failed, where, with which exception. The file
-    ///     log renders only the report message, so the stack trace is embedded here to reach it;
-    ///     the exception object still rides alongside for publishers that render exceptions.
+    ///     log renders only the report message, so the stack trace is embedded here to reach it; the
+    ///     exception object still rides alongside for publishers that render exceptions.
     /// </summary>
     /// <param name="ex">The exception that ended the handler body.</param>
     /// <returns>The multi-line fault record.</returns>
@@ -188,27 +149,28 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     The handler execution envelope. Wraps one handler invocation with the full canonical
-    ///     executor scaffolding and delegates the body to <paramref name="handlerBody" />.
+    ///     The handler execution envelope. Wraps one handler invocation with the canonical executor
+    ///     scaffolding, performs the outcome's egress, and returns the payload that crossed the graph.
     /// </summary>
     /// <typeparam name="TInput">The handler's input message type.</typeparam>
-    /// <typeparam name="TResult">The handler's result type.</typeparam>
+    /// <typeparam name="TResult">The handler's outbound payload type.</typeparam>
     /// <param name="input">The inbound message or <see langword="null" />.</param>
-    /// <param name="context">The workflow context for yielding and shared-state access.</param>
-    /// <param name="handlerBody">The executor's variable behavior; invoked only for non-null input.</param>
-    /// <param name="createFallback">
-    ///     Produces the terminal result returned when input is null or the body faults.
-    ///     The user-visible error notice is yielded by the envelope; this factory only
-    ///     produces the in-graph return value.
-    /// </param>
+    /// <param name="context">The workflow context for sending, yielding and shared-state access.</param>
+    /// <param name="handlerBody">The executor's behaviour. Returns the outcome; performs no egress itself.</param>
+    /// <param name="haltNotice">The operator-visible notice yielded when input is null, the body times out, or the body faults.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The body's result, or the fallback result on null input or fault.</returns>
+    /// <returns>
+    ///     The payload sent on a continue outcome, or <see langword="default" /> on a halt. The return value
+    ///     is retained so handler signatures stay stable; MAF neither sends nor yields it (auto-send and
+    ///     auto-yield are both disabled for every Sentinel executor).
+    /// </returns>
     /// <remarks>
     ///     <see cref="TimeoutException" /> and <see cref="OperationCanceledException" /> are treated
-    ///     distinctly: cancellation propagates, agent-call timeouts surface as reported
-    ///     fallbacks so the run stays alive and visible.
+    ///     distinctly: cancellation propagates, while a timeout is reported and halts the step so the
+    ///     run stays alive and visible. A step that halts never sends, which keeps fallback text out of
+    ///     the graph.
     /// </remarks>
-    protected async ValueTask<TResult> RunAsync<TInput, TResult>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask<TResult>> handlerBody, Func<FallbackReason, TResult> createFallback, CancellationToken cancellationToken)
+    protected async ValueTask<TResult?> RunAsync<TInput, TResult>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask<StepOutcome<TResult>>> handlerBody, string haltNotice, CancellationToken cancellationToken)
     {
         ExecutorActivity.Begin(Id);
         using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Id);
@@ -218,24 +180,44 @@ public abstract class SentinelExecutorBase : Executor
         // --- Null validation: fail-safe before any domain logic runs ---
         if (input is null)
         {
-            return await NullInputFallbackAsync(context, createFallback, cancellationToken).ConfigureAwait(false);
+            Reporter.ReportError($"[{Id}] Input message was null. Halting without domain processing.");
+            await HaltAsync(context, haltNotice, cancellationToken).ConfigureAwait(false);
+            ReportCompleted(null);
+            return default;
         }
 
         try
         {
-            TResult result = await handlerBody(context, cancellationToken).ConfigureAwait(false);
+            StepOutcome<TResult> outcome = await handlerBody(context, cancellationToken).ConfigureAwait(false);
 
-            ReportCompleted(result);
+            if (!outcome.IsContinue)
+            {
+                // A halt yields its own notice, if any, and sends nothing.
+                await HaltAsync(context, outcome.Notice, cancellationToken).ConfigureAwait(false);
+                ReportCompleted(null);
+                return default;
+            }
 
-            return result;
+            TResult payload = outcome.Payload!;
+
+            // The envelope owns the crossing: exactly one send per continue outcome.
+            await context.SendMessageAsync(payload, cancellationToken).ConfigureAwait(false);
+
+            if (outcome.Notice is not null)
+            {
+                await HaltAsync(context, outcome.Notice, cancellationToken).ConfigureAwait(false);
+            }
+
+            ReportCompleted(payload);
+            return payload;
         }
         catch (TimeoutException timeoutEx)
         {
             // The per-call agent budget expired — a hung agent call, not a cancellation.
-            // Report it and return the fallback so the run stays alive and visible.
-            Reporter.ReportError(TimeoutReport, timeoutEx);
-            await YieldErrorNoticeAsync(context, TimeoutNotice, cancellationToken).ConfigureAwait(false);
-            return createFallback(FallbackReason.Timeout);
+            Reporter.ReportError($"[{Id}] The handler did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute per-call budget (hung call).", timeoutEx);
+            await HaltAsync(context, haltNotice, cancellationToken).ConfigureAwait(false);
+            ReportCompleted(null);
+            return default;
         }
         catch (OperationCanceledException)
         {
@@ -246,8 +228,9 @@ public abstract class SentinelExecutorBase : Executor
         catch (Exception ex)
         {
             Reporter.ReportError(BuildFaultReport(ex), ex);
-            await YieldErrorNoticeAsync(context, FaultNotice(ex), cancellationToken).ConfigureAwait(false);
-            return createFallback(FallbackReason.Fault);
+            await HaltAsync(context, haltNotice, cancellationToken).ConfigureAwait(false);
+            ReportCompleted(null);
+            return default;
         }
     }
 
@@ -259,23 +242,19 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     Void-result variant of the handler execution envelope for handlers that produce no
-    ///     in-graph return value. Delegates to the result-returning envelope with a discarded
-    ///     fallback so every scaffolding invariant is implemented exactly once.
+    ///     Void-result variant of the handler execution envelope for handlers that never continue the graph
+    ///     with a payload type of their own.
     /// </summary>
     /// <typeparam name="TInput">The handler's input message type.</typeparam>
     /// <param name="input">The inbound message or <see langword="null" />.</param>
-    /// <param name="context">The workflow context for yielding and shared-state access.</param>
-    /// <param name="handlerBody">The executor's variable behavior; invoked only for non-null input.</param>
+    /// <param name="context">The workflow context for sending, yielding and shared-state access.</param>
+    /// <param name="handlerBody">The executor's behaviour. Returns the outcome; performs no egress itself.</param>
+    /// <param name="haltNotice">The operator-visible notice yielded when input is null, the body times out, or the body faults.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    protected async ValueTask RunAsync<TInput>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask> handlerBody, CancellationToken cancellationToken)
+    /// <returns>A task representing the asynchronous operation.</returns>
+    protected async ValueTask RunAsync<TInput>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask<StepOutcome<object?>>> handlerBody, string haltNotice, CancellationToken cancellationToken)
     {
-        await RunAsync<TInput, object?>(input, context, async (ctx, ct) =>
-                {
-                    await handlerBody(ctx, ct).ConfigureAwait(false);
-                    return null!;
-                }, static _ => null!, cancellationToken)
-                .ConfigureAwait(false);
+        await RunAsync<TInput, object?>(input, context, handlerBody, haltNotice, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -286,11 +265,23 @@ public abstract class SentinelExecutorBase : Executor
 
 
     /// <summary>
-    ///     Yields a single user-visible error notice through the explicit-yield channel.
-    ///     Yield failure never fails the handler: reporting already captured the underlying error.
+    ///     Applies the halt path: yields the notice when present and never sends.
     /// </summary>
-    private async ValueTask YieldErrorNoticeAsync(IWorkflowContext context, string notice, CancellationToken cancellationToken)
+    /// <param name="context">The workflow context.</param>
+    /// <param name="notice">The notice text, or <see langword="null" /> to yield nothing.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    /// <remarks>
+    ///     A yield failure is reported at warning severity and never fails the step; real cancellation
+    ///     still propagates.
+    /// </remarks>
+    private async ValueTask HaltAsync(IWorkflowContext context, string? notice, CancellationToken cancellationToken)
     {
+        if (notice is null)
+        {
+            return;
+        }
+
         try
         {
             await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, notice), cancellationToken).ConfigureAwait(false);
@@ -310,20 +301,4 @@ public abstract class SentinelExecutorBase : Executor
 
 
 
-
-
-
-
-    /// <summary>Reasons the envelope can produce a fallback result.</summary>
-    public enum FallbackReason
-    {
-        /// <summary>The inbound message was <see langword="null" />.</summary>
-        NullInput,
-
-        /// <summary>The handler body exceeded the per-call agent budget.</summary>
-        Timeout,
-
-        /// <summary>The handler body faulted with an unexpected exception.</summary>
-        Fault
-    }
 }

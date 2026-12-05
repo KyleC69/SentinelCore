@@ -38,7 +38,6 @@ public static class ExecutorRegistrations
     {
         services.AddTransient<ProvenanceGateExecutor>();
         services.AddTransient<NewCaseExecutor>();
-        services.AddTransient<MoreInformationExecutor>();
         services.AddTransient<PatternCheckExecutor>();
         services.AddTransient<SafetyExecutor>();
         services.AddTransient<DirectAnswerExecutor>();

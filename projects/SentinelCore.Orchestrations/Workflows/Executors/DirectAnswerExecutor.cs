@@ -31,6 +31,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     AgentResponse and yields the resulting text to the workflow via IWorkflowContext.YieldOutputAsync.
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
+[SendsMessage(typeof(ChatMessage))]
 public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 {
     private readonly AIAgent _agent;
@@ -49,7 +50,7 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
     /// <param name="agent">Model-backed AIAgent used to generate the answer for the workflow step.</param>
     /// <param name="session">The persistent agent session for conversational consistency.</param>
     /// <param name="reporter">ISystemReporter used to emit informational and error reports during execution.</param>
-    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         // Instance of TheCore agent used to generate answers for the workflow step. Must be non-null.
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
@@ -67,29 +68,39 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 
     /// <summary>
     ///     Main executor entry point called by the MAF dispatcher. The canonical executor
-    ///     scaffolding (tracing, reporting, null validation, cancellation propagation, and
-    ///     fallback semantics) is supplied by the <see cref="SentinelExecutorBase" /> envelope;
-    ///     domain logic lives in <see cref="ProcessMessageAsync" />.
+    ///     scaffolding (tracing, reporting, null validation, cancellation propagation) and all egress
+    ///     are supplied by the <see cref="SentinelExecutorBase" /> envelope; domain logic lives in
+    ///     <see cref="ResolvePrompt" /> and <see cref="AnswerAsync" />.
     /// </summary>
     /// <param name="input">The <see cref="ChatMessage" /> containing the prompt for the agent.</param>
     /// <param name="context">The <see cref="IWorkflowContext" /> for yielding output.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The agent's answer, or a user-visible fallback message on failure.</returns>
+    /// <returns>The agent's answer, or <see langword="null" /> when the answer could not be produced.</returns>
     /// <exception cref="OperationCanceledException">Re-thrown when execution is cancelled so cancellation propagates.</exception>
-    /// <remarks>
-    ///     On a null agent response or an execution failure the executor yields a user-visible
-    ///     fallback message and returns early; it never falls through to a null response dereference.
-    /// </remarks>
     [MessageHandler]
-    public ValueTask<ChatMessage?> HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage?>(input, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ChatMessage>(input, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
-            ChatMessage answer = await ProcessMessageAsync(input!, ctx, ct).ConfigureAwait(false);
+            string prompt = await ResolvePromptAsync(input!, ctx, ct).ConfigureAwait(false);
 
-            return answer;
-        }, reason => new ChatMessage(ChatRole.Assistant, reason == FallbackReason.NullInput ? "I am unable to process your request due to missing information." : reason == FallbackReason.Timeout ? "The request took too long and was answered with a fallback response." : "An error occurred while processing your request."), cancellationToken);
+            if (string.IsNullOrWhiteSpace(prompt))
+            {
+                Reporter.ReportWarning($"[{Id}] had no prompt on the message or in shared state.");
+                return StepOutcome<ChatMessage>.Halt("I am unable to provide a response at this time.");
+            }
+
+            ChatMessage answer = await AnswerAsync(prompt, input!, ctx, ct).ConfigureAwait(false);
+
+            if (answer.Text.Length == 0)
+            {
+                return StepOutcome<ChatMessage>.Halt("I am unable to provide a response at this time.");
+            }
+
+            // The answer is both the operator-visible notice and the payload; it is never emitted twice.
+            return StepOutcome<ChatMessage>.Continue(answer, answer.Text);
+        }, "⚠️ An error occurred while processing your request.", cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -100,18 +111,17 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Core processing logic: answers the message passed to this executor. The message text is
-    ///     the prompt; shared-state <see cref="WorkFlowStateKeys.PROMPT" /> is only a fallback for
-    ///     messages that arrive without body text. The agent's answer is yielded to the workflow
-    ///     so the UI receives it.
+    ///     Resolves the prompt to answer: the message text when present, otherwise the validated prompt
+    ///     retained in shared state.
     /// </summary>
-    /// <param name="input">The message passed to this executor; its text is the prompt to answer.</param>
-    /// <param name="context">The workflow context for shared-state reads and output yielding.</param>
+    /// <param name="input">The message passed to this executor.</param>
+    /// <param name="context">The workflow context for shared-state reads.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The agent's answer, or a user-visible fallback message.</returns>
-    private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
+    /// <returns>The resolved prompt, or an empty string when none is available.</returns>
+    private async ValueTask<string> ResolvePromptAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        string prompt = !string.IsNullOrEmpty(input.Text) ? input.Text : string.Empty;
+        string prompt = input.Text;
+
         if (string.IsNullOrWhiteSpace(prompt))
         {
             ChatMessage? storedPrompt = await context.ReadStateAsync<ChatMessage>(WorkFlowStateKeys.PROMPT, "SharedState", cancellationToken).ConfigureAwait(false);
@@ -120,16 +130,26 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 
         Reporter.ReportInfo($"[{Id}] Prompt resolved. Length: {prompt.Length}");
 
-        if (string.IsNullOrWhiteSpace(prompt))
-        {
-            Reporter.ReportWarning($"[{Id}] had no prompt on the message or in shared state.");
-            return await YieldFallbackAsync(context, "I am unable to provide a response at this time.", cancellationToken).ConfigureAwait(false);
-        }
+        return prompt;
+    }
 
-        /*
-         * Need to change prompts and logic for spawning of tech agents.
-         *
-         */
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Invokes the Core agent for a direct answer.
+    /// </summary>
+    /// <param name="prompt">The resolved prompt.</param>
+    /// <param name="input">The message the answer is derived from; carries the conversation stamp.</param>
+    /// <param name="context">The workflow context for progress markers.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The agent's answer, or a message with empty text when the agent produced none.</returns>
+    private async ValueTask<ChatMessage> AnswerAsync(string prompt, ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
+    {
         List<ChatMessage> instructions =
         [
                 new(ChatRole.System, AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S),
@@ -147,34 +167,21 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
         if (string.IsNullOrWhiteSpace(agResponse.Text))
         {
             Reporter.ReportWarning($"[{Id}] agent returned an empty response.");
-            return await YieldFallbackAsync(context, "I am unable to provide a response at this time.", cancellationToken).ConfigureAwait(false);
+            return new ChatMessage(ChatRole.Assistant, string.Empty);
         }
 
-        // --- Success path: yield the agent's answer to the workflow context and return it ---
         ChatMessage result = new(ChatRole.Assistant, agResponse.Text);
-        await context.YieldOutputAsync(result, cancellationToken).ConfigureAwait(false);
+
+        // Preserve the conversation stamp so the answer traces back to the message it answered.
+        if (input.AdditionalProperties is { Count: > 0 } properties)
+        {
+            foreach (KeyValuePair<string, object?> property in properties)
+            {
+                result.AdditionalProperties ??= new();
+                result.AdditionalProperties[property.Key] = property.Value;
+            }
+        }
+
         return result;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Yields a user-visible fallback <see cref="ChatMessage" /> to the workflow and returns it,
-    ///     so every failure path reports and returns the same way instead of throwing past the boundary.
-    /// </summary>
-    /// <param name="context">The workflow context for output yielding.</param>
-    /// <param name="message">The user-visible fallback text.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The fallback message that was yielded.</returns>
-    private async ValueTask<ChatMessage> YieldFallbackAsync(IWorkflowContext context, string message, CancellationToken cancellationToken)
-    {
-        ChatMessage fallback = new(ChatRole.Assistant, message);
-        await context.YieldOutputAsync(fallback, cancellationToken).ConfigureAwait(false);
-        return fallback;
     }
 }

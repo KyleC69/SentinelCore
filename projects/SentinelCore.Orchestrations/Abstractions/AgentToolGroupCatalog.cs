@@ -28,6 +28,12 @@ namespace SentinelCore.Orchestrations.Abstractions;
 ///         that no group claims is suspect: it is reported as an error, is excluded from every grouping and from
 ///         resolution by name, and is therefore unreachable.
 ///     </para>
+///     <para>
+///         The name carried by <see cref="AllAlias" /> is a reserved alias, not a group: wherever a list of
+///         group names is resolved — a preset's tool groups or the spawn-agent groups argument — the alias
+///         expands to every registered group. It owns no prefix and is never a member of <see cref="All" /> or
+///         <see cref="Names" />, so the partition above stays exact.
+///     </para>
 /// </remarks>
 public static class AgentToolGroupCatalog
 {
@@ -172,6 +178,44 @@ public static class AgentToolGroupCatalog
 
 
     /// <summary>
+    ///     The reserved group-name alias that selects every registered group wherever a list of group names is
+    ///     resolved.
+    /// </summary>
+    /// <remarks>
+    ///     The alias is deliberately not a registered group: an <see cref="AgentToolGroup" /> derives its prefix
+    ///     from its name, so a group named 'All' would own the <c>sc_all_</c> prefix and claim tools named
+    ///     <c>sc_all_…</c> instead of every tool. The alias therefore exists only at name resolution:
+    ///     <see cref="Resolve" /> expands it to every registered group, which keeps the group-list path
+    ///     equivalent to the prefix-based catch-all and excludes uncategorized and suspect tools exactly as the
+    ///     partition requires.
+    /// </remarks>
+    public const string AllAlias = "All";
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Determines whether the supplied name is the reserved <see cref="AllAlias" /> alias.
+    /// </summary>
+    /// <param name="name">The group name to test.</param>
+    /// <returns><c>true</c> when the name names the alias, ignoring casing and surrounding whitespace; otherwise <c>false</c>.</returns>
+    public static bool IsAllAlias(string? name)
+    {
+        return string.Equals(name?.Trim(), AllAlias, StringComparison.OrdinalIgnoreCase);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Finds a tool group by name.
     /// </summary>
     /// <param name="name">The case-insensitive group name to find.</param>
@@ -194,11 +238,17 @@ public static class AgentToolGroupCatalog
     /// <param name="name">The case-insensitive group name to find.</param>
     /// <returns>The matching group.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when no group carries the supplied name. A preset or call site that names an unknown group is a
-    ///     configuration defect and must be corrected, so this never degrades to a warning.
+    ///     Thrown when no group carries the supplied name, or when the name is the reserved
+    ///     <see cref="AllAlias" /> alias, which is not itself a group. A preset or call site that names an
+    ///     unknown group is a configuration defect and must be corrected, so this never degrades to a warning.
     /// </exception>
     public static AgentToolGroup FindRequired(string? name)
     {
+        if (IsAllAlias(name))
+        {
+            throw new InvalidOperationException($"'{AllAlias}' is the reserved alias that selects every registered group wherever a list of group names is resolved; it is not itself a group. Resolve a group-name list with {nameof(Resolve)}, or name one of the registered groups: {string.Join(", ", Names)}.");
+        }
+
         AgentToolGroup? group = Find(name);
 
         if (group is null)
@@ -207,6 +257,51 @@ public static class AgentToolGroupCatalog
         }
 
         return group;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Resolves a list of group names to groups, expanding the reserved <see cref="AllAlias" /> alias to
+    ///     every registered group.
+    /// </summary>
+    /// <param name="names">The case-insensitive group names to resolve. The <see cref="AllAlias" /> alias is accepted.</param>
+    /// <returns>The resolved groups in first-occurrence order, without duplicates.</returns>
+    /// <remarks>
+    ///     This is the single resolution entry point for every call site that accepts a list of group names, such
+    ///     as a preset's tool groups or the spawn-agent groups argument. An unknown name is a configuration
+    ///     defect and throws rather than resolving to an empty set.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="names" /> is <c>null</c>.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a name is neither a registered group nor the alias.</exception>
+    public static IReadOnlyList<AgentToolGroup> Resolve(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+
+        Dictionary<string, AgentToolGroup> resolved = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string name in names)
+        {
+            if (IsAllAlias(name))
+            {
+                foreach (AgentToolGroup group in All)
+                {
+                    _ = resolved.TryAdd(group.Name, group);
+                }
+
+                continue;
+            }
+
+            AgentToolGroup resolvedGroup = FindRequired(name);
+            _ = resolved.TryAdd(resolvedGroup.Name, resolvedGroup);
+        }
+
+        return [.. resolved.Values];
     }
 
 

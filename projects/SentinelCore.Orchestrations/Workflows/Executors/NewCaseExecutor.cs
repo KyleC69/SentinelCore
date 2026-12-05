@@ -9,6 +9,7 @@
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts.Contracts;
 
 
 
@@ -26,7 +27,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Each step is focused, clean, and deliberate — clear separation enforced.
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
-[YieldsOutput(typeof(string))]
+[SendsMessage(typeof(ClassificationRequest))]
 public sealed partial class NewCaseExecutor : SentinelExecutorBase
 {
     private readonly ICaseFlowEngine _caseEng;
@@ -43,7 +44,7 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     /// </summary>
     /// <param name="caseEng">The case flow engine for case lifecycle operations.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public NewCaseExecutor(ICaseFlowEngine caseEng, ISystemReporter reporter) : base("CreateNewCase", reporter, ExecutorOutputPolicy.CreateExplicitYieldsOnly())
+    public NewCaseExecutor(ICaseFlowEngine caseEng, ISystemReporter reporter) : base("CreateNewCase", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
     {
         _caseEng = caseEng ?? throw new ArgumentNullException(nameof(caseEng));
     }
@@ -56,35 +57,40 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Handles the creation of a new case from a signal. Tracing, reporting, null
-    ///     validation, cancellation propagation, and fault fallbacks are owned by the
+    ///     Handles the creation of a new case from a signal. Tracing, reporting, null validation,
+    ///     cancellation propagation, and fault handling are owned by the
     ///     <see cref="SentinelExecutorBase" /> envelope.
     /// </summary>
     /// <param name="message">The signal hypothesis to create a case for.</param>
     /// <param name="context">The workflow context providing shared state.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The original hypothesis, passed through after case creation.</returns>
+    /// <returns>
+    ///     The classified signal handoff, or <see langword="null" /> when the case could not be created. The
+    ///     status line is yielded to the operator and is never routed.
+    /// </returns>
     [MessageHandler]
-    public ValueTask<ChatMessage> HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        return this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
+        await this.RunAsync<ChatMessage?, ClassificationRequest>(message, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
             ChatMessage inbound = message!;
 
-            Case? created = await ProcessCaseAsync(inbound, ctx, ct).ConfigureAwait(false);
+            int? created = await ProcessCaseAsync(inbound, ct).ConfigureAwait(false);
 
-            if (created is not null)
+            if (created is not { } caseId)
             {
-                Reporter.ReportInfo($"New case generation completed for case ID: {created.Id}.");
+                return StepOutcome<ClassificationRequest>.Halt("⚠️ The case could not be created, so the signal was not classified.");
             }
 
-            // Under the explicit-yields policy the handler result is not auto-yielded:
-            // surface the hypothesis to the UI explicitly, then pass it onward unchanged.
-            await ctx.YieldOutputAsync(inbound, ct).ConfigureAwait(false);
+            Reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
 
-            return inbound;
-        }, fallback => fallback == FallbackReason.NullInput ? new ChatMessage(ChatRole.Assistant, "No signal was supplied, so no case could be created.") : message!, cancellationToken);
+            // A status line is operator information, so it is yielded, never sent along the edge.
+            string status = $"New case created with ID: {caseId}.";
+
+            // Exactly one routable payload leaves this executor: the typed classification handoff.
+            return StepOutcome<ClassificationRequest>.Continue(new ClassificationRequest(inbound, caseId), status);
+        }, "⚠️ The case could not be created, so the signal was not classified.", cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -95,19 +101,21 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Core processing logic: creates a new case and publishes the CaseId to context.
+    ///     Core processing logic: creates a new case and publishes the case id to shared state.
     /// </summary>
-    private async ValueTask<Case?> ProcessCaseAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    /// <param name="message">The signal that opens the case.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The assigned case id, or <see langword="null" /> when creation produced no case.</returns>
+    private async ValueTask<int?> ProcessCaseAsync(ChatMessage message, CancellationToken cancellationToken)
     {
         Reporter.ReportDebug("New case starting now.");
 
         Signal sig = new(message.Text, "UIPrompt");
 
+        // The engine assigns the identifier; no read-back is needed to publish it.
         int caseId = await _caseEng.CreateCaseAsync(sig, cancellationToken).ConfigureAwait(false);
         Reporter.ReportInfo($"Case created with ID: {caseId}.");
-        Case? caseFile = await _caseEng.GetCaseByIdAsync(caseId, cancellationToken).ConfigureAwait(false);
-        await context.QueueStateUpdateAsync(WorkFlowStateKeys.CASE_ID, caseFile?.Id, "SharedState", cancellationToken).ConfigureAwait(false);
 
-        return caseFile;
+        return caseId;
     }
 }
