@@ -105,6 +105,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
                 // WorkflowOutputEvent is reported like every other event here; only its formatted
                 // text is additionally returned for UI display below.
                 _reporter.ReportInfo(eventDetails);
+                // Send all workflow output to the UI for display, even if it's not a WorkflowOutputEvent.
             }
 
             // Return formatted text for UI display ONLY for intentionally yielded workflow output.
@@ -785,28 +786,28 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
         return evt switch
         {
-                WorkflowStartedEvent startedEvent => FormatWorkflowStartedEvent(startedEvent),
-                AgentResponseEvent responseEvent => FormatAgentResponseEvent(responseEvent),
-                AgentResponseUpdateEvent => null, // buffered; flushed on AgentResponseEvent or ExecutorCompletedEvent
-                SubworkflowErrorEvent subworkflowError => FormatSubWorkflowErrorEvent(subworkflowError),
-                SubworkflowWarningEvent subworkflowWarningEvent => FormatSubworkflowWarningEvent(subworkflowWarningEvent),
+            WorkflowStartedEvent startedEvent => FormatWorkflowStartedEvent(startedEvent),
+            AgentResponseEvent responseEvent => FormatAgentResponseEvent(responseEvent),
+            AgentResponseUpdateEvent => null, // buffered; flushed on AgentResponseEvent or ExecutorCompletedEvent
+            SubworkflowErrorEvent subworkflowError => FormatSubWorkflowErrorEvent(subworkflowError),
+            SubworkflowWarningEvent subworkflowWarningEvent => FormatSubworkflowWarningEvent(subworkflowWarningEvent),
 
-                ExecutorCompletedEvent completedEvent => FormatExecutorCompletedEvent(completedEvent),
-                WorkflowOutputEvent outputEvent => FormatWorkflowOutputEvent(outputEvent),
-                WorkflowErrorEvent errorEvent => FormatWorkflowErrorEvent(errorEvent),
-                ExecutorFailedEvent failedEvent => FormatExecutorFailedEvent(failedEvent),
-                WorkflowWarningEvent warningEvent => FormatWorkflowWarningEvent(warningEvent),
-                ExecutorInvokedEvent invokedEvent => FormatExecutorInvokedEvent(invokedEvent),
-                SuperStepCompletedEvent superStepCompletedEvent => FormatSuperStepCompletedEvent(superStepCompletedEvent),
-                SuperStepStartedEvent superStepStartedEvent => FormatSuperStepStartedEvent(superStepStartedEvent),
-                RequestInfoEvent requestInfoEvent => FormatRequestInfoEvent(requestInfoEvent),
-                MagenticPlanCreatedEvent magenticPlanCreatedEvent => FormatMagenticPlanCreatedEvent(magenticPlanCreatedEvent),
-                SuperStepEvent superStepEvent => FormatSuperStepEvent(superStepEvent),
-                ExecutorEvent executorEvent => FormatExecutorEvent(executorEvent),
-                MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent => FormatProgressLedger(magenticProgressLedgerUpdatedEvent),
-                MagenticReplannedEvent magenticReplannedEvent => FormatReplannedEvent(magenticReplannedEvent),
-                MagenticOrchestratorEvent magenticOrchestratorEvent => FormatOrchestratorEvent(magenticOrchestratorEvent),
-                _ => $"Unknown event type: {evt.GetType().Name}"
+            ExecutorCompletedEvent completedEvent => FormatExecutorCompletedEvent(completedEvent),
+            WorkflowOutputEvent outputEvent => FormatWorkflowOutputEvent(outputEvent),
+            WorkflowErrorEvent errorEvent => FormatWorkflowErrorEvent(errorEvent),
+            ExecutorFailedEvent failedEvent => FormatExecutorFailedEvent(failedEvent),
+            WorkflowWarningEvent warningEvent => FormatWorkflowWarningEvent(warningEvent),
+            ExecutorInvokedEvent invokedEvent => FormatExecutorInvokedEvent(invokedEvent),
+            SuperStepCompletedEvent superStepCompletedEvent => FormatSuperStepCompletedEvent(superStepCompletedEvent),
+            SuperStepStartedEvent superStepStartedEvent => FormatSuperStepStartedEvent(superStepStartedEvent),
+            RequestInfoEvent requestInfoEvent => FormatRequestInfoEvent(requestInfoEvent),
+            MagenticPlanCreatedEvent magenticPlanCreatedEvent => FormatMagenticPlanCreatedEvent(magenticPlanCreatedEvent),
+            SuperStepEvent superStepEvent => FormatSuperStepEvent(superStepEvent),
+            ExecutorEvent executorEvent => FormatExecutorEvent(executorEvent),
+            MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent => FormatProgressLedger(magenticProgressLedgerUpdatedEvent),
+            MagenticReplannedEvent magenticReplannedEvent => FormatReplannedEvent(magenticReplannedEvent),
+            MagenticOrchestratorEvent magenticOrchestratorEvent => FormatOrchestratorEvent(magenticOrchestratorEvent),
+            _ => $"Unknown event type: {evt.GetType().Name}"
         };
     }
 

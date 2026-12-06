@@ -2,10 +2,7 @@
 
 ## Related Constraint Documentation
 
-
 **IMPORTANT NOTE:** Agent Framework (MAF) repo has been taken down due to cyber attack on MS repositories. This message will change when it is back up. Until then , use the fork of the original repo at [https://github.com/kylec69/agent-framework](https://github.com/kylec69/agent-framework).
-
-
 
 Instructions for AI coding agents working in the Sentinel Core Platform Repository
 
@@ -28,17 +25,16 @@ Instructions for AI coding agents working in the Sentinel Core Platform Reposito
 
 ## Key Conventions
 
+- **Constraint integrity (non-negotiable)**: Agents must never create or edit agent customization files (`.copilot/instructions/*`, `.github/copilot-instructions.md`, `AGENTS.md`, skills, prompts, agents), design docs (`docs/`, `docs/ADR/`, `GLOSSARY.md`), or any design-pattern lock or drift-prevention document — except when the user explicitly asks for exactly that change in the current request. When implementing or refactoring per an existing instruction/design doc, follow it as written; if the requested work conflicts with it, STOP and alert the user that the work as requested would cause drift, and let the user decide whether to proceed, amend the doc via explicit instruction, or re-scope the work. Silently adjusting the documentation to fit the refactor is prohibited: the user must see the drift before it is recorded as accepted design.
 - **Command output capture**: When running large commands(eg. commands producing large results) or expensive commands, redirect output to a temp file first (e.g., `dotnet build --tl:off 2>&1 | Out-File $env:TEMP\build.log`), then analyze the file as needed. This avoids re-running expensive commands when the initial analysis misses something.
-- **XML docs**: Required for all methods and classes. Do not use    /// <inheritdoc />
+- **XML docs**: Required for all methods and classes. Do not use /// <inheritdoc />
 - **Async**: Use `Async` suffix for methods returning `Task`/`ValueTask`
 - **Private classes**: Should be `sealed` unless subclassed
 - **Nullability**: Ensure all new code is nullability annotated and warnings are enabled. Use `#nullable enable` at the top of each file.
 - **Config**: Read from environment variables with `UPPER_SNAKE_CASE` naming
-- **Tests**: Add Arrange/Act/Assert comments; use Moq only when absolutely necessary for mocking; test methods returning `Task`/`ValueTask` must use the `Async` suffix.
-- **Testing**: Tests should be written to be deterministic and also check for abnormal state changes. Adversarial tests should also be created. Use mocking frameworks to isolate dependencies and ensure consistent test results. They should be created to catch drift and state changes. Mocking should be used as little as possible and targeting 3rd party API only whenever possible.
+- **Tests**: Governed by the unit-testing instructions file (`.copilot/instructions/unit-testing.instructions.md`) — the single authority for all testing rules in this repository, including naming, mocking, structure, workflow sequencing, and the mandatory conflict escalation protocol.
 - **Attributes**: Use attributes to provide metadata and configuration for classes and methods. Avoid using attributes for logic or behavior.
 - **Exception handling**: Use try/catch blocks to handle exceptions and provide meaningful error messages. Use the "Throw" helper methods for argument validation and error propagation.
-
 
 ## Key Design Principles
 
@@ -53,17 +49,11 @@ When developing or reviewing code, do not introduce code that may violate establ
 
 This release is intended to be compatible with Windows 10 and .NET 10 Do Not install .NET 11 packages.
 
-
 ## Unit Testing
 
-Generate behavior-focused tests.
-
-Rules:
-- Test real code whenever possible.
-- **Mock only process boundaries and external systems.**
-- Avoid verifying implementation details.
-- Prefer state verification over interaction verification.
-- Tests must be readable in under 30 seconds.
-- The test setup should be smaller than the code under test.
-- Focus on observable outcomes.
-- Prioritize realistic failure cases.
+Behavior-focused tests are governed by the unit-testing instructions file
+(`.copilot/instructions/unit-testing.instructions.md`) — the single authority for every testing rule
+in this repository. Its core stance, restated for emphasis: tests validate the design and the
+intended functions; they never guide the design. When a test conflicts with production code, the
+conflict is escalated to the user — rewriting a test to make a change pass is prohibited. All
+structure, mocking, coverage, and workflow rules live in that file.

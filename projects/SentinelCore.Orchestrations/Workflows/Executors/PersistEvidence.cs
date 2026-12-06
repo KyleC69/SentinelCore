@@ -51,23 +51,29 @@ public sealed partial class PersistEvidence : SentinelExecutorBase
     /// <summary>
     ///     Handles evidence persistence. Tracing, reporting, null validation, and egress are owned by the
     ///     <see cref="SentinelExecutorBase" /> envelope; the body only implements the persistence behavior
-    ///     (currently a pass-through).
+    ///     (currently a pass-through that exposes the case attribution it now receives).
     /// </summary>
-    /// <param name="message">The synthesized evidence report produced by the sub-workflow.</param>
+    /// <param name="report">The case-attributed evidence report produced by the sub-workflow.</param>
     /// <param name="context">The workflow context for shared-state updates.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The input message, passed through unchanged (stub).</returns>
+    /// <returns>The report carrier, passed through unchanged (stub).</returns>
+    /// <remarks>
+    ///     The executor accepts <see cref="InvestigationReport" /> because that is what
+    ///     <see cref="SubWorkflowExecutor" /> emits (ADR-0003); MAF silently drops a message whose type no
+    ///     handler accepts. Case attribution arrives typed on the payload; the persistence implementation
+    ///     will consume <see cref="InvestigationReport.CaseId" />.
+    /// </remarks>
     [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask HandleInvestigationReportAsync(InvestigationReport? report, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
+        await this.RunAsync<InvestigationReport?, InvestigationReport>(report, context, (_, _) =>
         {
             // The envelope validated non-null input before invoking this body.
-            ChatMessage report = message!;
+            InvestigationReport attributedReport = report!;
 
-            Reporter.ReportInfo($"[{Id}] PersistEvidence stub — passing the evidence report through.");
+            Reporter.ReportInfo($"[{Id}] PersistEvidence stub — evidence report for case {attributedReport.CaseId} passed through.");
 
-            return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Continue(report));
+            return new ValueTask<StepOutcome<InvestigationReport>>(StepOutcome<InvestigationReport>.Continue(attributedReport));
         }, "⚠️ The evidence report could not be persisted.", cancellationToken).ConfigureAwait(false);
     }
 

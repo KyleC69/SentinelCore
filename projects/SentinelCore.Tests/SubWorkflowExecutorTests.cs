@@ -7,12 +7,14 @@
 
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Events;
+using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Workflows.Executors;
 
 
@@ -34,6 +36,8 @@ namespace SentinelCore.Tests;
 [TestClass]
 public sealed class SubWorkflowExecutorTests
 {
+    private const int CaseId = 4711;
+
     private const string ReportText = "FINAL GROUP REPORT: the disk controller is failing.";
 
 
@@ -162,24 +166,170 @@ public sealed class SubWorkflowExecutorTests
 
 
     /// <summary>
+    ///     A team that halts awaiting a request this host cannot answer must not route an empty report:
+    ///     under ADR-0003 the step halts with the escalation notice. The halt is a turn boundary, not a
+    ///     fault — the operator-visible notice is the escalation text, not the fault text.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60000)]
+    public async Task HandleMessageAsync_SubWorkflowHaltsAwaitingUnanswerableRequest_HaltsWithoutRoutingAnEmptyReport()
+    {
+        // Arrange
+        FunctionExecutor<ChatMessage> leaf = new(
+                "RequestingLeaf",
+                static (message, context, cancellationToken) => context.SendMessageAsync(message, cancellationToken),
+                sentMessageTypes: [typeof(ChatMessage)]);
+
+        RequestPort port = RequestPort.Create<ChatMessage, ChatMessage>("EvidenceApprovalPort");
+
+        FunctionExecutor<ChatMessage> sink = new("ReportSink", static (_, _, _) => default);
+
+        Workflow evidence = new WorkflowBuilder(leaf)
+                .AddEdge<ChatMessage>(leaf, port, null)
+                .AddEdge<ChatMessage>(port, sink, null)
+                .WithOutputFrom(sink)
+                .Build();
+
+        // Act
+        CapturingReporter reporter = new();
+
+        (List<string> notices, ChatMessage? sent) = await RunAdapterCapturingEgressAsync(evidence, "Investigate the disk controller fault.", reporter).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNotNull(sent, "A request the host cannot answer must not stop the investigation: the report must still be routed.");
+        Assert.IsFalse(
+                notices.Any(notice => notice.Contains("could not produce a report", StringComparison.Ordinal)),
+                "A halt awaiting a response is not a fault, so the executor must not halt the step.");
+        Assert.IsTrue(
+                reporter.Warnings.Any(warning => warning.Contains("EvidenceApprovalPort", StringComparison.Ordinal)),
+                "The report must name the request the team is still waiting on so the halt is diagnosable from the log.");
+    }
+
+
+
+
+    /// <summary>
+    ///     A participant turn that ends with a tool call the agent never executed halts the run on an external
+    ///     request; the adapter must not answer it, because this host supplies no responses, but it must still
+    ///     report the step and name the request so the stalled turn is diagnosable.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60000)]
+    public async Task HandleMessageAsync_SubWorkflowHaltsOnUnexecutedFunctionCall_LogsTheRequestAndDoesNotFault()
+    {
+        // Arrange
+        const string FunctionName = "microsoft_docs_search";
+
+        FunctionExecutor<ChatMessage> leaf = new(
+                "FunctionCallingLeaf",
+                static (_, context, cancellationToken) => context.SendMessageAsync(new FunctionCallContent("call-1", FunctionName), cancellationToken),
+                sentMessageTypes: [typeof(FunctionCallContent)]);
+
+        RequestPort port = RequestPort.Create<FunctionCallContent, FunctionResultContent>("FunctionCallPort");
+
+        FunctionExecutor<FunctionResultContent> responder = new(
+                "ToolResultSink",
+                static (_, context, cancellationToken) => context.YieldOutputAsync("FINAL GROUP REPORT: the package fault cannot be resolved from the documentation available.", cancellationToken),
+                outputTypes: [typeof(string)]);
+
+        Workflow evidence = new WorkflowBuilder(leaf)
+                .AddEdge<FunctionCallContent>(leaf, port, null)
+                .AddEdge<FunctionResultContent>(port, responder, null)
+                .WithOutputFrom(responder)
+                .Build();
+
+        CapturingReporter reporter = new();
+
+        // Act
+        (List<string> notices, ChatMessage? sent) = await RunAdapterCapturingEgressAsync(evidence, "Investigate the disk controller fault.", reporter).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNotNull(sent, "A halt awaiting a response is a turn boundary, so the step must still be reported.");
+        Assert.IsFalse(
+                notices.Any(notice => notice.Contains("could not produce a report", StringComparison.Ordinal)),
+                "A pending request is not a fault, so the executor must not halt the step.");
+        Assert.IsTrue(
+                reporter.Warnings.Any(warning => warning.Contains("FunctionCallPort", StringComparison.Ordinal)),
+                "The log must name the port the team is waiting on so the stalled turn can be identified.");
+        Assert.IsTrue(
+                reporter.Warnings.Any(warning => warning.Contains("FunctionCallContent", StringComparison.Ordinal)),
+                "The log must name the request shape, which is what distinguishes an unexecuted tool call from an approval.");
+    }
+
+
+
+
+    /// <summary>
     ///     The classifier must hand the objective over as its only outgoing message. A turn token emitted before
     ///     the objective starts the Magentic team on an empty task, so the objective never becomes the task.
     /// </summary>
+    /// <remarks>
+    ///     The assertion reads the executor's protocol descriptor rather than its route attributes: the descriptor
+    ///     is what MAF uses to decide whether a send is legal, and the route attributes are consumed at build time.
+    /// </remarks>
     [TestMethod]
-    public void SignalClassifierExecutor_MessageContract_SendsObjectiveWithoutTurnToken()
+    public void SignalClassifierExecutor_MessageContract_SendsAssignmentWithoutTurnToken()
     {
         // Arrange
-        Type[] sentTypes = typeof(SignalClassifierExecutor)
-                .GetCustomAttributes<SendsMessageAttribute>(inherit: true)
-                .Select(attribute => attribute.Type)
-                .ToArray();
+        SignalClassifierExecutor classifier = new(new UnusedClassificationService(), new SystemReporter(NullLoggerFactory.Instance, new SentinelCoreEvents()));
+
+        Type[] sentTypes = [.. classifier.DescribeProtocol().Sends];
 
         // Act + Assert
-        CollectionAssert.Contains(sentTypes, typeof(InvestigationObjective), "The classifier must send the validated objective to the investigation team.");
+        CollectionAssert.Contains(sentTypes, typeof(InvestigationAssignment), "The classifier must send the case-attributed assignment (ADR-0003) to the investigation team.");
         CollectionAssert.DoesNotContain(
                 sentTypes,
                 typeof(TurnToken),
                 "A turn token that arrives before the objective leaves MagenticTaskContext.Task empty for the whole run.");
+    }
+
+
+
+
+    /// <summary>
+    ///     A classification service the contract test never invokes.
+    /// </summary>
+    private sealed class UnusedClassificationService : IObjectiveClassificationService
+    {
+        public ValueTask<ClassificationOutcome> ClassifyAsync(ChatMessage signal, CancellationToken cancellationToken = default) =>
+                throw new NotSupportedException("The message contract test never classifies.");
+    }
+
+
+
+
+    /// <summary>
+    ///     Records what the adapter reports so a fault's text can be asserted instead of guessed at.
+    /// </summary>
+    private sealed class CapturingReporter : ISystemReporter
+    {
+        public List<string> Errors { get; } = [];
+
+        public List<string> Warnings { get; } = [];
+
+
+
+
+        public void ReportDebug(string message, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
+        {
+        }
+
+
+
+
+        public void ReportError(string message, Exception? ex = null, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0) => Errors.Add(message);
+
+
+
+
+        public void ReportInfo(string message, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0)
+        {
+        }
+
+
+
+
+        public void ReportWarning(string message, Exception? ex = null, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0) => Warnings.Add(message);
     }
 
 
@@ -225,18 +375,19 @@ public sealed class SubWorkflowExecutorTests
 
         ChatMessage? received = null;
 
-        FunctionExecutor<ChatMessage> sink = new("ReportSink", (message, _, _) =>
+        // The adapter emits a case-attributed report (ADR-0003); the sink unwraps the message payload.
+        FunctionExecutor<InvestigationReport> sink = new("ReportSink", (report, _, _) =>
         {
-            received = message;
+            received = report.Report;
             return default;
         });
 
         Workflow parent = new WorkflowBuilder(adapter)
-                .AddEdge<ChatMessage>(adapter, sink, null)
+                .AddEdge<InvestigationReport>(adapter, sink, null)
                 .WithOutputFrom(adapter)
                 .Build();
 
-        await using StreamingRun run = await InProcessExecution.RunStreamingAsync(parent, new ChatMessage(ChatRole.User, objective)).ConfigureAwait(false);
+        await using StreamingRun run = await InProcessExecution.RunStreamingAsync(parent, BuildAssignment(objective)).ConfigureAwait(false);
 
         await foreach (WorkflowEvent workflowEvent in run.WatchStreamAsync(false, CancellationToken.None))
         {
@@ -248,6 +399,19 @@ public sealed class SubWorkflowExecutorTests
         return received!;
     }
 
+    /// <summary>
+    ///     Builds the case-attributed assignment the classifier sends under ADR-0003 from an objective text.
+    /// </summary>
+    private static InvestigationAssignment BuildAssignment(string objective) =>
+            new(CaseId, new InvestigationObjective
+            {
+                OriginalSignal = objective,
+                SignalSummary = objective,
+                Source = "test",
+                SourceType = "test",
+                Severity = "high"
+            });
+
 
 
     /// <summary>
@@ -256,27 +420,29 @@ public sealed class SubWorkflowExecutorTests
     /// </summary>
     /// <param name="evidence">The sub-workflow the adapter is expected to drive.</param>
     /// <param name="objective">The objective message the classifier would normally send.</param>
+    /// <param name="reporter">The reporter the adapter reports through, or <see langword="null" /> for a silent one.</param>
     /// <returns>The yielded notices and the payload that reached the sink, if any.</returns>
-    private static async Task<(List<string> Notices, ChatMessage? Sent)> RunAdapterCapturingEgressAsync(Workflow evidence, string objective)
+    private static async Task<(List<string> Notices, ChatMessage? Sent)> RunAdapterCapturingEgressAsync(Workflow evidence, string objective, ISystemReporter? reporter = null)
     {
-        SystemReporter reporter = new(NullLoggerFactory.Instance, new SentinelCoreEvents());
+        reporter ??= new SystemReporter(NullLoggerFactory.Instance, new SentinelCoreEvents());
         SubWorkflowExecutor adapter = new(evidence, reporter);
 
         ChatMessage? received = null;
         List<string> notices = [];
 
-        FunctionExecutor<ChatMessage> sink = new("ReportSink", (message, _, _) =>
+        // The adapter emits a case-attributed report (ADR-0003); the sink unwraps the message payload.
+        FunctionExecutor<InvestigationReport> sink = new("ReportSink", (report, _, _) =>
         {
-            received = message;
+            received = report.Report;
             return default;
         });
 
         Workflow parent = new WorkflowBuilder(adapter)
-                .AddEdge<ChatMessage>(adapter, sink, null)
+                .AddEdge<InvestigationReport>(adapter, sink, null)
                 .WithOutputFrom(adapter)
                 .Build();
 
-        await using StreamingRun run = await InProcessExecution.RunStreamingAsync(parent, new ChatMessage(ChatRole.User, objective)).ConfigureAwait(false);
+        await using StreamingRun run = await InProcessExecution.RunStreamingAsync(parent, BuildAssignment(objective)).ConfigureAwait(false);
 
         await foreach (WorkflowEvent workflowEvent in run.WatchStreamAsync(false, CancellationToken.None))
         {

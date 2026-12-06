@@ -53,24 +53,20 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
     private readonly ISentinelAgentFactory _agentFactory;
 
-    private bool _agentInitialized;
-
-
     private AIAgent? _evidenceCollectorAgent;
-    private readonly ExecutorFactory _executorFactory;
+    private readonly IExecutorFactory _executorFactory;
     private AIAgent? _finalReportWriterAgent;
 
-    private readonly object _initLock = new();
-    private SemaphoreSlim _initializationGate = new(1, 1);
-    private volatile bool _isInitialized;
+    // One lifecycle gate (ADR-0002): it serializes initialization AND execution. The graph is a
+    // stateful singleton whose direct-answer branch owns a shared AgentSession, so concurrent runs
+    // would interleave transcripts; initialization reuses the same gate so lifecycle stays a single
+    // linear state machine (initialized flag → gate) instead of two competing mechanisms.
+    private SemaphoreSlim _lifecycleGate = new(1, 1);
+    private volatile bool _initialized;
 
     private AIAgent? _managerAgent;
     private AIAgent? _researcherAgent;
 
-
-
-    // Pre-created sub-workflow agents (initialized once via InitializeAsync)
-    private AIAgent? _safetyAgent;
     // Pre-created agents and sessions (initialized once via InitializeAsync)
 
 
@@ -95,8 +91,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <param name="agentFactory">
     ///     An instance of <see cref="ISentinelAgentFactory" /> used to create agents for the workflow.
     /// </param>
-    /// <param name="serviceProvider">
-    ///     An instance of <see cref="IServiceProvider" /> used to resolve service dependencies.
+    /// <param name="executorFactory">
+    ///     An instance of <see cref="IExecutorFactory" /> used to create the graph's non-agent executors.
     /// </param>
     /// <param name="loggerFactory">
     ///     An instance of <see cref="ILoggerFactory" /> used to create logger instances.
@@ -104,15 +100,15 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <exception cref="ArgumentNullException">
     ///     Thrown if any of the provided parameters are <c>null</c>.
     /// </exception>
-    public TheCoreWorkflow(ISystemReporter systemReporter, ISentinelAgentFactory agentFactory, IServiceProvider serviceProvider, ILoggerFactory loggerFactory) : base(systemReporter, loggerFactory)
+    public TheCoreWorkflow(ISystemReporter systemReporter, ISentinelAgentFactory agentFactory, IExecutorFactory executorFactory, ILoggerFactory loggerFactory) : base(systemReporter, loggerFactory)
     {
         Throw.IfNull(systemReporter);
         Throw.IfNull(agentFactory);
-        Throw.IfNull(serviceProvider);
+        Throw.IfNull(executorFactory);
         Throw.IfNull(loggerFactory);
 
         _agentFactory = agentFactory;
-        _executorFactory = new(serviceProvider);
+        _executorFactory = executorFactory;
     }
 
 
@@ -132,7 +128,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     ///     and escalation to human operators.
     /// </value>
     public string Description { get; } = """
-                                         TheCore is a multi-agent and non-agent workflow that starts with a set of safeties, classifies an incoming signal and routes it
+                                         TheCore workflow is the procedural heart of this application, a multi-agent and non-agent workflow that starts with a set of safeties, classifies an incoming signal and routes it
                                          to the appropriate executor based on the classification result. It demonstrates a structured approach
                                          to handling various scenarios, including investigation, direct answers, safety concerns, and escalation
                                          to human operators. The workflow is designed to ensure that each step is executed by the appropriate
@@ -173,6 +169,14 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // reported through the system reporter pipeline.
         WorkflowRunTracker runTracker = new(Name);
 
+        // Single-flight execution guard (ADR-0002): the graph is a stateful singleton whose
+        // direct-answer branch owns a shared AgentSession, so two concurrent runs would interleave
+        // transcripts. The gate is held for the whole run and released when enumeration ends
+        // (ownership transfers to the stream), or here on start failure.
+        await _lifecycleGate.WaitAsync(token).ConfigureAwait(false);
+
+        bool gateHeld = true;
+
         try
         {
             // Initialization is a precondition of this method, not a nullable-flow fact the
@@ -183,7 +187,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             CheckpointManager checkpointManager = CheckpointManager.CreateInMemory();
 
 
-            StreamingRun run = await InProcessExecution.RunStreamingAsync(theCoreWorkflow, input,checkpointManager, cancellationToken: executionCts.Token).AsTask().WaitAsync(RunStartupTimeout, executionCts.Token).ConfigureAwait(false);
+            StreamingRun run = await InProcessExecution.RunStreamingAsync(theCoreWorkflow, input, checkpointManager, cancellationToken: executionCts.Token).AsTask().WaitAsync(RunStartupTimeout, executionCts.Token).ConfigureAwait(false);
 
             // The workflow's executors receive the input directly from RunStreamingAsync, and no executor in
             // this graph accepts a TurnToken: agent turns happen inside handler bodies, and the one nested
@@ -192,12 +196,37 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
             // Return a stream that disposes the run (and the linked CTS) when enumeration ends, because
             // MAF keeps exclusive ownership of the cached workflow instance until the run is disposed.
-            return WatchWorkflowStreamAsync(run, runTracker, executionCts, token);
+            // Gate ownership transfers to the stream; the base template releases the gate in its
+            // terminal cleanup, after the CTS is disposed.
+            gateHeld = false;
+            return WatchRunStreamAsync(run, runTracker, executionCts, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The caller (or app shutdown) cancelled before the run started; cancellation propagates
+            // unchanged (executor-egress contract I6). Disposal is owned by the finally block.
+            throw;
+        }
+        catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
+        {
+            // Only the shared budgets (RunStartupTimeout / ExecutionTimeout) can cancel the linked source
+            // without the caller's token, so report the stall before surfacing a descriptive failure.
+            _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its startup or execution budget expired (stall cancellation)"), oce);
+            throw new SentinelCoreExecutionException("Failed to start the workflow within its budget.", oce);
         }
         catch (Exception ex)
         {
-            executionCts.Dispose();
+            // Disposal is owned by the finally block; the catch only enriches the failure.
             throw new SentinelCoreExecutionException("Failed to execute the workflow.", ex);
+        }
+        finally
+        {
+            if (gateHeld)
+            {
+                _lifecycleGate.Release();
+            }
+
+            executionCts.Dispose();
         }
     }
 
@@ -210,7 +239,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
     /// <summary>
     ///     Initializes agents and other resources required for workflow execution.
-    ///     Should be called once before any calls to <see cref="ExecuteAsync" />.
+    ///     Should be called once before any calls to <see cref="ExecuteStreamingAsync" />.
     ///     Idempotent: repeated calls after a successful initialization return immediately
     ///     without rebuilding agents, so callers (e.g. <see cref="OrchestrationControl" />)
     ///     may safely invoke this before every execution.
@@ -219,26 +248,39 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     [Experimental("MAAI001")]
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (_isInitialized)
+        if (_initialized)
         {
-            // Already initialized — nothing to do. This makes the method idempotent
-            // so per-send callers do not have to track initialization state themselves.
             return;
         }
 
-        lock (_initLock)
+        // One gate (ADR-0002): the volatile fast path above is a read-only hint; the gate is the
+        // authority. No second lock — the lifecycle is a single linear state machine.
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (_isInitialized)
+            if (_initialized)
             {
-                // Double-checked locking: another thread completed initialization
-                // while we waited for the lock.
                 return;
             }
 
+            await CreateAgentsAsync(cancellationToken).WaitAsync(AgentInitializationTimeout, cancellationToken).ConfigureAwait(false);
+
+            _initialized = true;
         }
-
-        await EnsureAgentInitializedAsync(cancellationToken);
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Caller cancellation is not an initialization failure, so it propagates without being reported.
+            throw;
+        }
+        catch (Exception e)
+        {
+            this.ReportExecutionFailure("Failed to initialize the core workflow agents.", e);
+            throw;
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
 
@@ -280,9 +322,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     ///     A fully configured <see cref="Workflow" /> instance representing the evidence gathering sub-workflow.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown if any of the required agents (_magManagerAgent, _windowsWorkerAgent1, _windowsWorkerAgent2,
-    ///     _windowsWorkerAgent3, or
-    ///     _windowsWorkerAgent4) are null.
+    ///     Thrown if any of the required agents (_managerAgent, _evidenceCollectorAgent, _adversarialAgent,
+    ///     _researcherAgent, or _finalReportWriterAgent) are null.
     /// </exception>
     [Experimental("MAAI001")]
     private Workflow BuildEvidenceGatheringSubWorkflow()
@@ -296,7 +337,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         MagenticPromptOverrides over = new() { FinalAnswerPrompt = Orchestrations.MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerFactsPrompt };
         //-------------------  Magentic Group workflow  -------------------
-        Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
+        var workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
                 .WithName("ForensicsInvestigationTeamWorkflow")
                 .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
                 .RequirePlanSignoff(false)
@@ -339,7 +380,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private async Task<Workflow> BuildWorkflow(CancellationToken cancellationToken)
     {
         Throw.IfNull(_theCoreAgent);
-        Throw.IfNull(_safetyAgent);
         Throw.IfNull(_theCoreSession);
 
         // ── Construct NON-Agent executors ────────────────────────────────────────────────────
@@ -355,7 +395,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Workflow evidenceGatheringWorkflow = BuildEvidenceGatheringSubWorkflow();
         SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter);
 
-        ExecutorBinding safetyAgentBinding = _safetyAgent.BindAsExecutor(true);
 
         // ── Create agent executors ─────────────────────────────────────────────────────────────
         // The Core agent with a persistent session serves the direct-answer branch only. The
@@ -369,7 +408,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // messages yield a user-visible notice and end here — they never reach a model.
         WorkflowBuilder builder = new(executors.ProvenanceGateExecutor);
 
-        // WIP: Research combinining multiple safety checks into a single step for efficiency
+
         builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SafetyExecutor, ProvenanceGatePassed); // only validated messages continue
         builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.SafetyReviewExecutor, SafetyReviewRequired); // flagged or unverdict messages are held for review; the review notice is the terminal output
         builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.WhiteListExecutor, SafetyApproved); // WIP: approved messages continue to the whitelist
@@ -391,8 +430,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // The edge between case creation and classification is typed: only a ClassificationRequest crosses
         // it, so an operator status line can never be dispatched to the classifier as work.
         builder.AddEdge<ClassificationRequest>(executors.NewCaseExecutor, executors.SignalClassifierExecutor, null) // The classifier generates a structured objective from the typed signal handoff.
-                .AddEdge<InvestigationObjective>(executors.SignalClassifierExecutor, subWorkflowExecutor, null) // Next step: the adapter runs the evidence-gathering team on the validated objective
-                .AddEdge(subWorkflowExecutor, executors.PersistEvidenceExecutor); // WIP: Evidence persistence after sub-workflow completion
+                .AddEdge<InvestigationAssignment>(executors.SignalClassifierExecutor, subWorkflowExecutor, null) // The adapter runs the evidence-gathering team on the case-attributed objective (ADR-0003)
+                .AddEdge<InvestigationReport>(subWorkflowExecutor, executors.PersistEvidenceExecutor, null); // Case-attributed report crosses to persistence (ADR-0003)
 
 
 
@@ -404,6 +443,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // Workflow spans (build, session, run, executor, edge group, message) are off by default in the
         // workflow framework. Point them at the SentinelCore source so the host's tracer provider
         // exports them alongside the agent spans emitted by SentinelAgentFactory.
+
+        //TODO: needs proper gate and edge group names for the workflow framework to emit them as spans, then re-enable OpenTelemetry.
         //  builder.WithOpenTelemetry(activitySource: SentinelCoreDiagnostics.SharedActivitySource);
 
         // ── Register output sources ─────────────────────────────────────────────────────────
@@ -439,8 +480,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         _theCoreAgent = await _agentFactory.CreateAgentAsync(AgentPreset.CoreAgent, token);
 
-        _safetyAgent = await _agentFactory.CreateAgentAsync(AgentPreset.SafetyAgent, token);
-
         _theCoreSession = await _theCoreAgent.CreateSessionAsync(token);
 
         // ── Build MAG sub-workflow agents ─────────────────────────────────────────────────────
@@ -463,8 +502,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         _reporter.ReportInfo("Agent profiles constructed.");
         _theCoreWorkflow = await BuildWorkflow(token);
-        Throw.IfNull(_theCoreAgent);
-        _isInitialized = true;
     }
 
 
@@ -475,78 +512,10 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Lazily initializes every agent the workflow needs on first use, avoiding the sync-over-async deadlocks that
-    ///     occur when building agents in the constructor.
+    ///     Condition for the provenance edges (the entry gate and the model-boundary integrity re-check). Both
+    ///     executors return the message when validation passes and <see langword="null" /> when the message was
+    ///     rejected and quarantined, so only non-null output continues; rejected messages dead-end.
     /// </summary>
-    /// <remarks>
-    ///     Initialization is serialized by <see cref="_initializationGate" /> so concurrent executions cannot create
-    ///     duplicate agents, and the whole creation sequence is bounded by
-    ///     <see cref="WorkflowBase.AgentInitializationTimeout" /> so an
-    ///     unresponsive provider or tool server cannot stall execution. Failures are reported and rethrown so the caller
-    ///     can surface a meaningful error instead of failing later with a <see cref="NullReferenceException" />.
-    /// </remarks>
-    /// <param name="token">A <see cref="CancellationToken" /> to observe while initializing.</param>
-    /// <returns>A task that represents the asynchronous initialization operation.</returns>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="token" /> is cancelled.</exception>
-    [Experimental("MAAI001")]
-    private async Task EnsureAgentInitializedAsync(CancellationToken token)
-    {
-        if (_agentInitialized)
-        {
-            return;
-        }
-
-        await _initializationGate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            if (_agentInitialized)
-            {
-                return;
-            }
-
-            await CreateAgentsAsync(token).WaitAsync(AgentInitializationTimeout, token).ConfigureAwait(false);
-
-            _agentInitialized = true;
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // Caller cancellation is not an initialization failure, so it propagates without being reported.
-            throw;
-        }
-        catch (Exception e)
-        {
-            this.ReportExecutionFailure("Failed to initialize the custom group workflow agents.", e);
-            throw;
-        }
-        finally
-        {
-            _initializationGate.Release();
-        }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Reports a workflow execution exception through the system reporter.
-    /// </summary>
-    /// <param name="ex">The exception that occurred during execution.</param>
-    private void HandleExecutionException(Exception ex)
-    {
-        _reporter.ReportError("An exception occurred during workflow execution.", ex);
-    }
-
-
-
-
-
-
-
-
     /// <summary>
     ///     Condition for the provenance edges (the entry gate and the model-boundary integrity re-check). Both
     ///     executors return the message when validation passes and <see langword="null" /> when the message was
@@ -596,26 +565,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Validates that the provided workflow instance is not null.
-    /// </summary>
-    /// <param name="workflow">The Workflow to validate.</param>
-    /// <exception cref="InvalidOperationException">Thrown when the workflow is null and cannot be built.</exception>
-    private static void ValidateWorkflow(Workflow workflow)
-    {
-        if (workflow is null)
-        {
-            throw new InvalidOperationException("Workflow could not be built.");
-        }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
     ///     Creates Graphviz representations of the workflow and saves them to files.
     /// </summary>
     /// <param name="workflow">The workflow to visualize.</param>
@@ -643,93 +592,49 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Wraps the run's event stream so the <see cref="StreamingRun" /> and its cancellation source are
-    ///     disposed when the caller finishes enumerating, releasing the workflow for subsequent runs. Every
-    ///     observed event is recorded in the run tracker so a stalled, halted, cancelled, or output-less run
-    ///     can be reported with a snapshot of where it stopped, following the same reporting conventions as
-    ///     the other orchestrations. UI-facing event reporting remains exactly once with the consumer
-    ///     through the unified <see cref="IWorkflowEventProcessor" /> pipeline; the wrapper adds only the
-    ///     development pathways: every event is appended to the workflow event log and streamed agent
-    ///     contents are echoed to the console.
+    ///     The noun this orchestration is named by in stall and budget reporting.
     /// </summary>
-    /// <param name="run">The streaming run to watch.</param>
-    /// <param name="runTracker">The tracker recording the run's lifecycle.</param>
-    /// <param name="executionCts">The linked cancellation source backing the run's token.</param>
-    /// <param name="callerToken">The caller's cancellation token, used to distinguish user cancellation from budget expiry.</param>
-    /// <returns>The workflow event stream.</returns>
-    private async IAsyncEnumerable<WorkflowEvent> WatchWorkflowStreamAsync(StreamingRun run, WorkflowRunTracker runTracker, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken callerToken)
+    protected override string RunSubject => "workflow";
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Development pathways on the active streaming path: append every event to the workflow event
+    ///     log and echo streamed agent contents to the console. LogWorkflowEventToFileAsync swallows its
+    ///     own logging failures, so a logging fault can never break event streaming.
+    protected override async Task ObserveRunEventAsync(WorkflowEvent workflowEvent, CancellationToken token)
     {
-        IAsyncEnumerator<WorkflowEvent> stream = run.WatchStreamAsync(false, executionCts.Token).GetAsyncEnumerator(callerToken);
+        await LogWorkflowEventToFileAsync(workflowEvent, token).ConfigureAwait(false);
 
-        try
+        if (workflowEvent is AgentResponseUpdateEvent streamedContent)
         {
-            try
-            {
-                while (true)
-                {
-                    WorkflowEvent currentEvent;
-
-                    try
-                    {
-                        if (!await stream.MoveNextAsync().ConfigureAwait(false))
-                        {
-                            break;
-                        }
-
-                        currentEvent = stream.Current;
-                    }
-                    catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
-                    {
-                        // The caller (or app shutdown) cancelled the run, so it propagates unchanged.
-                        throw;
-                    }
-                    catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
-                    {
-                        // Only the shared execution budget can cancel the linked source without the caller's token,
-                        // so report a stall snapshot before surfacing the cancellation as a descriptive failure.
-                        _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its execution budget expired (stall cancellation)"), oce);
-                        throw new SentinelCoreExecutionException($"The workflow did not finish within its {ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
-                    }
-
-                    runTracker.RecordEvent(currentEvent);
-
-                    // Development pathways restored on the active streaming path: append every event to
-                    // the workflow event log and echo streamed agent contents to the console.
-                    // LogWorkflowEventToFileAsync swallows its own logging failures, so a logging fault
-                    // can never break event streaming.
-                    await LogWorkflowEventToFileAsync(currentEvent, executionCts.Token).ConfigureAwait(false);
-
-                    if (currentEvent is AgentResponseUpdateEvent streamedContent)
-                    {
-                        LogAIContents(streamedContent.ExecutorId, streamedContent.Update.Contents);
-                    }
-
-                    yield return currentEvent;
-                }
-
-                if (runTracker.OutputCount == 0)
-                {
-                    _reporter.ReportWarning(runTracker.BuildSnapshot("ended without yielding any output"));
-                }
-            }
-            finally
-            {
-                // The stream enumerator is disposed before the run, mirroring the prior await-foreach ordering.
-                await stream.DisposeAsync().ConfigureAwait(false);
-                await run.DisposeAsync().ConfigureAwait(false);
-            }
+            LogAIContents(streamedContent.ExecutorId, streamedContent.Update.Contents);
         }
-        finally
-        {
-            // Flush and release the run's event log writer, then drop the streaming accumulators so a
-            // re-used workflow instance does not retain every response buffer from this run.
-            CloseWorkflowEventLog();
-            _eventProcessor?.ResetEventAccumulators();
+    }
 
-            // Dispose the linked CTS only after the stream and the run are disposed, so nothing still
-            // referencing the run's token can observe a disposed source.
-            executionCts.Dispose();
-        }
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Terminal cleanup: flush and release the run's event log writer, drop the streaming
+    ///     accumulators so a re-used workflow instance does not retain response buffers, and release the
+    ///     single-flight execution gate last so the shared AgentSession stays protected for the full
+    ///     lifetime of the run and its event stream (ADR-0002).
+    /// </summary>
+    protected override void OnRunStreamEnded()
+    {
+        CloseWorkflowEventLog();
+        _eventProcessor?.ResetEventAccumulators();
+        _lifecycleGate.Release();
     }
 
 

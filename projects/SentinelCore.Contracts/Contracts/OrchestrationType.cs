@@ -14,6 +14,5 @@ namespace SentinelCore.Contracts.Contracts;
 
 public enum OrchestrationType
 {
-    TheCore, //Windows investigation orchestration
-    CustomGroup //Custom group orchestration with manager and critic
+    TheCore //Windows investigation orchestration
 }

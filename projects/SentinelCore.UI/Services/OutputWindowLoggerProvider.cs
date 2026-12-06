@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
+
 using Microsoft.Extensions.Logging;
 
 namespace SentinelCore.UI.Services;
@@ -51,11 +52,16 @@ public sealed class OutputWindowLoggerProvider : ILoggerProvider
                 return;
             }
 
+            int pos = categoryName.LastIndexOf('.');
+            string category = pos >= 0
+                    ? categoryName[(pos + 1)..]
+                    : categoryName;
+
             var line = new StringBuilder()
+                .Append(FormatLevel(logLevel)).Append(": ")
+                .Append(" [").Append(category).Append("] ")
                 .Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
-                .Append(" [").Append(categoryName).Append("] ")
-                .Append(logLevel).Append(": ")
-                .Append(message)
+                .Append(":  ").Append(message)
                 .AppendLine()
                 .ToString();
 
@@ -68,4 +74,19 @@ public sealed class OutputWindowLoggerProvider : ILoggerProvider
             }
         }
     }
+
+
+
+    private static string FormatLevel(LogLevel logLevel) => logLevel switch
+    {
+        LogLevel.Trace => "TRCE",
+        LogLevel.Debug => "DBUG",
+        LogLevel.Information => "INFO",
+        LogLevel.Warning => "WARN",
+        LogLevel.Error => "ERRO",
+        LogLevel.Critical => "CRIT",
+        LogLevel.None => "NONE",
+        _ => "UNKN"
+    };
+
 }

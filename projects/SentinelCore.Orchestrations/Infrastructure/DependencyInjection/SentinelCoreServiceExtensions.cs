@@ -141,13 +141,15 @@ public static class SentinelCoreServiceExtensions
 
         services.AddSingleton<IOrchestrationControl, OrchestrationControl>();
         services.AddTransient<IChatClientFactory, SentinelChatClientFactory>();
-        services.AddTransient<CustomGroupWorkflow>();
         services.AddSingleton<ISentinelCoreEvents, SentinelCoreEvents>();
         // Register the model resolver used by AgentProfileBuilder
         services.AddSingleton<IModelResolver, ModelResolver>();
         // AgentProfileBuilder is obsolete – no longer registered.
         services.AddSingleton<ISystemReporter, SystemReporter>();
         services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
+        // Executor creation lives behind the port so TheCoreWorkflow does not consume IServiceProvider
+        // (dependency inversion at the composition root).
+        services.AddSingleton<IExecutorFactory, ExecutorFactory>();
         services.AddSingleton<TheCoreWorkflow>();
         services.AddSingleton<CaseEngineTools>();
         RegisterLocalAgentTools(services);

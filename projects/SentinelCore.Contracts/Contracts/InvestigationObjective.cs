@@ -60,7 +60,7 @@ public sealed class InvestigationObjective
     ///     Gets the subsystem or source that generated the signal.
     /// </summary>
     [Description("The subsystem that generated the signal.")]
-    public required string Source { get; init; }
+    public string Source { get; init; }
 
 
 
@@ -70,7 +70,7 @@ public sealed class InvestigationObjective
     ///     Gets the kind of source the signal originated from.
     /// </summary>
     [Description("The kind of source: event log, security alert, application log, file log, anomaly detector.")]
-    public required string SourceType { get; init; }
+    public string SourceType { get; init; }
 
 
 
@@ -85,14 +85,14 @@ public sealed class InvestigationObjective
 
 
 
-
     /// <summary>
-    ///     Gets the questions the investigation should answer.
+    /// Gets a value indicating whether the signal requires escalation for human intervention.
     /// </summary>
-    [Description("Questions the investigation should answer.")]
-    public IReadOnlyList<string> InvestigationQuestions { get; init; } = [];
-
-
-
-
+    /// <remarks>
+    /// This property must be set to <c>true</c> if the signal is ambiguous, incomplete, or if a summary 
+    /// cannot be provided for any reason. It serves as an indicator that the case must be escalated to human
+    /// for further investigation.
+    /// </remarks>
+    [Description("If you are unable to provide a summary for any reason, this must be true. If the signal is ambiguous or incomplete, you must answer true here. This indicates that this must be escalated for human intervention")]
+    public bool Escalate { get; init; } = false;
 }

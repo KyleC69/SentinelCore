@@ -8,6 +8,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 
+using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Workflows.Executors;
 
 
@@ -23,7 +24,7 @@ namespace SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 ///     Factory for creating workflow executors with proper dependency injection support.
 ///     This reduces the constructor dependency count in TheCoreWorkflow and improves testability.
 /// </summary>
-internal sealed class ExecutorFactory
+internal sealed class ExecutorFactory : IExecutorFactory
 {
     private readonly IServiceProvider _serviceProvider;
 
@@ -91,9 +92,10 @@ internal sealed class ExecutorFactory
 
 /// <summary>
 ///     Container for all workflow executors to simplify passing them around.
-///     Holds exactly the executors wired into the TheCore workflow graph.
+///     Holds exactly the executors wired into the TheCore workflow graph. Public because every type it
+///     carries is public and it is exposed through <see cref="IExecutorFactory" />.
 /// </summary>
-internal sealed class ExecutorCollection
+public sealed class ExecutorCollection
 {
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
     public required NewCaseExecutor NewCaseExecutor { get; init; }

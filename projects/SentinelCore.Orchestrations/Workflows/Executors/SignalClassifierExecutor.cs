@@ -6,12 +6,9 @@
 
 
 
-using Microsoft.Extensions.AI;
-
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
-using SentinelCore.Security.Sources;
 
 
 
@@ -41,7 +38,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     </para>
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
-[SendsMessage(typeof(InvestigationObjective))]
+[SendsMessage(typeof(InvestigationAssignment))]
 public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
 {
 
@@ -83,9 +80,9 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
     ///     rejected and the branch halted.
     /// </returns>
     [MessageHandler]
-    public async ValueTask GenerateInvestigationObjectiveAsync(ClassificationRequest? request, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public async ValueTask GenerateInvestigationObjectiveAsync(ClassificationRequest? request, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        await this.RunAsync<ClassificationRequest?, InvestigationObjective>(request, context, async (ctx, ct) =>
+        await this.RunAsync<ClassificationRequest?, InvestigationAssignment>(request, context, async (ctx, ct) =>
         {
             // The envelope validated non-null input before invoking this body.
             ClassificationRequest handoff = request!;
@@ -97,27 +94,28 @@ public sealed partial class SignalClassifierExecutor : SentinelExecutorBase
             switch (outcome)
             {
                 case ClassificationOutcome.Succeeded succeeded:
-                {
-                    await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier produced the investigation objective.", ct).ConfigureAwait(false);
+                    {
+                        await ExecutorProgress.EmitAsync(ctx, Reporter, $"[{Id}] Classifier produced the investigation objective.", ct).ConfigureAwait(false);
 
-                    // Yield the objective for operator visibility; the send is the envelope's job.
-                    string notice = $"Investigation objective: {succeeded.Objective.SignalSummary}";
+                        // Yield the objective summary for operator visibility; the send is the envelope's job.
+                        // The assignment binds the objective to its case so attribution survives the seam.
+                        string notice = $"Investigation objective: {succeeded.Objective.SignalSummary}";
 
-                    return StepOutcome<InvestigationObjective>.Continue(succeeded.Objective, notice);
-                }
+                        return StepOutcome<InvestigationAssignment>.Continue(new InvestigationAssignment(handoff.CaseId, succeeded.Objective), notice);
+                    }
 
                 case ClassificationOutcome.Rejected rejected:
-                {
-                    Reporter.ReportError($"[{Id}] Classification rejected for case {handoff.CaseId}: {rejected.Reason}");
-                    return StepOutcome<InvestigationObjective>.Halt($"⚠️ Signal classification failed: {rejected.Reason}");
-                }
+                    {
+                        Reporter.ReportError($"[{Id}] Classification rejected for case {handoff.CaseId}: {rejected.Reason}");
+                        return StepOutcome<InvestigationAssignment>.Halt($"⚠️ Signal classification failed: {rejected.Reason}");
+                    }
 
                 default:
-                {
-                    // An outcome type added without an executor branch is a contract defect; halt loudly.
-                    Reporter.ReportError($"[{Id}] Unhandled classification outcome '{outcome.GetType().Name}' for case {handoff.CaseId}.");
-                    return StepOutcome<InvestigationObjective>.Halt("⚠️ Signal classification produced an unrecognised outcome.");
-                }
+                    {
+                        // An outcome type added without an executor branch is a contract defect; halt loudly.
+                        Reporter.ReportError($"[{Id}] Unhandled classification outcome '{outcome.GetType().Name}' for case {handoff.CaseId}.");
+                        return StepOutcome<InvestigationAssignment>.Halt("⚠️ Signal classification produced an unrecognised outcome.");
+                    }
             }
         }, "⚠️ Signal classification did not complete; the investigation team was not started.", cancellationToken).ConfigureAwait(false);
     }

@@ -6,7 +6,6 @@
 
 
 
-using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Reflection;
@@ -44,12 +43,12 @@ public sealed class InvestigationObjectiveContractTests
     /// <summary>
     ///     The wire names the classifier emits and every downstream reader depends on.
     /// </summary>
-    private static readonly string[] ExpectedWireNames = ["originalSignal", "signalSummary", "source", "sourceType", "severity", "investigationQuestions"];
+    private static readonly string[] ExpectedWireNames = ["originalSignal", "signalSummary", "source", "sourceType", "severity", "escalate"];
 
     /// <summary>
-    ///     The four fields the classification service requires before it accepts an objective.
+    ///     The two fields the classification service requires before it accepts an objective.
     /// </summary>
-    private static readonly string[] RequiredFields = ["originalSignal", "signalSummary", "source", "sourceType"];
+    private static readonly string[] RequiredFields = ["originalSignal", "signalSummary"];
 
 
 
@@ -72,7 +71,6 @@ public sealed class InvestigationObjectiveContractTests
             Source = "Microsoft-Windows-Kernel-EventTracing",
             SourceType = "event log",
             Severity = "low",
-            InvestigationQuestions = ["Should the cap be raised?"]
         };
 
         // Act — serialize with the same options the agent pipeline uses, so the pinned names are the
@@ -91,7 +89,6 @@ public sealed class InvestigationObjectiveContractTests
         Assert.AreEqual(original.Source, roundTripped.Source);
         Assert.AreEqual(original.SourceType, roundTripped.SourceType);
         Assert.AreEqual(original.Severity, roundTripped.Severity);
-        CollectionAssert.AreEqual(original.InvestigationQuestions.ToArray(), roundTripped.InvestigationQuestions.ToArray());
     }
 
 
@@ -102,7 +99,7 @@ public sealed class InvestigationObjectiveContractTests
 
 
     /// <summary>
-    ///     The four required fields must be non-nullable strings, which is what places them in the generated
+    ///     The required fields must be non-nullable strings, which is what places them in the generated
     ///     schema's required set.
     /// </summary>
     [TestMethod]

@@ -6,6 +6,8 @@
 
 
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using System.Runtime.CompilerServices;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
@@ -25,14 +27,15 @@ namespace SentinelCore.Orchestrations.Workflows;
 
 /// <summary>
 ///     Orchestration that runs a team of analyst agents through a group chat workflow whose speakers are selected in
-///     round-robin order by a <see cref="RoundRobinGroupChatManager" />.
+///     round-robin order by a <see cref="RoundRobinGroupChatManager" />. Derives from
+///     <see cref="WorkflowBase" /> so the streaming run boundary (cancellation taxonomy, tracker,
+///     disposal ordering) comes from the shared template rather than a duplicated wrapper.
 /// </summary>
-internal sealed class ConcurrentGroupTeam : IOrchestration
+internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 {
 
     private readonly ISentinelAgentFactory _agentFactory;
     private readonly List<AIAgent> _analysts = new(AnalystProfiles.Length);
-    private readonly ISystemReporter _reporter;
 
     private static readonly (string Name, string Description)[] AnalystProfiles =
     [
@@ -58,9 +61,9 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
     ///     <paramref name="systemReporter" /> is <see langword="null" />.
     /// </exception>
     internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter)
+            : base(systemReporter, NullLoggerFactory.Instance)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
-        _reporter = systemReporter ?? throw new ArgumentNullException(nameof(systemReporter));
     }
 
 
@@ -142,7 +145,7 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
             }
 
             // The returned stream owns the run (and the linked CTS) and disposes both when enumeration ends.
-            return StreamWorkflowEventsAsync(run, runTracker, executionCts, token);
+            return WatchRunStreamAsync(run, runTracker, executionCts, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -167,7 +170,7 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
                 await run.DisposeAsync().ConfigureAwait(false);
             }
 
-            _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its execution budget expired (stall cancellation)"), oce);
+            _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its group chat execution budget expired (stall cancellation)"), oce);
             throw new SentinelCoreExecutionException($"The group chat did not finish within its {WorkflowBase.ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
         }
         catch (Exception ex)
@@ -233,72 +236,8 @@ internal sealed class ConcurrentGroupTeam : IOrchestration
 
 
     /// <summary>
-    ///     Projects the streaming run into the workflow event stream and disposes the run when enumeration
-    ///     completes. Every observed event is recorded in the run tracker so a stalled, halted, cancelled, or
-    ///     output-less run can be reported with a snapshot of where it stopped, following the same reporting
-    ///     conventions as the other orchestrations. Events are reported exactly once by the consumer through
-    ///     the unified <see cref="IWorkflowEventProcessor" /> pipeline, never inside the stream wrapper itself.
+    ///     The noun this orchestration is named by in stall and budget reporting.
     /// </summary>
-    /// <param name="run">The started streaming run.</param>
-    /// <param name="runTracker">The tracker recording the run's lifecycle.</param>
-    /// <param name="executionCts">The linked cancellation source backing the run's token.</param>
-    /// <param name="callerToken">The caller's cancellation token, used to distinguish user cancellation from budget expiry.</param>
-    /// <returns>The asynchronous stream of <see cref="WorkflowEvent" /> instances produced by the run.</returns>
-    private async IAsyncEnumerable<WorkflowEvent> StreamWorkflowEventsAsync(StreamingRun run, WorkflowRunTracker runTracker, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken callerToken)
-    {
-        IAsyncEnumerator<WorkflowEvent> stream = run.WatchStreamAsync(blockOnPendingRequest: false, cancellationToken: executionCts.Token).GetAsyncEnumerator(callerToken);
+    protected override string RunSubject => "group chat";
 
-        try
-        {
-            try
-            {
-                while (true)
-                {
-                    WorkflowEvent currentEvent;
-
-                    try
-                    {
-                        if (!await stream.MoveNextAsync().ConfigureAwait(false))
-                        {
-                            break;
-                        }
-
-                        currentEvent = stream.Current;
-                    }
-                    catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
-                    {
-                        // The caller (or app shutdown) cancelled the run, so it propagates unchanged.
-                        throw;
-                    }
-                    catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
-                    {
-                        // Only the shared execution budget can cancel the linked source without the caller's token,
-                        // so report a stall snapshot before surfacing the cancellation as a descriptive failure.
-                        _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its execution budget expired (stall cancellation)"), oce);
-                        throw new SentinelCoreExecutionException($"The group chat did not finish within its {WorkflowBase.ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
-                    }
-
-                    runTracker.RecordEvent(currentEvent);
-                    yield return currentEvent;
-                }
-
-                if (runTracker.OutputCount == 0)
-                {
-                    _reporter.ReportWarning(runTracker.BuildSnapshot("ended without yielding any output"));
-                }
-            }
-            finally
-            {
-                // The stream enumerator is disposed before the run, mirroring the prior await-foreach ordering.
-                await stream.DisposeAsync().ConfigureAwait(false);
-                await run.DisposeAsync().ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            // Dispose the linked CTS only after the stream and the run are disposed, so nothing still
-            // referencing the run's token can observe a disposed source.
-            executionCts.Dispose();
-        }
-    }
 }

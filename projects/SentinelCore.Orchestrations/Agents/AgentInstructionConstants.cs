@@ -271,14 +271,18 @@ public static class AgentInstructionConstants
 
 
     public const string SENTINELCORE_OBJECTIVE_GEN = """
-                                                     Your task is to analyze the signal and fill in the InvestigationObjective object.
-                                                     You **must** fill in the following required fields in the InvestigationObjective object:
+                                                     Your goal is provide more context about the signal if you can, to aid the investigation team in their work.
+                                                     You have been given a schema of an object to fill in for this task:
 
-                                                        OriginalSignal: Required: The original signal that triggered the investigation.
-                                                        SignalSummary: Required: Agent generated summarization of the original signal that triggered the investigation.
-                                                        SourceType: Required: The type of signal that was received. This could be an event log, security alert, application log, file log, anomaly detector, user complaint etc.
-                                                        Source: Required: The subsystem or source that generated the signal.
-                                                        Severity: Required: The severity of the signal. This could be low, medium, high, or critical.
+                                                        OriginalSignal: The original signal that triggered the investigation.
+                                                        SignalSummary: Agent generated explanation of the original signal. 
+                                                        SourceType: The type of signal that was received. This could be an event log, security alert, application log, file log, anomaly detector, user complaint etc.
+                                                        Severity: The severity of the signal if known or the impact it could have on the system. Estimation is acceptable.
+                                                        Escalate: (bool) If you are unable to provide a summary for any reason this **must** be true. If the signal is ambiguous or incomplete, you must answer true here.
+
+                                                        You must only answer using a bare json object following the schema given.
+                                                        Do not provide any commentary, explanations, reasoning paragraphs, or narrative. Only provide a single valid json object that populates every required field.
+                                                        Do **NOT** wrap in fenced code blocks, do not provide any text outside of the json object, and do not provide any additional formatting. Only provide a single valid json object that populates every required field.
                                                         
                                                      """;
 

@@ -8,7 +8,6 @@
 
 using System.Text.Json;
 
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Abstractions;
@@ -42,6 +41,13 @@ namespace SentinelCore.Orchestrations.Services;
 ///         place a member in the schema's required set; validation here is the authority, so a model that
 ///         omits a field is <em>rejected</em> rather than throwing a deserialization exception into the
 ///         workflow.
+///     </para>
+///     <para>
+///         The response is parsed here rather than through the schema-bound deserializer, because a provider
+///         that ignores the requested response format answers with the payload wrapped in a Markdown fence or
+///         surrounded by prose. That is a formatting deviation, not a contract violation: the payload is
+///         extracted from the response text, and anything that still does not parse is rejected so the
+///         corrective retry runs instead of the branch halting on the first bad answer.
 ///     </para>
 /// </remarks>
 public sealed class ObjectiveClassificationService : IObjectiveClassificationService
@@ -102,10 +108,9 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
         try
         {
             AIAgent agent = await _agentFactory.CreateAgentAsync(AgentPreset.ClassifierAgent, AgentToolSelection.None, AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN, ObjectiveSchema, callCts.Token).ConfigureAwait(false);
-            AgentSession session = await agent.CreateSessionAsync(callCts.Token).ConfigureAwait(false);
 
             // First attempt.
-            ClassificationOutcome first = await InvokeAsync(agent, session, [signal], callCts.Token).ConfigureAwait(false);
+            ClassificationOutcome first = await InvokeAsync(agent, [signal], callCts.Token).ConfigureAwait(false);
 
             if (first is ClassificationOutcome.Succeeded)
             {
@@ -115,8 +120,8 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
             // One corrective retry: restate the missing contract explicitly instead of resending the same prompt.
             _reporter.ReportWarning($"[{nameof(ObjectiveClassificationService)}] Classifier response was unusable on the first attempt ({((ClassificationOutcome.Rejected)first).Reason}); retrying once with a corrective instruction.");
 
-            ChatMessage correction = new(ChatRole.User, "Your previous response was rejected because one or more required fields were missing or empty. Respond again with a single JSON object that populates every required field: originalSignal, signalSummary, source, and sourceType.");
-            ClassificationOutcome second = await InvokeAsync(agent, session, [signal, correction], callCts.Token).ConfigureAwait(false);
+            ChatMessage correction = new(ChatRole.User, "Your previous response was rejected because it was not a single JSON object with the required fields, or because a required field was empty. Respond again with a single JSON object that populates every required field: originalSignal and signalSummary.");
+            ClassificationOutcome second = await InvokeAsync(agent, [signal, correction], callCts.Token).ConfigureAwait(false);
 
             return second;
         }
@@ -130,11 +135,6 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
             // The per-call budget expired; report it as a rejected classification, not a cancellation.
             _reporter.ReportError($"[{nameof(ObjectiveClassificationService)}] Classification did not complete within its {WorkflowBase.AgentCallTimeout.TotalMinutes:0}-minute budget.");
             return new ClassificationOutcome.Rejected("Classification did not complete within its time budget.");
-        }
-        catch (JsonException ex)
-        {
-            _reporter.ReportError($"[{nameof(ObjectiveClassificationService)}] The classifier returned JSON that does not match the objective schema: {ex.Message}", ex);
-            return new ClassificationOutcome.Rejected("The classifier returned JSON that did not match the required objective schema.");
         }
         catch (Exception ex)
         {
@@ -155,17 +155,75 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
     ///     Invokes the classifier agent once and validates the response.
     /// </summary>
     /// <param name="agent">The classifier agent.</param>
-    /// <param name="session">The session the call runs in.</param>
     /// <param name="history">The conversation to send for this attempt.</param>
     /// <param name="cancellationToken">The call-scoped token, already bounded by the per-call budget.</param>
     /// <returns>A succeeded outcome with a validated objective, or a rejected outcome.</returns>
-    private async ValueTask<ClassificationOutcome> InvokeAsync(AIAgent agent, AgentSession session, List<ChatMessage> history, CancellationToken cancellationToken)
+    private async ValueTask<ClassificationOutcome> InvokeAsync(AIAgent agent, List<ChatMessage> history, CancellationToken cancellationToken)
     {
-        AgentResponse<InvestigationObjective> response = await agent.RunAsync<InvestigationObjective>(history, session, null, null, cancellationToken).ConfigureAwait(false);
+        AgentResponse response = await agent.RunAsync(history, null, null, cancellationToken).ConfigureAwait(false);
 
-        InvestigationObjective objective = response.Result;
+        return Parse(response.Text);
+    }
 
-        return Validate(objective);
+
+
+
+
+
+
+    /// <summary>
+    ///     Deserializes the classifier's response text into a validated objective.
+    /// </summary>
+    /// <param name="responseText">The text the classifier returned.</param>
+    /// <returns>A succeeded outcome with a validated objective, or a rejected outcome naming the defect.</returns>
+    private static ClassificationOutcome Parse(string? responseText)
+    {
+        string? json = ExtractJsonObject(responseText);
+
+        if (json is null)
+        {
+            return new ClassificationOutcome.Rejected("The classifier did not answer with a JSON object.");
+        }
+
+        InvestigationObjective? objective;
+
+        try
+        {
+            // Same options the schema-bound deserializer used, so the wire contract is unchanged.
+            objective = JsonSerializer.Deserialize<InvestigationObjective>(json, AIJsonUtilities.DefaultOptions);
+        }
+        catch (JsonException ex)
+        {
+            return new ClassificationOutcome.Rejected($"The classifier answered with JSON that does not match the objective schema: {ex.Message}");
+        }
+
+        return objective is null
+                ? new ClassificationOutcome.Rejected("The classifier answered with JSON that carries no objective.")
+                : Validate(objective);
+    }
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Returns the JSON object embedded in the classifier's response text.
+    /// </summary>
+    /// <param name="responseText">The text the classifier returned.</param>
+    /// <returns>The outermost JSON object, or <see langword="null" /> when the text carries none.</returns>
+    private static string? ExtractJsonObject(string? responseText)
+    {
+        if (string.IsNullOrWhiteSpace(responseText))
+        {
+            return null;
+        }
+
+        int start = responseText.IndexOf('{', StringComparison.Ordinal);
+        int end = responseText.LastIndexOf('}');
+
+        return start >= 0 && end > start ? responseText[start..(end + 1)] : null;
     }
 
 
@@ -176,7 +234,8 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
 
 
     /// <summary>
-    ///     Validates that every required field is populated.
+    ///     Validates that every required field of the objective is populated: the DTO's <c>required</c>
+    ///     members, <c>originalSignal</c> and <c>signalSummary</c>.
     /// </summary>
     /// <param name="objective">The deserialized objective.</param>
     /// <returns>A succeeded outcome when valid; otherwise a rejected outcome naming the missing fields.</returns>
@@ -194,15 +253,7 @@ public sealed class ObjectiveClassificationService : IObjectiveClassificationSer
             missing.Add("signalSummary");
         }
 
-        if (string.IsNullOrWhiteSpace(objective.Source))
-        {
-            missing.Add("source");
-        }
 
-        if (string.IsNullOrWhiteSpace(objective.SourceType))
-        {
-            missing.Add("sourceType");
-        }
 
         return missing.Count == 0
                 ? new ClassificationOutcome.Succeeded(objective)

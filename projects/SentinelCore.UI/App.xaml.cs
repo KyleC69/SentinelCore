@@ -73,7 +73,7 @@ public sealed partial class App
     ///     console initialization binds to the Output window instead of the raw
     ///     process stdout handle.
     /// </summary>
-    private OutputConsoleWriter? _outputConsoleWriter;
+    public OutputConsoleWriter? _outputConsoleWriter;
 
     /// <summary>
     ///     Tracks whether the <see cref="IHost" /> has been started.
@@ -552,8 +552,12 @@ public sealed partial class App
                     logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
                     logging.AddFilter("Microsoft.Hosting", LogLevel.Warning);
                     logging.AddFilter("ModelContextProtocol.Client", LogLevel.Warning);
+
+
                     // Custom JSON logger provider is registered via DI in AddSentinelCore()
                     // and will be automatically resolved by the logging infrastructure.
+
+
                     // -- Custom Logging --
                     // Register CustomMAFFormatter and JsonLoggerProvider for structured logging
                     logging.AddFileLogger();

@@ -8,12 +8,14 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Orchestrations.Exceptions;
 using SentinelCore.Orchestrations.Services;
 
 
@@ -66,6 +68,14 @@ public abstract class WorkflowBase
     ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
     /// </summary>
     public static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    ///     Upper bound for a nested sub-workflow run (currently the Magentic evidence-gathering team) so a
+    ///     stalled team is reported as a named sub-workflow timeout through the executor envelope's
+    ///     TimeoutException taxonomy instead of silently draining the run-wide
+    ///     <see cref="ExecutionTimeout" /> budget and cancelling the whole workflow.
+    /// </summary>
+    public static readonly TimeSpan SubWorkflowTimeout = TimeSpan.FromMinutes(8);
 
     /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
     protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);
@@ -236,62 +246,62 @@ public abstract class WorkflowBase
             switch (content)
             {
                 case TextContent text:
-                {
-                    if (!string.IsNullOrWhiteSpace(text.Text))
                     {
-                        Console.WriteLine($"[{agent}]");
-                        Console.WriteLine(text.Text);
-                        Console.WriteLine("");
+                        if (!string.IsNullOrWhiteSpace(text.Text))
+                        {
+                            Console.WriteLine($"[{agent}]");
+                            Console.WriteLine(text.Text);
+                            Console.WriteLine("");
+                        }
+
+                        break;
                     }
 
-                    break;
-                }
-
                 case FunctionCallContent functionCall:
-                {
-                    Console.WriteLine($"[{agent}] [tool-call] " + $"{functionCall.Name}({functionCall.Arguments})");
+                    {
+                        Console.WriteLine($"[{agent}] [tool-call] " + $"{functionCall.Name}({functionCall.Arguments})");
 
-                    Console.WriteLine("");
-                    break;
-                }
+                        Console.WriteLine("");
+                        break;
+                    }
 
                 case FunctionResultContent functionResult:
-                {
-                    Console.WriteLine($"[{agent}] [tool-result] " + $"{functionResult.CallId} -> {functionResult.Result}");
+                    {
+                        Console.WriteLine($"[{agent}] [tool-result] " + $"{functionResult.CallId} -> {functionResult.Result}");
 
-                    Console.WriteLine("");
-                    break;
-                }
+                        Console.WriteLine("");
+                        break;
+                    }
 
                 case UsageContent usage:
-                {
-                    Console.WriteLine($"[{agent}] [usage] " + $"Input={usage.Details?.InputTokenCount ?? 0}, " + $"Output={usage.Details?.OutputTokenCount ?? 0}");
+                    {
+                        Console.WriteLine($"[{agent}] [usage] " + $"Input={usage.Details?.InputTokenCount ?? 0}, " + $"Output={usage.Details?.OutputTokenCount ?? 0}");
 
-                    break;
-                }
+                        break;
+                    }
 
                 case DataContent data:
-                {
-                    Console.WriteLine($"[{agent}] [data] {data.MediaType}");
+                    {
+                        Console.WriteLine($"[{agent}] [data] {data.MediaType}");
 
-                    break;
-                }
+                        break;
+                    }
 
                 case UriContent uri:
-                {
-                    Console.WriteLine($"[{agent}] [uri] {uri.Uri}");
+                    {
+                        Console.WriteLine($"[{agent}] [uri] {uri.Uri}");
 
-                    break;
-                }
+                        break;
+                    }
 
                 default:
-                {
-                    Console.WriteLine($"[{agent}] [content:{content.GetType().Name}]");
+                    {
+                        Console.WriteLine($"[{agent}] [content:{content.GetType().Name}]");
 
-                    Console.WriteLine(content.ToString());
+                        Console.WriteLine(content.ToString());
 
-                    break;
-                }
+                        break;
+                    }
             }
         }
     }
@@ -433,11 +443,11 @@ public abstract class WorkflowBase
 
 
     /// <summary>
-    ///     To process non streaming run events
+    ///     To process non-streaming workflow run events
     /// </summary>
     /// <param name="run"></param>
     /// <param name="token"></param>
-    /// <returns></returns>
+    /// <returns>Task</returns>
     private async Task ProcessResults(Run run, CancellationToken token)
     {
         const bool ShowToolCalls = true;
@@ -522,8 +532,33 @@ public abstract class WorkflowBase
                 // COLLECTION OF CHAT MESSAGES
                 //------------------------------------------------------------------
                 case ICollection<ChatMessage> messages:
-                {
-                    foreach (ChatMessage message in messages)
+                    {
+                        foreach (ChatMessage message in messages)
+                        {
+                            string speaker = GetSpeaker(message);
+
+                            string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
+
+                            if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                            {
+                                Console.WriteLine($"[{speaker}]");
+                                Console.WriteLine(text);
+                                Console.WriteLine("");
+                            }
+
+                            if (ShowToolCalls || ShowToolResults)
+                            {
+                                LogAIContents(speaker, message.Contents);
+                            }
+                        }
+
+                        break;
+                    }
+
+                //------------------------------------------------------------------
+                // SINGLE CHAT MESSAGE
+                //------------------------------------------------------------------
+                case ChatMessage message:
                     {
                         string speaker = GetSpeaker(message);
 
@@ -540,98 +575,73 @@ public abstract class WorkflowBase
                         {
                             LogAIContents(speaker, message.Contents);
                         }
+
+                        break;
                     }
-
-                    break;
-                }
-
-                //------------------------------------------------------------------
-                // SINGLE CHAT MESSAGE
-                //------------------------------------------------------------------
-                case ChatMessage message:
-                {
-                    string speaker = GetSpeaker(message);
-
-                    string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
-
-                    if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
-                    {
-                        Console.WriteLine($"[{speaker}]");
-                        Console.WriteLine(text);
-                        Console.WriteLine("");
-                    }
-
-                    if (ShowToolCalls || ShowToolResults)
-                    {
-                        LogAIContents(speaker, message.Contents);
-                    }
-
-                    break;
-                }
 
                 //------------------------------------------------------------------
                 // RESPONSE UPDATES
                 //------------------------------------------------------------------
                 case AgentResponseUpdate update:
-                {
-                    string responseId = update.ResponseId ?? update.MessageId ?? Guid.NewGuid().ToString();
-
-                    string agent = GetAgentName(update.AgentId);
-
-                    string updateText = !string.IsNullOrWhiteSpace(update.Text) ? update.Text : ExtractTextFromContents(update.Contents);
-
-                    AppendUpdateText(responseId, agent, updateText);
-
-                    if (ShowToolCalls || ShowToolResults)
                     {
-                        LogAIContents(agent, update.Contents);
-                    }
+                        string responseId = update.ResponseId ?? update.MessageId ?? Guid.NewGuid().ToString();
 
-                    break;
-                }
+                        string agent = GetAgentName(update.AgentId);
+
+                        string updateText = !string.IsNullOrWhiteSpace(update.Text) ? update.Text : ExtractTextFromContents(update.Contents);
+
+                        AppendUpdateText(responseId, agent, updateText);
+
+                        if (ShowToolCalls || ShowToolResults)
+                        {
+                            LogAIContents(agent, update.Contents);
+                        }
+
+                        break;
+                    }
 
                 //------------------------------------------------------------------
                 // FINAL AGENT RESPONSE
                 //------------------------------------------------------------------
                 case AgentResponse response:
-                {
-                    string agent = GetAgentName(response.AgentId);
-
-                    string text = !string.IsNullOrWhiteSpace(response.Text) ? response.Text : string.Join(Environment.NewLine, response.Messages?.SelectMany(m => m.Contents).OfType<TextContent>().Select(t => t.Text) ?? Enumerable.Empty<string>());
-
-                    if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
                     {
-                        Console.WriteLine("");
-                        Console.WriteLine("============================================================");
-                        Console.WriteLine($"FINAL RESPONSE : {agent}");
-                        Console.WriteLine("============================================================");
-                        Console.WriteLine(text);
-                        Console.WriteLine("");
-                    }
+                        string agent = GetAgentName(response.AgentId);
 
-                    if (response.Messages is not null)
-                    {
-                        foreach (ChatMessage msg in response.Messages)
+                        string text = !string.IsNullOrWhiteSpace(response.Text) ? response.Text : string.Join(Environment.NewLine, response.Messages?.SelectMany(m => m.Contents).OfType<TextContent>().Select(t => t.Text) ?? Enumerable.Empty<string>());
+
+                        if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
                         {
-                            LogAIContents(GetSpeaker(msg), msg.Contents);
+                            Console.WriteLine("");
+                            Console.WriteLine("============================================================");
+                            Console.WriteLine($"FINAL RESPONSE : {agent}");
+                            Console.WriteLine("============================================================");
+                            Console.WriteLine(text);
+                            Console.WriteLine("");
                         }
-                    }
 
-                    break;
-                }
+                        if (response.Messages is not null)
+                        {
+                            foreach (ChatMessage msg in response.Messages)
+                            {
+                                LogAIContents(GetSpeaker(msg), msg.Contents);
+                            }
+                        }
+
+                        break;
+                    }
 
                 //------------------------------------------------------------------
                 // UNKNOWN
                 //------------------------------------------------------------------
                 default:
-                {
-                    if (ShowUnknownEvents)
                     {
-                        Console.WriteLine($"[UNHANDLED] {evt.Data?.GetType().FullName ?? "<null>"}");
-                    }
+                        if (ShowUnknownEvents)
+                        {
+                            Console.WriteLine($"[UNHANDLED] {evt.Data?.GetType().FullName ?? "<null>"}");
+                        }
 
-                    break;
-                }
+                        break;
+                    }
             }
         }
 
@@ -661,6 +671,138 @@ public abstract class WorkflowBase
         Console.WriteLine("END OF RUN");
         Console.WriteLine("============================================================");
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     The shared run boundary for streaming orchestrations: reads the run's event stream with the
+    ///     cancellation taxonomy every orchestration must preserve (caller cancellation propagates
+    ///     unchanged; budget-expiry cancellation reports a stall snapshot and surfaces as
+    ///     <see cref="SentinelCoreExecutionException" />), records every event in the run tracker, warns
+    ///     on output-less runs, and disposes the enumerator, the run, and the linked
+    ///     <see cref="CancellationTokenSource" /> in the ownership order the MAF run requires.
+    /// </summary>
+    /// <remarks>
+    ///     Template method. Subclasses customize through <see cref="ObserveRunEventAsync" /> (per-event
+    ///     development pathways) and <see cref="OnRunStreamEnded" /> (terminal cleanup after the CTS is
+    ///     disposed). The stall message names the orchestration via <see cref="RunSubject" />.
+    /// </remarks>
+    /// <param name="run">The started streaming run.</param>
+    /// <param name="runTracker">The tracker recording the run's lifecycle.</param>
+    /// <param name="executionCts">The linked cancellation source backing the run's token.</param>
+    /// <param name="callerToken">The caller's cancellation token, used to distinguish user cancellation from budget expiry.</param>
+    /// <returns>The asynchronous stream of <see cref="WorkflowEvent" /> instances produced by the run.</returns>
+    /// <remarks>
+    ///     Internal rather than protected because <see cref="WorkflowRunTracker" /> is internal; every
+    ///     orchestration consuming this template lives in the same assembly.
+    /// </remarks>
+    internal async IAsyncEnumerable<WorkflowEvent> WatchRunStreamAsync(StreamingRun run, WorkflowRunTracker runTracker, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken callerToken)
+    {
+        IAsyncEnumerator<WorkflowEvent> stream = run.WatchStreamAsync(blockOnPendingRequest: false, cancellationToken: executionCts.Token).GetAsyncEnumerator(callerToken);
+
+        try
+        {
+            try
+            {
+                while (true)
+                {
+                    WorkflowEvent currentEvent;
+
+                    try
+                    {
+                        if (!await stream.MoveNextAsync().ConfigureAwait(false))
+                        {
+                            break;
+                        }
+
+                        currentEvent = stream.Current;
+                    }
+                    catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
+                    {
+                        // The caller (or app shutdown) cancelled the run, so it propagates unchanged.
+                        throw;
+                    }
+                    catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
+                    {
+                        // Only the shared execution budget can cancel the linked source without the caller's
+                        // token, so report a stall snapshot before surfacing the cancellation as a
+                        // descriptive failure named for this orchestration.
+                        _reporter.ReportError(runTracker.BuildSnapshot($"was cancelled because its {RunSubject} execution budget expired (stall cancellation)"), oce);
+                        throw new SentinelCoreExecutionException($"The {RunSubject} did not finish within its {ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
+                    }
+
+                    runTracker.RecordEvent(currentEvent);
+
+                    await ObserveRunEventAsync(currentEvent, executionCts.Token).ConfigureAwait(false);
+
+                    yield return currentEvent;
+                }
+
+                if (runTracker.OutputCount == 0)
+                {
+                    _reporter.ReportWarning(runTracker.BuildSnapshot("ended without yielding any output"));
+                }
+            }
+            finally
+            {
+                // The stream enumerator is disposed before the run, mirroring the prior await-foreach ordering.
+                await stream.DisposeAsync().ConfigureAwait(false);
+                await run.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            // Dispose the linked CTS only after the stream and the run are disposed, so nothing still
+            // referencing the run's token can observe a disposed source. Terminal cleanup runs last.
+            executionCts.Dispose();
+
+            OnRunStreamEnded();
+        }
+    }
+
+    /// <summary>The noun this orchestration is named by in stall and budget reporting. Virtual: only orchestrations that run the shared template name themselves; harness orchestrations that bypass the template are not forced to.</summary>
+    protected virtual string RunSubject => "workflow";
+
+    /// <summary>
+    ///     Per-event hook for subclass development pathways (event logging, console echo, accumulator
+    ///     routing). Runs after the tracker records the event and before the event is yielded.
+    /// </summary>
+    /// <param name="workflowEvent">The event that was just observed.</param>
+    /// <param name="token">The run's cancellation token.</param>
+    /// <returns>A task representing the observation.</returns>
+    protected virtual Task ObserveRunEventAsync(WorkflowEvent workflowEvent, CancellationToken token) => Task.CompletedTask;
+
+    /// <summary>
+    ///     Terminal cleanup hook, invoked once after the stream, run, and CTS are released. Subclasses
+    ///     flush run-scoped resources here (event log writer, accumulators, execution gates).
+    /// </summary>
+    protected virtual void OnRunStreamEnded()
+    {
+    }
+
+
+
 
 
 
