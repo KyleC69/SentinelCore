@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.CaseFlowEngine.Persistence;
@@ -43,8 +44,8 @@ namespace SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
 public static class CaseFlowEngineBuilderExtensions
 {
     /// <summary>
-    ///     Registers the EF Core-backed Case Flow Engine, its persistence stores, and the
-    ///     <see cref="SentinelCoreDBContext" /> factory they all resolve through.
+    ///     Registers the EF Core-backed Case Flow Engine, its persistence stores, the case data
+    ///     gateway, and the <see cref="SentinelCoreDBContext" /> factory they all resolve through.
     /// </summary>
     /// <param name="services">The service collection to register into.</param>
     /// <param name="connectionString">
@@ -52,9 +53,10 @@ public static class CaseFlowEngineBuilderExtensions
     /// </param>
     /// <returns>The updated service collection.</returns>
     /// <remarks>
-    ///     Transient lifetimes are deliberate: each store injects the singleton context factory and
-    ///     creates a short-lived <see cref="SentinelCoreDBContext" /> per operation, so a transient
-    ///     store never captures a scoped dependency and resolves safely from any scope.
+    ///     Transient lifetimes are deliberate: each store and the case data gateway inject the
+    ///     singleton context factory and create a short-lived <see cref="SentinelCoreDBContext" /> per
+    ///     operation, so a transient service never captures a scoped dependency and resolves safely
+    ///     from any scope.
     ///     The registrations are idempotent — <c>RemoveAll</c> first means a repeated call replaces
     ///     rather than duplicates.
     /// </remarks>
@@ -68,6 +70,11 @@ public static class CaseFlowEngineBuilderExtensions
         // The factory is the seam every store resolves through. It is registered in the same call as
         // the stores so the persistence graph can never be partially wired.
         services.AddDbContextFactory<SentinelCoreDBContext>(options => options.UseSqlServer(connectionString));
+
+        // The gateway is what the workflow's evidence executor resolves; it follows the same
+        // short-lived-context convention as the stores rather than capturing a context.
+        services.RemoveAll<ICaseDataGateway>();
+        services.AddScoped<ICaseDataGateway, EfCaseDataGateway>();
 
         // The schema is script-owned, not migration-owned: the host runs this before any store touches
         // the database, so the shape is repaired in place on startup.

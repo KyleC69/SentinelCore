@@ -68,7 +68,7 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     /// <param name="store">The whitelist store used to look up and audit suppressions.</param>
     /// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
     /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
-    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));

@@ -11,10 +11,10 @@ digraph Workflow {
   "SecurityGate" [label="SecurityGate"];
   "ChatTypeRouterExecutor" [label="ChatTypeRouterExecutor"];
   "DirectAnswer" [label="DirectAnswer"];
-  "CreateNewCase" [label="CreateNewCase"];
   "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
-  "InvestigationTeam" [label="InvestigationTeam"];
-  "PersistEvidence" [label="PersistEvidence"];
+  "SubWorkflowExecutor" [label="SubWorkflowExecutor"];
+  "PersistReport" [label="PersistReport"];
+  "Terminate" [label="Terminate"];
   "ProvenanceGateExecutor" -> "SafetyExecutor" [style=dashed, label="conditional"];
   "SafetyExecutor" -> "SafetyReviewExecutor" [style=dashed, label="conditional"];
   "SafetyExecutor" -> "WhitelistExecutor" [style=dashed, label="conditional"];
@@ -22,25 +22,8 @@ digraph Workflow {
   "PatternCheckExecutor" -> "SecurityGate";
   "SecurityGate" -> "ChatTypeRouterExecutor" [style=dashed, label="conditional"];
   "ChatTypeRouterExecutor" -> "DirectAnswer" [style=dashed, label="conditional"];
-  "ChatTypeRouterExecutor" -> "CreateNewCase" [style=dashed, label="conditional"];
-  "CreateNewCase" -> "SignalClassifierExecutor";
-  "SignalClassifierExecutor" -> "InvestigationTeam";
-  "InvestigationTeam" -> "PersistEvidence";
-  subgraph cluster_FA65713E {
-    label="sub-workflow: InvestigationTeam";
-    style=dashed;
-    "InvestigationTeam/MagenticOrchestrator" [fillcolor=lightgreen, label="MagenticOrchestrator\n(Start)"];
-    "InvestigationTeam/EvidenceCollector_GenericWorkerAgent" [label="EvidenceCollector_GenericWorkerAgent"];
-    "InvestigationTeam/AdversarialAnalyst_GenericWorkerAgent" [label="AdversarialAnalyst_GenericWorkerAgent"];
-    "InvestigationTeam/Researcher_GenericWorkerAgent" [label="Researcher_GenericWorkerAgent"];
-    "InvestigationTeam/CaseReportAuthor_ReportWriterAgent" [label="CaseReportAuthor_ReportWriterAgent"];
-    "InvestigationTeam/EvidenceCollector_GenericWorkerAgent" -> "InvestigationTeam/MagenticOrchestrator";
-    "InvestigationTeam/AdversarialAnalyst_GenericWorkerAgent" -> "InvestigationTeam/MagenticOrchestrator";
-    "InvestigationTeam/Researcher_GenericWorkerAgent" -> "InvestigationTeam/MagenticOrchestrator";
-    "InvestigationTeam/CaseReportAuthor_ReportWriterAgent" -> "InvestigationTeam/MagenticOrchestrator";
-    "InvestigationTeam/MagenticOrchestrator" -> "InvestigationTeam/EvidenceCollector_GenericWorkerAgent";
-    "InvestigationTeam/MagenticOrchestrator" -> "InvestigationTeam/AdversarialAnalyst_GenericWorkerAgent";
-    "InvestigationTeam/MagenticOrchestrator" -> "InvestigationTeam/Researcher_GenericWorkerAgent";
-    "InvestigationTeam/MagenticOrchestrator" -> "InvestigationTeam/CaseReportAuthor_ReportWriterAgent";
-  }
+  "ChatTypeRouterExecutor" -> "SignalClassifierExecutor" [style=dashed, label="conditional"];
+  "SignalClassifierExecutor" -> "SubWorkflowExecutor";
+  "SubWorkflowExecutor" -> "PersistReport";
+  "PersistReport" -> "Terminate";
 }

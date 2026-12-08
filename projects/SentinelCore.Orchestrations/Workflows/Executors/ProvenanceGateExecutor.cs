@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         ProvenanceGateExecutor.cs
 // Author: Kyle L. Crowder
@@ -47,7 +47,7 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
     /// <param name="provenanceService">The provenance service performing entry-point validation.</param>
     /// <param name="quarantineStore">The store receiving rejected messages, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
-    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", reporter)
     {
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));

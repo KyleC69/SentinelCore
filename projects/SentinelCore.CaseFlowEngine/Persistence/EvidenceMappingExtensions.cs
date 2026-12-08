@@ -47,7 +47,10 @@ public static class EvidenceMappingExtensions
                 CreatedAt = evidence.CreatedAt,
                 Confidence = evidence.Confidence,
                 CaseId = evidence.CaseId,
-                CaseEntity = evidence.Case.ToEntity()
+                // A detached evidence DTO carries no parent case: mapping it must not throw and
+                // must not materialise a phantom CaseEntity graph. The gateway assigns the
+                // authoritative CaseId from its own parameter, never from the navigation.
+                CaseEntity = evidence.Case is null ? null : evidence.Case.ToEntity()
                 // Other properties...
         };
     }

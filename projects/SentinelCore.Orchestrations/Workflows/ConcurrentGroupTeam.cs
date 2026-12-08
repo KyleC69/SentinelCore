@@ -6,15 +6,12 @@
 
 
 
-using Microsoft.Extensions.Logging.Abstractions;
-
-using System.Runtime.CompilerServices;
-
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Exceptions;
+using SentinelCore.Orchestrations.Services;
 
 
 
@@ -60,8 +57,8 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
     ///     Thrown when <paramref name="agentFactory" /> or
     ///     <paramref name="systemReporter" /> is <see langword="null" />.
     /// </exception>
-    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter)
-            : base(systemReporter, NullLoggerFactory.Instance)
+    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter, IWorkflowEventProcessor eventProcessor)
+            : base(systemReporter, eventProcessor)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
     }
@@ -81,6 +78,8 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
         get => "This orchestration is designed to handle concurrent investigations by a team of analysts. It allows for multiple analysts to work on different aspects of an investigation simultaneously, improving efficiency and response time.";
     }
 
+    public string Name { get; }
+
 
 
 
@@ -89,20 +88,22 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Starts a streaming group chat run for the supplied input message and returns the workflow event stream.
+    /// Executes a streaming group chat workflow for the provided input message and returns an asynchronous stream of workflow events.
     /// </summary>
-    /// <param name="inputMessage">The user message that seeds the group chat.</param>
-    /// <param name="token">A <see cref="CancellationToken" /> used to cancel the streaming run.</param>
-    /// <returns>The asynchronous stream of <see cref="WorkflowEvent" /> instances produced by the workflow.</returns>
+    /// <param name="inputMessage">The input message that initializes the group chat workflow.</param>
+    /// <param name="token">A <see cref="CancellationToken"/> to observe while waiting for the task to complete.</param>
+    /// <returns>
+    /// An asynchronous stream of <see cref="WorkflowEvent"/> instances representing the events generated during the workflow execution.
+    /// </returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="InitializeAsync" /> has not created the participating agents, or when the workflow
-    ///     rejects the input message or turn token.
+    /// Thrown if the workflow is not properly initialized, or if the input message or token is invalid.
     /// </exception>
-    /// <exception cref="SentinelCoreExecutionException">Thrown when the group chat run cannot be started.</exception>
+    /// <exception cref="SentinelCoreExecutionException">
+    /// Thrown if the workflow fails to start or encounters an error during execution.
+    /// </exception>
     /// <remarks>
-    ///     The run is bounded by the shared <see cref="WorkflowBase.ExecutionTimeout" />; when the budget expires
-    ///     the run is reported as a stall through the system reporter, cancelled, and its resources are disposed,
-    ///     using the same reporting conventions as the other orchestrations.
+    /// The execution is constrained by the shared <see cref="WorkflowBase.ExecutionTimeout"/>. If the timeout is reached, the workflow is canceled, 
+    /// resources are disposed, and the stall is reported using the system's reporting conventions.
     /// </remarks>
     public async Task<IAsyncEnumerable<WorkflowEvent>?> ExecuteStreamingAsync(ChatMessage inputMessage, CancellationToken token)
     {
@@ -113,14 +114,7 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
             throw new InvalidOperationException($"{nameof(ConcurrentGroupTeam)} must be initialized by calling {nameof(InitializeAsync)} before execution.");
         }
 
-        // Bound the whole run with the shared execution budget so a stalled manager or agent cannot block
-        // termination; the linked source also carries the caller's cancellation to the run.
-        CancellationTokenSource executionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        executionCts.CancelAfter(WorkflowBase.ExecutionTimeout);
 
-        // Tracks where the run was and what was happening when it stopped, so stalls and silent ends can be
-        // reported through the system reporter pipeline.
-        WorkflowRunTracker runTracker = new(Name);
 
         StreamingRun? run = null;
 
@@ -128,29 +122,20 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
         {
             Workflow workflow = AgentWorkflowBuilder.CreateGroupChatBuilderWith(agents => new RoundRobinGroupChatManager(agents)).AddParticipants(_analysts).Build();
 
-            run = await InProcessExecution.OpenStreamingAsync(workflow, cancellationToken: executionCts.Token).ConfigureAwait(false);
 
-            if (!await run.TrySendMessageAsync(new List<ChatMessage> { inputMessage }).ConfigureAwait(false))
+            // Create a checkpoint manager to manage checkpoints
+            CheckpointManager checkpointManager = CheckpointManager.CreateInMemory();
+
+            run = await InProcessExecution.RunStreamingAsync(workflow, inputMessage, checkpointManager, cancellationToken: token).AsTask().WaitAsync(token).ConfigureAwait(false);
+
+            await foreach (var evt in run.WatchStreamAsync(token))
             {
-                await run.DisposeAsync().ConfigureAwait(false);
-                run = null;
-                throw new InvalidOperationException("The group chat workflow rejected the input message.");
-            }
+                Console.WriteLine(_eventProcessor.ProcessEvent(evt));
 
-            if (!await run.TrySendMessageAsync(new TurnToken(emitEvents: true)).ConfigureAwait(false))
-            {
-                await run.DisposeAsync().ConfigureAwait(false);
-                run = null;
-                throw new InvalidOperationException("The group chat workflow rejected the turn token.");
             }
-
-            // The returned stream owns the run (and the linked CTS) and disposes both when enumeration ends.
-            return WatchRunStreamAsync(run, runTracker, executionCts, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // The caller (or app shutdown) cancelled the run, so it propagates unchanged.
-            executionCts.Dispose();
 
             if (run is not null)
             {
@@ -161,21 +146,16 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
         }
         catch (OperationCanceledException oce)
         {
-            // Only the shared execution budget can cancel the linked source without the caller's token, so report
-            // a stall snapshot before surfacing the cancellation as a descriptive failure.
-            executionCts.Dispose();
 
             if (run is not null)
             {
                 await run.DisposeAsync().ConfigureAwait(false);
             }
 
-            _reporter.ReportError(runTracker.BuildSnapshot("was cancelled because its group chat execution budget expired (stall cancellation)"), oce);
             throw new SentinelCoreExecutionException($"The group chat did not finish within its {WorkflowBase.ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
         }
         catch (Exception ex)
         {
-            executionCts.Dispose();
 
             if (run is not null)
             {
@@ -184,6 +164,8 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
             throw new SentinelCoreExecutionException("Failed to start the concurrent group team workflow.", ex);
         }
+
+        return null;
     }
 
 
@@ -220,24 +202,8 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
 
 
-    /// <summary>
-    ///     Gets the display name used to identify this orchestration to callers and in diagnostics.
-    /// </summary>
-    public string Name
-    {
-        get => "Concurrent Group Investigation Team";
-    }
 
 
 
-
-
-
-
-
-    /// <summary>
-    ///     The noun this orchestration is named by in stall and budget reporting.
-    /// </summary>
-    protected override string RunSubject => "group chat";
 
 }

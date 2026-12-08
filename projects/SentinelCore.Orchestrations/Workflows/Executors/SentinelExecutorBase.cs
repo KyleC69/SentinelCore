@@ -52,6 +52,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///         here so handlers never implement them.
 ///     </para>
 /// </remarks>
+[Obsolete("Base class will be removed. It over complicates the entire execution pipline for little to no value.")]
 public abstract class SentinelExecutorBase : Executor
 {
 
@@ -64,9 +65,17 @@ public abstract class SentinelExecutorBase : Executor
     /// <param name="id">The unique executor identifier; also the tracing and reporting name.</param>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    protected SentinelExecutorBase(string id, ISystemReporter reporter) : this(id, reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    protected SentinelExecutorBase(string id, ISystemReporter reporter) : base(id)
     {
+        if (reporter == null)
+        {
+            throw new ArgumentNullException(nameof(reporter), "Reporter cannot be null.");
+        }
+
+        Reporter = reporter;
+
     }
+
 
 
 
@@ -172,8 +181,6 @@ public abstract class SentinelExecutorBase : Executor
     /// </remarks>
     protected async ValueTask<TResult?> RunAsync<TInput, TResult>(TInput? input, IWorkflowContext context, Func<IWorkflowContext, CancellationToken, ValueTask<StepOutcome<TResult>>> handlerBody, string haltNotice, CancellationToken cancellationToken)
     {
-        ExecutorActivity.Begin(Id);
-        using ExecutorActivity.Scope handleActivity = ExecutorActivity.Handle(Id);
 
         Reporter.ReportInfo($"[{Id}] Starting execution. Input type: {input?.GetType().Name ?? "null"}.");
 

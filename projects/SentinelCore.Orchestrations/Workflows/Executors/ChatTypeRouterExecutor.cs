@@ -54,7 +54,7 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <param name="provenance">The provenance service consulted at the routing boundary.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", reporter)
     {
         _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
     }
@@ -135,6 +135,6 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
     public static Func<object?, bool> RoutesTo(string expectedChatType)
     {
         Throw.IfNullOrWhitespace(expectedChatType);
-        return output => output is ChatMessage message && message.GetChatType() is string chatType && string.Equals(chatType, expectedChatType, StringComparison.OrdinalIgnoreCase);
+        return output => output is ChatMessage message && message.GetChatType() is { } chatType && string.Equals(chatType, expectedChatType, StringComparison.OrdinalIgnoreCase);
     }
 }

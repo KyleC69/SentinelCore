@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyReviewExecutor.cs
 // Author: Kyle L. Crowder
@@ -32,7 +32,7 @@ public sealed partial class SafetyReviewExecutor : SentinelExecutorBase
     /// </summary>
     /// <param name="reporter">The system reporter for logging and event publishing.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <c>null</c>.</exception>
-    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public SafetyReviewExecutor(ISystemReporter reporter) : base("SafetyReviewExecutor", reporter)
     {
     }
 

@@ -12,6 +12,7 @@
 
 	<ItemGroup>
 		<Compile Remove="Orchestrations\MagenticDefaultPrompts.cs" />
+		<Compile Remove="Workflows\Executors\ClassifierAgentExec.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

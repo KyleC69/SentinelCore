@@ -11,27 +11,17 @@ using System.ComponentModel;
 
 
 
-namespace SentinelCore.Contracts.Contracts;
+namespace SentinelCore.Orchestrations.Contracts;
 
 
 
 
 
 /// <summary>
-///     The structured statement of what a case must answer, derived from its signal.
+///     DTO object to carry information through the workflow.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A pure transport DTO: it carries no persistence attributes and no JSON serialization
-///         attributes. The <see cref="DescriptionAttribute" /> metadata is the schema's documentation
-///         channel for the model and is intentionally retained.
-///     </para>
-///     <para>
-///         Authored by the classifier agent and consumed by the investigation team. Case identity and
-///         timestamps are owned by the Case Flow Engine and are deliberately absent from this contract.
-///         Required-field enforcement is the classification service's responsibility; a missing field is
-///         a rejected classification, never a deserialization failure.
-///     </para>
+
 /// </remarks>
 public sealed class InvestigationObjective
 {
@@ -60,30 +50,25 @@ public sealed class InvestigationObjective
     ///     Gets the subsystem or source that generated the signal.
     /// </summary>
     [Description("The subsystem that generated the signal.")]
-    public string Source { get; init; }
+    public string Source { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets the unique identifier for the case associated with this investigation objective.
+    /// </summary>
+    /// <remarks>
+    /// This property represents the case identity as managed by the Case Flow Engine. 
+    /// It is a required field, ensuring that every investigation objective is tied to a specific case.
+    /// </remarks>
+    [Description("The unique identifier for the case associated with this investigation objective. Include this value in the case report generated.")]
+    public string CaseID { get; set; } = string.Empty;
 
 
 
 
     /// <summary>
-    ///     Gets the kind of source the signal originated from.
+    /// Carries the final case report to connecting executors
     /// </summary>
-    [Description("The kind of source: event log, security alert, application log, file log, anomaly detector.")]
-    public string SourceType { get; init; }
-
-
-
-
-
-    /// <summary>
-    ///     Gets the severity of the signal.
-    /// </summary>
-    [Description("The severity of the signal: low, medium, high, or critical.")]
-    public string Severity { get; init; } = "low";
-
-
-
+    public string CaseReport { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets a value indicating whether the signal requires escalation for human intervention.
@@ -94,5 +79,5 @@ public sealed class InvestigationObjective
     /// for further investigation.
     /// </remarks>
     [Description("If you are unable to provide a summary for any reason, this must be true. If the signal is ambiguous or incomplete, you must answer true here. This indicates that this must be escalated for human intervention")]
-    public bool Escalate { get; init; } = false;
+    public bool Escalate { get; set; } = false;
 }

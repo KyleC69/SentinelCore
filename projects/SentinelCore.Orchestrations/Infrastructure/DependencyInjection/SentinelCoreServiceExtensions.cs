@@ -108,6 +108,7 @@ public static class SentinelCoreServiceExtensions
         });
         services.AddSingleton<ISignalEmbedder, OllamaSignalEmbedder>();
         services.AddTransient<IWhitelistAdminService, WhitelistAdminService>();
+        services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
 
         // -- Always-on core services --
 
@@ -167,10 +168,6 @@ public static class SentinelCoreServiceExtensions
         });
 
         services.AddSingleton<IOrchestrationFactory, OrchestrationFactory>();
-
-        // The classification concern lives behind one interface so the classifier executor and the
-        // alternate orchestration both use the same prompt assembly, budget, validation and retry.
-        services.AddSingleton<IObjectiveClassificationService, ObjectiveClassificationService>();
 
         services.RegisterExecutors();
 

@@ -6,12 +6,17 @@
 
 
 
+using SentinelCore.Contracts.CaseFlow;
+
+
+
+
 namespace SentinelCore.CaseFlowEngine.Persistence;
 
 
 
 
-/*
+
 
 
 /// <summary>
@@ -32,11 +37,11 @@ public static class PatternMemoryMappingExtensions
         return new PatternMemoryEntity
         {
             Id = patternMemory.Id,
-            PatternMemoryId = patternMemory.PatternMemoryId,
+            PatternMemoryId = patternMemory.PatternId,
             SignalEmbedding = patternMemory.SignalEmbedding,
             SummaryEmbedding = patternMemory.SummaryEmbedding,
             Summary = patternMemory.Summary,
             Timestamp = patternMemory.Timestamp
         };
     }
-}*/
+}

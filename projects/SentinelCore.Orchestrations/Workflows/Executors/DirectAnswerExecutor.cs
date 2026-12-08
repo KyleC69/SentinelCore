@@ -50,7 +50,7 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
     /// <param name="agent">Model-backed AIAgent used to generate the answer for the workflow step.</param>
     /// <param name="session">The persistent agent session for conversational consistency.</param>
     /// <param name="reporter">ISystemReporter used to emit informational and error reports during execution.</param>
-    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter)
     {
         // Instance of TheCore agent used to generate answers for the workflow step. Must be non-null.
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
@@ -157,12 +157,9 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
                 new(ChatRole.User, prompt)
         ];
 
-        // Mark the long agent call in the event stream so a stalled run's history names this exact phase.
-        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Invoking agent for the direct answer (per-call budget: {WorkflowBase.AgentCallTimeout.TotalMinutes:0} min).", cancellationToken).ConfigureAwait(false);
 
         AgentResponse agResponse = await _agent.RunAsync(instructions, _session, null, cancellationToken).WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken).ConfigureAwait(false);
 
-        await ExecutorProgress.EmitAsync(context, Reporter, $"[{Id}] Agent responded with the direct answer.", cancellationToken).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(agResponse.Text))
         {

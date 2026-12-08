@@ -6,10 +6,10 @@
 
 
 
+using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Contracts;
 
 
 
@@ -27,10 +27,12 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Each step is focused, clean, and deliberate — clear separation enforced.
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
-[SendsMessage(typeof(ClassificationRequest))]
-public sealed partial class NewCaseExecutor : SentinelExecutorBase
+[SendsMessage(typeof(ChatMessage))]
+public sealed partial class NewCaseExecutor : Executor
 {
-    private readonly ICaseFlowEngine _caseEng;
+    private readonly ICaseDataGateway _caseEng;
+    private readonly ISystemReporter _reporter;
+    private readonly ICaseFlowEngine _engine;
 
 
 
@@ -44,9 +46,11 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     /// </summary>
     /// <param name="caseEng">The case flow engine for case lifecycle operations.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public NewCaseExecutor(ICaseFlowEngine caseEng, ISystemReporter reporter) : base("CreateNewCase", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public NewCaseExecutor(ICaseDataGateway caseEng, ISystemReporter reporter, ICaseFlowEngine engine) : base("CreateNewCase")
     {
         _caseEng = caseEng ?? throw new ArgumentNullException(nameof(caseEng));
+        _reporter = reporter;
+        _engine = engine;
     }
 
 
@@ -71,26 +75,22 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
     [MessageHandler]
     public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        await this.RunAsync<ChatMessage?, ClassificationRequest>(message, context, async (ctx, ct) =>
+
+
+        int caseId = await _engine.CreateCaseAsync(new Signal(message.Text, "UIPrompt"), cancellationToken).ConfigureAwait(false);
+
+        if (caseId is not > 0)
         {
-            // The envelope validated non-null input before invoking this body.
-            ChatMessage inbound = message!;
+            _reporter.ReportError("Failed to create a new case.");
+        }
 
-            int? created = await ProcessCaseAsync(inbound, ct).ConfigureAwait(false);
+        _reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
 
-            if (created is not { } caseId)
-            {
-                return StepOutcome<ClassificationRequest>.Halt("⚠️ The case could not be created, so the signal was not classified.");
-            }
+        await context.QueueStateUpdateAsync<int>(WorkFlowStateKeys.CASE_ID, caseId, "SharedState", cancellationToken);
 
-            Reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
 
-            // A status line is operator information, so it is yielded, never sent along the edge.
-            string status = $"New case created with ID: {caseId}.";
 
-            // Exactly one routable payload leaves this executor: the typed classification handoff.
-            return StepOutcome<ClassificationRequest>.Continue(new ClassificationRequest(inbound, caseId), status);
-        }, "⚠️ The case could not be created, so the signal was not classified.", cancellationToken).ConfigureAwait(false);
+        await context.YieldOutputAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -100,22 +100,4 @@ public sealed partial class NewCaseExecutor : SentinelExecutorBase
 
 
 
-    /// <summary>
-    ///     Core processing logic: creates a new case and publishes the case id to shared state.
-    /// </summary>
-    /// <param name="message">The signal that opens the case.</param>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The assigned case id, or <see langword="null" /> when creation produced no case.</returns>
-    private async ValueTask<int?> ProcessCaseAsync(ChatMessage message, CancellationToken cancellationToken)
-    {
-        Reporter.ReportDebug("New case starting now.");
-
-        Signal sig = new(message.Text, "UIPrompt");
-
-        // The engine assigns the identifier; no read-back is needed to publish it.
-        int caseId = await _caseEng.CreateCaseAsync(sig, cancellationToken).ConfigureAwait(false);
-        Reporter.ReportInfo($"Case created with ID: {caseId}.");
-
-        return caseId;
-    }
 }

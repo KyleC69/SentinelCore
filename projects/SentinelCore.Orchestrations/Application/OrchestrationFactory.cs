@@ -6,8 +6,6 @@
 
 
 
-using System.Diagnostics.CodeAnalysis;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using SentinelCore.Contracts.Contracts;
@@ -61,7 +59,7 @@ public sealed class OrchestrationFactory : IOrchestrationFactory
     ///     Initializes a new instance of the <see cref="OrchestrationFactory" /> class.
     /// </summary>
     /// <param name="serviceProvider">The service provider used to resolve orchestrations.</param>
-    public OrchestrationFactory([NotNull] IServiceProvider serviceProvider)
+    public OrchestrationFactory(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
 

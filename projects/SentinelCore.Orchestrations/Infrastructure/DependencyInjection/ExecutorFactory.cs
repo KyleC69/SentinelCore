@@ -72,16 +72,15 @@ internal sealed class ExecutorFactory : IExecutorFactory
     {
         return new()
         {
-                ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
-                SafetyExecutor = Create<SafetyExecutor>(),
-                PatternCheckExecutor = Create<PatternCheckExecutor>(),
-                PersistEvidenceExecutor = Create<PersistEvidence>(),
-                NewCaseExecutor = Create<NewCaseExecutor>(),
-                SafetyReviewExecutor = Create<SafetyReviewExecutor>(),
-                WhiteListExecutor = Create<WhiteListExecutor>(),
-                SignalClassifierExecutor = Create<SignalClassifierExecutor>(),
-                ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
-                SecurityGate = Create<SecurityGate>()
+            ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
+            SafetyExecutor = Create<SafetyExecutor>(),
+            PatternCheckExecutor = Create<PatternCheckExecutor>(),
+            PersistReportExecutor = Create<PersistReport>(),
+            NewCaseExecutor = Create<NewCaseExecutor>(),
+            SafetyReviewExecutor = Create<SafetyReviewExecutor>(),
+            WhiteListExecutor = Create<WhiteListExecutor>(),
+            ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
+            SecurityGate = Create<SecurityGate>(),
         };
     }
 }
@@ -100,11 +99,10 @@ public sealed class ExecutorCollection
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
     public required NewCaseExecutor NewCaseExecutor { get; init; }
     public required PatternCheckExecutor PatternCheckExecutor { get; init; }
-    public required PersistEvidence PersistEvidenceExecutor { get; init; }
+    public required PersistReport PersistReportExecutor { get; init; }
     public required ProvenanceGateExecutor ProvenanceGateExecutor { get; init; }
     public required SafetyExecutor SafetyExecutor { get; init; }
     public required SafetyReviewExecutor SafetyReviewExecutor { get; init; }
     public required SecurityGate SecurityGate { get; init; }
-    public required SignalClassifierExecutor SignalClassifierExecutor { get; init; }
     public required WhiteListExecutor WhiteListExecutor { get; init; }
 }

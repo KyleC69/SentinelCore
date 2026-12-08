@@ -140,6 +140,30 @@ The app links per-request cancellation to an application shutdown token. Coopera
 - `WorkflowOutputEvent` is rendered in the UI.
 - Reporter events can update the status area without creating chat responses.
 
+### Event types and what they carry
+
+The table below is the authority for which event type is responsible for what output type. It
+describes the events `TheCoreWorkflow` and the sub-workflow runs surface to `WorkflowEventProcessor`.
+
+| Event type | What it carries | Processor treatment |
+| --- | --- | --- |
+| `WorkflowOutputEvent` (untagged, terminal) | The Magentic orchestrator's final answer, yielded exactly once at termination as a single-element `List<ChatMessage>`; executor egress (`StepOutcome`, halt notices) from executors registered with `WithOutputFrom` | `ExtractGroupReport` renders any `List<ChatMessage>` payload under the `GROUP WORKFLOW FINAL REPORT` header; other payloads render generically and are returned for UI display |
+| `WorkflowOutputEvent` tagged `OutputTag.Intermediate` | Non-agent payloads yielded by executors designated via `WithIntermediateOutputFrom` | Progress only; never the final report. Agent payloads ignore this designation while `Futures.EnableAgentResponseOutputTaggingAndFiltering` is `false` (the 1.28.0 default) |
+| `AgentResponseUpdateEvent` / `AgentResponseEvent` | Participant agent hosts' streaming chunks under `TurnToken(true)` (`AgentResponseUpdateEvent`); aggregated per-turn response only when the host sets `EmitAgentResponseEvents` (the Magentic builder never does) | Emitted unconditionally while `Futures.EnableAgentResponseOutputTaggingAndFiltering` is `false` (the 1.28.0 default): designation neither gates nor tags them; chunks are buffered for diagnostics and are never the final report |
+| `MagenticPlanCreatedEvent`, `MagenticReplannedEvent`, `MagenticProgressLedgerUpdatedEvent` | Manager plan and progress-ledger state | Formatted as orchestrator progress markers |
+| `WorkflowErrorEvent`, `ExecutorFailedEvent`, `SubworkflowErrorEvent` | Run/executor/sub-run failures with exception detail | Reported as errors |
+| `WorkflowWarningEvent`, `SubworkflowWarningEvent` | Manager progress-ledger parse failures, invalid next speaker, sub-run warnings | Reported as warnings |
+| `RequestInfoEvent` | Human-in-the-loop request; halt requests (`RequestHaltEvent`, matched by type name) | Reported as warning; the executors do not respond to requests |
+
+The Magentic final report is never a participant's output. `WithOutputFrom` on a participant
+suppresses the framework defaults that make the orchestrator the terminal output source. Under the
+1.28.0 default (`Futures.EnableAgentResponseOutputTaggingAndFiltering = false`) that designation
+does not redirect or gate the participant's streaming chunks: they bypass the output filter and
+surface as untagged `AgentResponseUpdateEvent`s regardless, so a designated writer yields chunk
+events while the report event disappears. `SubWorkflowExecutor` therefore applies no designation, captures the
+untagged terminal `List<ChatMessage>` from the sub-run, and yields it to the parent workflow, where
+it takes the header path above.
+
 The workflow builder is connected to `SentinelCoreDiagnostics.SharedActivitySource`. Agent and workflow spans can be exported by the host's OpenTelemetry provider.
 
 ## Known gaps

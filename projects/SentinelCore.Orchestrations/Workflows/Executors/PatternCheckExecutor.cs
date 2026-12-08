@@ -52,7 +52,7 @@ public sealed partial class PatternCheckExecutor : SentinelExecutorBase
     ///     Initializes a new instance of the <see cref="PatternCheckExecutor" /> class.
     /// </summary>
     /// <param name="reporter">The system reporter for logging.</param>
-    public PatternCheckExecutor(ISystemReporter reporter) : base("PatternCheckExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public PatternCheckExecutor(ISystemReporter reporter) : base("PatternCheckExecutor", reporter)
     {
     }
 

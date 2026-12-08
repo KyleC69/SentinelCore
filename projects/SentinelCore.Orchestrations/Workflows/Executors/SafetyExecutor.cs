@@ -96,7 +96,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     /// <param name="agentFactory">Unused today; retained in the signature pending the safety-agent wiring.</param>
     /// <param name="loggerFactory">The logger factory for creating safety engine loggers.</param>
     /// <param name="rules">Optional rule overrides; null or empty resolves to the built-in rule set.</param>
-    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor", reporter)
     {
         // The agent factory is retained in the signature pending the safety-agent wiring,
         // but nothing consumes it today — no field, no assignment, no DI break via

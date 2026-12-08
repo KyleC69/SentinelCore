@@ -53,7 +53,7 @@ public sealed partial class SecurityGate : SentinelExecutorBase
     /// <param name="provenanceService">The provenance service for model-boundary integrity re-validation.</param>
     /// <param name="quarantineStore">The store receiving messages that fail re-validation, unchanged.</param>
     /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
-    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", reporter, ExecutorOutputPolicy.CreateExplicitEgress())
+    public SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("SecurityGate", reporter)
     {
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
