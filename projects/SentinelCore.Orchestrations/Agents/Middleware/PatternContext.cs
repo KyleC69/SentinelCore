@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PatternContext.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 

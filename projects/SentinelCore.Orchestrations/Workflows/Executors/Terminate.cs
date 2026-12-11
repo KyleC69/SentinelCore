@@ -1,8 +1,8 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
-// File:         GenerateInvestigationObjective.cs
+// File:         Terminate.cs
 // Author: Kyle L. Crowder
-// Build Num:  112518
+// Build Num:  121010
 
 
 
@@ -16,10 +16,15 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 
+
+/// <summary>
+///     Terminal sink of The Core graph: logs the end of the run and dispatches nothing further.
+/// </summary>
+/// <param name="reporter">The system reporter for logging.</param>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class Terminate : Executor
+public sealed partial class Terminate(ISystemReporter reporter) : Executor<ChatMessage>("Terminate")
 {
-    private readonly ISystemReporter _reporter;
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
 
@@ -29,31 +34,27 @@ public sealed partial class Terminate : Executor
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Terminate" /> class.
+    ///     Gets the display name recorded for the terminal step.
     /// </summary>
-    /// <param name="reporter">The system reporter for logging.</param>
-    public Terminate(ISystemReporter reporter) : base("Terminate")
-    {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-    }
-
-
-
-
-
-
-
-
     public string Name { get; } = "TerminateWorkflow";
 
 
-    [MessageHandler]
-    public ValueTask ExecutionHalt(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
+
+
+
+
+
+
+    /// <summary>
+    ///     Handles the final message of a run by reporting termination and dispatching nothing.
+    /// </summary>
+    /// <param name="message">The message arriving at the terminal step.</param>
+    /// <param name="context">The workflow context for the terminal step.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A completed task.</returns>
+    public override ValueTask HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
         _reporter.ReportInfo("Workflow terminated.");
         return ValueTask.CompletedTask;
     }
-
-
-
 }

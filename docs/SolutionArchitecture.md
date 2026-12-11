@@ -105,8 +105,8 @@ sequenceDiagram
 
 Reading the diagram:
 
-- **Every exit is a halt, not an error.** A gate that rejects returns a `Halt` outcome, which the envelope sends nowhere; the run completes rather than faults. Only `OperationCanceledException` propagates out of the executor envelope.
-- **Only envelope egress reaches the UI or the next step.** Every executor is constructed with `ExecutorOutputPolicy.CreateExplicitEgress()`, which disables both MAF auto-send and auto-yield. The envelope sends a `Continue` payload along the typed edges and yields notices explicitly; a `Halt` sends nothing. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
+- **Every exit is a rejection, not an error.** A gate that rejects sends nothing: the rejection notice is yielded to the operator and the run completes rather than faults. An unhandled handler exception surfaces as an `ExecutorFailedEvent`.
+- **Only executor egress reaches the UI or the next step.** Each handler sends its accepted message once with `SendMessageAsync` and yields operator-facing notices with `YieldOutputAsync`; a rejected message is never sent. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
 - **Deterministic routing.** `ChatTypeRouterExecutor` reads the host stamp only; a missing or unknown chat type yields a notice and halts, so no model can choose a branch.
 - **A flagged message ends in a review notice.** `SafetyReviewExecutor` forwards the prompt behind a review notice; escalation is a known implementation gap, so a flagged message currently produces the review notice and no case-level escalation.
 - **Only the whitelist and the two provenance gates can halt on rejection.** `WhiteListExecutor`, `ProvenanceGateExecutor`, and `SecurityGate` halt when they reject. `PatternCheckExecutor` cannot: it always continues with the message it received.

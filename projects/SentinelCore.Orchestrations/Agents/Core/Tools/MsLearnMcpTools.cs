@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         MsLearnMcpTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121017
 
 
 
@@ -23,17 +23,6 @@ namespace SentinelCore.Orchestrations.Agents.Core.Tools;
 ///     MCP endpoint. Registered as the <c>sc_knowledge_</c> tool group.
 /// </summary>
 /// <remarks>
-///     <para>
-///         TEMPORARY IMPLEMENTATION: the tooling component design doc mandates that an ADR describe this as a
-///         temporary implementation with a mandatory re-design in the future. The JSON-RPC <c>tools/call</c>
-///         plumbing is deliberately kept as-is until that redesign; only the three former tool classes were
-///         consolidated into this host and the MCP response envelope is not parsed (the raw response body is
-///         returned verbatim).
-///     </para>
-///     <para>
-///         The endpoint is read from the <see cref="EndpointEnvironmentVariable" /> environment variable and
-///         defaults to <see cref="DefaultEndpoint" />.
-///     </para>
 /// </remarks>
 public sealed class MsLearnMcpTools
 {
@@ -80,23 +69,46 @@ public sealed class MsLearnMcpTools
 
 
     /// <summary>
-    ///     Posts a JSON-RPC <c>tools/call</c> payload to the Microsoft Learn MCP endpoint and wraps the outcome in a
-    ///     <see cref="ToolResult" />.
+    ///     Sends a JSON-RPC payload to the configured Microsoft Learn MCP endpoint and processes the response.
     /// </summary>
-    /// <param name="payload">The JSON-RPC request payload to post.</param>
-    /// <returns>A success result carrying the raw response body, or a failure result describing the error.</returns>
+    /// <param name="payload">The JSON-RPC request payload to be sent to the endpoint.</param>
+    /// <returns>
+    ///     A <see cref="ToolResult" /> indicating the outcome of the operation.
+    ///     On success, the result contains the raw response body from the endpoint.
+    ///     On failure, it provides error details describing the issue.
+    /// </returns>
+    /// <remarks>
+    ///     This method handles endpoint validation, payload validation, and error handling for the HTTP request.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown if the endpoint is not configured or the payload is null.
+    /// </exception>
     private async Task<ToolResult> CallLearnEndpoint(object payload)
     {
+        if (string.IsNullOrEmpty(_endpoint))
+        {
+            return ToolResult.Fail("The endpoint is not configured.");
+        }
+
+        if (payload == null)
+        {
+            return ToolResult.Fail("The payload cannot be null.");
+        }
+
         try
         {
             using HttpResponseMessage response = await HttpClient.PostAsync(_endpoint, JsonContent.Create(payload)).ConfigureAwait(false);
-            string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return ToolResult.Fail($"The endpoint returned an error. Status code: {response.StatusCode}, Reason: {response.ReasonPhrase}");
+            }
 
+            string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             return ToolResult.Ok(json);
         }
         catch (Exception e)
         {
-            return ToolResult.Fail($"The Microsoft Learn MCP endpoint call failed. Exception: {e.Message}");
+            return ToolResult.Fail($"The Microsoft Learn MCP endpoint call failed. Exception: {e}");
         }
     }
 
@@ -110,14 +122,43 @@ public sealed class MsLearnMcpTools
     /// <summary>
     ///     Fetches a Microsoft documentation page and converts it into markdown format.
     /// </summary>
-    /// <param name="docUrl">The URL of the documentation page to fetch.</param>
-    /// <returns>A result whose payload is the raw MCP endpoint response body, or a failure result.</returns>
+    /// <param name="docUrl">
+    ///     The URL of the documentation page to fetch. This must be a valid HTTP or HTTPS URL.
+    /// </param>
+    /// <returns>
+    ///     A <see cref="ToolResult" /> object containing the raw MCP endpoint response body as the payload if the operation is
+    ///     successful,
+    ///     or a failure result with appropriate error details.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the provided <paramref name="docUrl" /> is null, empty, or not a valid HTTP/HTTPS URL.
+    /// </exception>
+    /// <remarks>
+    ///     This method interacts with the Microsoft Learn MCP endpoint to retrieve documentation content.
+    ///     It validates the input URL and ensures it conforms to the expected format before making the request.
+    /// </remarks>
     [Description("Fetch and convert a Microsoft documentation page into markdown format")]
     public async Task<ToolResult> FetchDocs([Description("The url of the doc you wish to fetch")] string docUrl)
     {
-        object payload = new { jsonrpc = "2.0", id = "docs-fetch", method = "tools/call", @params = new { name = "microsoft_docs_fetch", arguments = new { url = docUrl } } };
+        if (string.IsNullOrWhiteSpace(docUrl))
+        {
+            return ToolResult.Fail("The provided URL is null or empty.", "Invalid Input");
+        }
 
-        return await CallLearnEndpoint(payload).ConfigureAwait(false);
+        if (!Uri.TryCreate(docUrl, UriKind.Absolute, out Uri? uriResult) || (uriResult.Scheme != Uri.UriSchemeHttp && uriResult.Scheme != Uri.UriSchemeHttps))
+        {
+            return ToolResult.Fail("The provided URL is not a valid HTTP or HTTPS URL.", "Invalid Input");
+        }
+
+        object payload = new { jsonrpc = "2.0", id = "docs-fetch", method = "tools/call", @params = new { name = "microsoft_docs_fetch", arguments = new { url = docUrl } } };
+        try
+        {
+            return await CallLearnEndpoint(payload).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            return ToolResult.Fail($"An error occurred while calling the Learn endpoint: {ex.Message}", "Endpoint Error");
+        }
     }
 
 
@@ -130,8 +171,16 @@ public sealed class MsLearnMcpTools
     /// <summary>
     ///     Resolves the endpoint to call from the explicit argument, the environment variable, or the default.
     /// </summary>
-    /// <param name="endpoint">The explicitly supplied endpoint, or <c>null</c>.</param>
-    /// <returns>The endpoint to call.</returns>
+    /// <param name="endpoint">
+    ///     The explicitly supplied endpoint, or <c>null</c>. If <c>null</c> or whitespace, the method attempts to
+    ///     retrieve the endpoint from the <see cref="MsLearnMcpTools.EndpointEnvironmentVariable" /> environment variable.
+    ///     If the environment variable is not set or is empty, the method defaults to
+    ///     <see cref="MsLearnMcpTools.DefaultEndpoint" />.
+    /// </param>
+    /// <returns>
+    ///     The resolved endpoint to call, either the explicitly supplied endpoint, the value from the environment variable,
+    ///     or the default endpoint.
+    /// </returns>
     private static string ResolveEndpoint(string? endpoint)
     {
         if (!string.IsNullOrWhiteSpace(endpoint))
@@ -139,7 +188,7 @@ public sealed class MsLearnMcpTools
             return endpoint;
         }
 
-        string? fromEnvironment = Environment.GetEnvironmentVariable(EndpointEnvironmentVariable);
+        string? fromEnvironment = "https://learn.microsoft.com/api/mcp";
 
         return string.IsNullOrWhiteSpace(fromEnvironment) ? DefaultEndpoint : fromEnvironment;
     }

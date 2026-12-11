@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121021
 
 
 
@@ -48,13 +48,21 @@ internal sealed class ExecutorFactory : IExecutorFactory
 
 
     /// <summary>
-    ///     Creates an executor of the specified type using the service provider.
+    ///     Creates all workflow executors used by the TheCore graph in a single call.
     /// </summary>
-    /// <typeparam name="T">The executor type to create.</typeparam>
-    /// <returns>A new instance of the executor.</returns>
-    public T Create<T>() where T : class
+    /// <returns>A container holding every executor wired into the workflow graph.</returns>
+    public ExecutorCollection CreateAllExecutors()
     {
-        return ActivatorUtilities.CreateInstance<T>(_serviceProvider);
+        return new()
+        {
+                ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
+                SafetyExecutor = Create<SafetyExecutor>(),
+                PatternCheckExecutor = Create<PatternCheckExecutor>(),
+                PersistReportExecutor = Create<PersistReport>(),
+                WhiteListExecutor = Create<WhiteListExecutor>(),
+                ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
+                SecurityGate = Create<SecurityGate>()
+        };
     }
 
 
@@ -65,23 +73,13 @@ internal sealed class ExecutorFactory : IExecutorFactory
 
 
     /// <summary>
-    ///     Creates all workflow executors used by the TheCore graph in a single call.
+    ///     Creates an executor of the specified type using the service provider.
     /// </summary>
-    /// <returns>A container holding every executor wired into the workflow graph.</returns>
-    public ExecutorCollection CreateAllExecutors()
+    /// <typeparam name="T">The executor type to create.</typeparam>
+    /// <returns>A new instance of the executor.</returns>
+    public T Create<T>() where T : class
     {
-        return new()
-        {
-            ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
-            SafetyExecutor = Create<SafetyExecutor>(),
-            PatternCheckExecutor = Create<PatternCheckExecutor>(),
-            PersistReportExecutor = Create<PersistReport>(),
-            NewCaseExecutor = Create<NewCaseExecutor>(),
-            SafetyReviewExecutor = Create<SafetyReviewExecutor>(),
-            WhiteListExecutor = Create<WhiteListExecutor>(),
-            ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
-            SecurityGate = Create<SecurityGate>(),
-        };
+        return ActivatorUtilities.CreateInstance<T>(_serviceProvider);
     }
 }
 
@@ -97,12 +95,10 @@ internal sealed class ExecutorFactory : IExecutorFactory
 public sealed class ExecutorCollection
 {
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
-    public required NewCaseExecutor NewCaseExecutor { get; init; }
     public required PatternCheckExecutor PatternCheckExecutor { get; init; }
     public required PersistReport PersistReportExecutor { get; init; }
     public required ProvenanceGateExecutor ProvenanceGateExecutor { get; init; }
     public required SafetyExecutor SafetyExecutor { get; init; }
-    public required SafetyReviewExecutor SafetyReviewExecutor { get; init; }
     public required SecurityGate SecurityGate { get; init; }
     public required WhiteListExecutor WhiteListExecutor { get; init; }
 }

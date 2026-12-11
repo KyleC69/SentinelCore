@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SystemReporter.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121004
 
 
 
@@ -76,7 +76,7 @@ public sealed class SystemReporter : ISystemReporter
 
         }
 
-        _logger.LogDebug("[DEBUG] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _logger.LogDebug("{Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
         _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
     }
 
@@ -104,7 +104,7 @@ public sealed class SystemReporter : ISystemReporter
         }
 
         string finalMessage = message ?? ex?.Message ?? "An unspecified error occurred.";
-        _logger.LogError(ex, "[ERROR] {Message}{Origin}", finalMessage, FormatOrigin(memberName, filePath, lineNumber));
+        _logger.LogError(ex, "{Message}{Origin}", finalMessage, FormatOrigin(memberName, filePath, lineNumber));
         _publisher.RaiseError(finalMessage, ex ?? new Exception(finalMessage));
     }
 
@@ -129,7 +129,7 @@ public sealed class SystemReporter : ISystemReporter
             return;
         }
 
-        _logger.LogInformation("[INFO] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _logger.LogInformation("{Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
         _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
     }
 
@@ -155,7 +155,7 @@ public sealed class SystemReporter : ISystemReporter
             return;
         }
 
-        _logger.LogWarning(ex, "[WARNING] {Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
+        _logger.LogWarning(ex, "{Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
         _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
     }
 

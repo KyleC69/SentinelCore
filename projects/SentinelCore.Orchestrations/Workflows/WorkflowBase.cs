@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowBase.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -45,6 +45,12 @@ public abstract class WorkflowBase
     /// </summary>
     public static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(10);
 
+    /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
+    protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Upper bound for starting the run and scheduling the turn token.</summary>
+    protected static readonly TimeSpan RunStartupTimeout = TimeSpan.FromMinutes(2);
+
     /// <summary>
     ///     Upper bound for a nested sub-workflow run (currently the Magentic evidence-gathering team) so a
     ///     stalled team is reported as a named sub-workflow timeout through the executor envelope's
@@ -52,12 +58,6 @@ public abstract class WorkflowBase
     ///     <see cref="ExecutionTimeout" /> budget and cancelling the whole workflow.
     /// </summary>
     public static readonly TimeSpan SubWorkflowTimeout = TimeSpan.FromMinutes(12);
-
-    /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
-    protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);
-
-    /// <summary>Upper bound for starting the run and scheduling the turn token.</summary>
-    protected static readonly TimeSpan RunStartupTimeout = TimeSpan.FromMinutes(2);
 
 
 
@@ -72,25 +72,17 @@ public abstract class WorkflowBase
         _eventProcessor = eventProcessor;
     }
 
-}
 
-
-
-
-
-public class EventProcessor
-{
-
-    protected static string FormatProgressLedger(MagenticProgressLedger ledger)
-    {
-        return string.Join(Environment.NewLine, $"Request satisfied: {ledger.IsRequestSatisfied}", $"In loop: {ledger.IsInLoop}", $"Making progress: {ledger.IsProgressBeingMade}", $"Next speaker: {ledger.NextSpeaker}", $"Instruction: {ledger.InstructionOrQuestion}");
-    }
 
 
 
 
 
 
+    protected static string FormatProgressLedger(MagenticProgressLedger ledger)
+    {
+        return string.Join(Environment.NewLine, $"Request satisfied: {ledger.IsRequestSatisfied}", $"In loop: {ledger.IsInLoop}", $"Making progress: {ledger.IsProgressBeingMade}", $"Next speaker: {ledger.NextSpeaker}", $"Instruction: {ledger.InstructionOrQuestion}");
+    }
 
 
 
@@ -121,6 +113,18 @@ public class EventProcessor
                         {
                             Console.WriteLine($"[{agent}]");
                             Console.WriteLine(text.Text);
+                            Console.WriteLine("");
+                        }
+
+                        break;
+                    }
+
+                case TextReasoningContent reasoning:
+                    {
+                        if (!string.IsNullOrWhiteSpace(reasoning.Text))
+                        {
+                            Console.WriteLine($"[{agent}] [reasoning]");
+                            Console.WriteLine(reasoning.Text);
                             Console.WriteLine("");
                         }
 
@@ -183,10 +187,6 @@ public class EventProcessor
 
 
 
-
-
-
-
     /// <summary>
     ///     Writes a visual separator to the console between logical sections of harness output.
     /// </summary>
@@ -204,22 +204,23 @@ public class EventProcessor
 
 
     /// <summary>
-    /// Processes the results of a non-streaming workflow run by handling various workflow events.
-    /// SINGLE POINT OF ENTRY for all workflow event processing, including chat messages, response updates, and final agent responses.
+    ///     Processes the results of a non-streaming workflow run by handling various workflow events.
+    ///     SINGLE POINT OF ENTRY for all workflow event processing, including chat messages, response updates, and final agent
+    ///     responses.
     /// </summary>
     /// <param name="run">The workflow run containing the events to process.</param>
     /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
     /// <remarks>
-    /// This method processes different types of workflow events, such as chat messages, response updates, 
-    /// and final agent responses. It logs the events, extracts relevant information, and maintains a buffer 
-    /// for agent responses. Additionally, it outputs workflow trace information to the console.
+    ///     This method processes different types of workflow events, such as chat messages, response updates,
+    ///     and final agent responses. It logs the events, extracts relevant information, and maintains a buffer
+    ///     for agent responses. Additionally, it outputs workflow trace information to the console.
     /// </remarks>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    private async Task ProcessResults(Run run, CancellationToken token)
+    public void ProcessResults(Run run, CancellationToken token)
     {
         const bool ShowToolCalls = true;
         const bool ShowToolResults = true;
-        const bool ShowAgentMessages = false;
+        const bool ShowAgentMessages = true;
         const bool ShowUnknownEvents = true;
 
         Dictionary<string, (string Agent, StringBuilder Text)> responseBuffers = new(StringComparer.Ordinal);
@@ -255,6 +256,12 @@ public class EventProcessor
                 {
                     case TextContent textContent:
                         builder.Append(textContent.Text);
+                        break;
+
+                    // Streaming updates carry reasoning chunks as their own content type, so they are
+                    // collected alongside text instead of being dropped when update.Text is empty.
+                    case TextReasoningContent reasoningContent:
+                        builder.Append(reasoningContent.Text);
                         break;
 
                 }
@@ -447,28 +454,6 @@ public class EventProcessor
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     /// <summary>
     ///     Writes a Magentic orchestration message (initial plan, replan, or progress ledger) to the console.
     /// </summary>
@@ -480,12 +465,4 @@ public class EventProcessor
         Console.WriteLine($"[Magentic {title}]");
         Console.WriteLine(content);
     }
-
-
-
-
-
-
-
-
 }

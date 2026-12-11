@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatMessageExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -111,18 +111,6 @@ public static class ChatMessageExtensions
 
 
 
-    public static IList<ChatMessage> ToList(this ChatMessage message)
-    {
-        IList<ChatMessage> msgs = new List<ChatMessage>();
-        msgs.Add(message);
-
-        return msgs;
-    }
-
-
-
-
-
     /// <summary>
     ///     Gets the chat type the provided <see cref="ChatMessage" /> was sent under.
     /// </summary>
@@ -219,6 +207,27 @@ public static class ChatMessageExtensions
 
 
     /// <summary>
+    ///     Concatenates the text content of the specified chat messages into a single string.
+    /// </summary>
+    /// <param name="messages">The chat messages whose text content is concatenated.</param>
+    /// <returns>A single string containing the concatenated text content of the messages, separated by new lines.</returns>
+    public static string GetText(this IEnumerable<ChatMessage> messages)
+    {
+        if (messages == null) throw new ArgumentNullException(nameof(messages));
+        return string.Join(Environment.NewLine, messages.Where(m => m?.Contents != null) // Ensure messages and their contents are not null
+                .SelectMany(m => m.Contents)
+                .OfType<TextContent>() // Filter only TextContent objects
+                .Select(c => c.Text ?? string.Empty)); // Handle null Text properties gracefully
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Determines whether the provided message was marked as chat history by a history provider.
     /// </summary>
     /// <param name="message">The message to inspect.</param>
@@ -228,6 +237,21 @@ public static class ChatMessageExtensions
         ArgumentNullException.ThrowIfNull(message);
 
         return message.AdditionalProperties?.ContainsKey(ChatHistoryKey) is true;
+    }
+
+
+
+
+
+
+
+
+    public static IList<ChatMessage> ToList(this ChatMessage message)
+    {
+        IList<ChatMessage> msgs = new List<ChatMessage>();
+        msgs.Add(message);
+
+        return msgs;
     }
 
 

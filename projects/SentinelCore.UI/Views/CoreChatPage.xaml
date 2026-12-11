@@ -187,6 +187,9 @@
                                     <Setter TargetName="CancelBorder" Property="Background"
                                             Value="{DynamicResource ChatDangerPressed}" />
                                 </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="CancelBorder" Property="Opacity" Value="0.4" />
+                                </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>

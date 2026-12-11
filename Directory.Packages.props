@@ -4,26 +4,29 @@
   </PropertyGroup>
   <!--
     Version Pinning (see .github/copilot-instructions.md):
-    This release targets Windows 10 and .NET 10. Packages whose major version tracks the
-    .NET release wave (Microsoft.Extensions.*, System.*, Microsoft.EntityFrameworkCore.*,
-    Microsoft.Windows.Compatibility) are capped at 10.x. Do not raise them to 11.x.
+    The application targets net10.0-windows and must keep running on Windows 10 (supported
+    OS floor 10.0.17763.0). That floor is a TFM/SupportedOSPlatformVersion concern, not a
+    package one: the Microsoft.Extensions.* 11.x and System.* 11.x packages ship net10.0
+    assets, so they are consumed by the net10.0 build and do not raise the OS requirement.
+    Microsoft.Agents.AI 1.29.0 requires Microsoft.Extensions.AI 11.0.1, so the Extensions
+    wave is pinned to 11.0.x as a coherent set. Do not downgrade it below the MAF floor.
   -->
   <!-- Microsoft.Agents packages -->
   <ItemGroup>
     <PackageVersion Include="Anthropic.SDK" Version="5.10.0" />
     <PackageVersion Include="ErikEJ.EntityFrameworkCore.DgmlBuilder" Version="6.0.0" />
     <PackageVersion Include="Json.Net" Version="1.0.33" />
-    <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.28.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.29.0" />
     <!-- Held at 1.27.0: no stable release published on nuget.org (alpha builds only). -->
     <PackageVersion Include="Microsoft.Agents.AI.Mcp" Version="1.27.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.28.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.Workflows.Generators" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows.Generators" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0-preview1.26313.4" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Identity.Client" Version="4.92.0" />
     <PackageVersion Include="Microsoft.Identity.Client.Broker" Version="4.92.0" />
     <PackageVersion Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.92.0" />
@@ -48,17 +51,19 @@
   </ItemGroup>
   <!-- Microsoft.Extensions packages -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.1" />
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
+    <!-- MAF 1.29.0 forces System.Text.Json 11.0.0, which carries GHSA-jhxf-6qff-p2jg; 11.0.1 is the patched build. -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
   <!-- UI / MVVM -->
   <ItemGroup>
@@ -88,7 +93,7 @@
     <PackageVersion Include="Azure.AI.Inference" Version="1.0.0-beta.5" />
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.AzureAIInference" Version="10.0.0-preview.1.25559.3" />
-    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.0" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntimeGenAI.Managed" Version="0.20.0" />
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
     <PackageVersion Include="Jetbrains.Annotations" Version="2026.2.0" />

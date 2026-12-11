@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121021
 
 
 
@@ -42,7 +42,7 @@ namespace SentinelCore.Orchestrations.Workflows;
 /// </summary>
 /// <remarks>
 ///     Sealed orchestration that composes agent and non-agent executors, builds a MAG-based
-///     evidence-gathering sub-workflow, and visualizes the workflow graph. Use BuildWorkflow asynchronously to construct
+///     evidence-gathering sub-workflow. Use BuildWorkflow asynchronously to construct
 ///     the Workflow and ExecuteAsync to run it with a ChatMessage; execution produces WorkflowEvent entries and may return
 ///     a WorkflowExecutionResult. Constructor enforces required dependencies via constructor injection and throws on null
 ///     arguments.
@@ -51,25 +51,25 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 {
 
 
+    // TheCore and sub-workflow agents (initialized once via InitializeAsync)
+    private AIAgent? _adversarialAgent;
+
+
     private readonly ISentinelAgentFactory _agentFactory;
+    private AIAgent _classifierAgent;
+    private ICaseFlowEngine _engine;
+    private AIAgent? _evidenceCollectorAgent;
+    private readonly IExecutorFactory _executorFactory;
+    private AIAgent? _finalReportWriterAgent;
 
 
     private volatile bool _initialized;
-    private readonly IExecutorFactory _executorFactory;
-    private AgentSession? _theCoreSession;
-    private Workflow? _theCoreWorkflow;
-    private ICaseFlowEngine _engine;
-
-
-    // TheCore and sub-workflow agents (initialized once via InitializeAsync)
-    private AIAgent? _adversarialAgent;
-    private AIAgent? _evidenceCollectorAgent;
     private AIAgent? _managerAgent;
     private AIAgent? _researcherAgent;
-    private AIAgent? _finalReportWriterAgent;
 
     private AIAgent? _theCoreAgent;
-    private AIAgent _classifierAgent;
+    private AgentSession? _theCoreSession;
+    private Workflow? _theCoreWorkflow;
 
 
 
@@ -140,31 +140,33 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    /// Executes the core workflow asynchronously, producing a stream of workflow events.
+    ///     Executes the core workflow asynchronously, producing a stream of workflow events.
     /// </summary>
     /// <param name="input">The input message required to execute the workflow.</param>
     /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
     /// <returns>
-    /// An asynchronous enumerable of <see cref="WorkflowEvent"/> representing the events produced during the workflow execution,
-    /// or <c>null</c> if the workflow could not be executed.
+    ///     An asynchronous enumerable of <see cref="WorkflowEvent" /> representing the events produced during the workflow
+    ///     execution,
+    ///     or <c>null</c> if the workflow could not be executed.
     /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="input"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="input" /> is <c>null</c>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when the workflow is not initialized. Ensure <see cref="InitializeAsync"/> is called before invoking this method.
+    ///     Thrown when the workflow is not initialized. Ensure <see cref="InitializeAsync" /> is called before invoking this
+    ///     method.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// Thrown when the operation is canceled via the provided <paramref name="token"/> or due to internal execution timeouts.
+    ///     Thrown when the operation is canceled via the provided <paramref name="token" /> or due to internal execution
+    ///     timeouts.
     /// </exception>
     /// <exception cref="SentinelCoreExecutionException">
-    /// Thrown when the workflow fails to start within the allocated execution budget.
+    ///     Thrown when the workflow fails to start within the allocated execution budget.
     /// </exception>
     public async Task<IAsyncEnumerable<WorkflowEvent>?> ExecuteStreamingAsync(ChatMessage input, CancellationToken token)
     {
         Throw.IfNull(input);
 
         CancellationTokenSource executionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-
-
+        Run run = null!;
         try
         {
 
@@ -174,18 +176,17 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             CheckpointManager checkpointManager = CheckpointManager.CreateInMemory();
 
 
-            StreamingRun run = await InProcessExecution.RunStreamingAsync(theCoreWorkflow, input, checkpointManager, cancellationToken: executionCts.Token).AsTask().WaitAsync(token).ConfigureAwait(false);
+            run = await InProcessExecution.Lockstep.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(token).ConfigureAwait(false);
 
-            await foreach (var evt in run.WatchStreamAsync(token))
-            {
-                Console.WriteLine(_eventProcessor.ProcessEvent(evt));
-            }
+            this.ProcessResults(run, token);
 
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // The caller (or app shutdown) cancelled before the run started; cancellation propagates
-            // unchanged (executor-egress contract I6). Disposal is owned by the finally block.
+            // The caller (or app shutdown) cancelled; cancellation propagates unchanged (executor-egress
+            // contract I6). Cancelling the watch token only detaches the watcher, so the run itself is
+            // stopped explicitly here — otherwise agents keep working after the caller has given up.
+            await StopRunAsync(run).ConfigureAwait(false);
             throw;
         }
         catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
@@ -202,6 +203,14 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         finally
         {
             executionCts.Dispose();
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            // WatchStreamAsync ends the stream without an exception when cancellation is requested, and
+            // ending the watcher does not end the execution. Stop the run and surface the cancellation.
+            await StopRunAsync(run).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
         }
 
         return null;
@@ -242,13 +251,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         {
             // Caller cancellation is not an initialization failure, so it propagates without being reported.
             throw;
-        }
-        catch (Exception e)
-        {
-            throw;
-        }
-        finally
-        {
         }
     }
 
@@ -304,18 +306,14 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(_researcherAgent);
         Throw.IfNull(_finalReportWriterAgent);
 
-        MagenticPromptOverrides over = new() { FinalAnswerPrompt = Orchestrations.MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = Orchestrations.MagenticPromptOverrides.TaskLedgerFactsPrompt };
+        //   MagenticPromptOverrides over = new() { FinalAnswerPrompt = MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = MagenticPromptOverrides.TaskLedgerFactsPrompt };
         //-------------------  Magentic Group workflow  -------------------
-        var workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
+        Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
                 .WithName("ForensicsInvestigationTeamWorkflow")
                 .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
                 .RequirePlanSignoff(false)
-                .WithPromptOverrides(over)
-                // No output designation: MAF's Magentic defaults make the orchestrator the sole terminal
-                // output source, yielding the team's final answer exactly once at termination as an
-                // untagged List<ChatMessage>. Any explicit WithOutputFrom call suppresses those defaults
-                // and would leave only the participants' intermediate AgentResponseUpdate chunks - the
-                // manager's final report would never surface.
+                ///    .WithPromptOverrides(over)
+                .WithOutputFrom(_finalReportWriterAgent)
                 .WithMaxRounds(15)
                 .WithMaxResets(3)
                 .WithMaxStalls(2)
@@ -383,7 +381,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
         builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SafetyExecutor, ProvenanceGatePassed); // only validated messages continue
-        builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.SafetyReviewExecutor, SafetyReviewRequired); // flagged or unverdict messages are held for review; the review notice is the terminal output
         builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.WhiteListExecutor, SafetyApproved); // WIP: approved messages continue to the whitelist
         builder.AddEdge<ChatMessage>(executors.WhiteListExecutor, executors.PatternCheckExecutor, WhiteListNotSurpressed); // WIP: a whitelisted signal is logged and dead-ends; only non-suppressed signals continue
         builder.AddEdge(executors.PatternCheckExecutor, executors.SecurityGate); // Check whitelist for pattern - Operator created list to ignore
@@ -412,7 +409,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // MAF only surfaces yielded values from executors registered via WithOutputFrom;
         // without this registration no executor output ever reaches the WorkflowOutputEvent stream.
         // Every executor step in the graph is registered. Only notices yielded by the executor 
-        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SafetyExecutor, executors.SafetyReviewExecutor, executors.PatternCheckExecutor, executors.WhiteListExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec, terminate);
+        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SafetyExecutor, executors.PatternCheckExecutor, executors.WhiteListExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
+
 
         Workflow flow = builder.Build();
 
@@ -448,7 +446,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(AgentPreset.EvidenceCollectorRole, "EvidenceCollector", "Collects evidence for the investigation", AgentInstructionConstants.EVIDENCE_COLLECTOR);
         _adversarialAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AdversarialAgent, "AdversarialAnalyst", "The challenger of the collected evidence", AgentInstructionConstants.ADVERSARIAL_AGENT);
         _researcherAgent = await _agentFactory.CreateAgentAsync(AgentPreset.WorkerAgent, "Researcher", "Conducts research related to the investigation and fact checker.", AgentInstructionConstants.TEAM_RESEARCHER);
-        _finalReportWriterAgent = await _agentFactory.CreateAgentAsync(AgentPreset.ReportWriterAgent, "CaseReportAuthor", "Aggregates the results from all workers and generates the final case report.", AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS);
+        _finalReportWriterAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AggregatorAgent, "CaseReportAuthor", "Aggregates the results from all workers and generates the final case report.", AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS);
 
         //Participants must be verified and created before the sub-workflow is built. The sub-workflow is built here, but it is not executed directly. Instead, it is added to the parent workflow as a sub-workflow executor. This allows the parent workflow to manage the execution of the sub-workflow and handle its outputs appropriately.
         Throw.IfNull(_managerAgent);
@@ -482,13 +480,16 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// </summary>
     /// <param name="output">The output produced by a provenance-validating executor.</param>
     /// <returns><c>true</c> when the message was validated and may proceed.</returns>
-    private static bool ProvenanceGatePassed(object? output) => output is not null;
+    private static bool ProvenanceGatePassed(object? output)
+    {
+        return output is not null;
+    }
 
 
 
 
 
-    private static bool WhiteListNotSurpressed(object? output) => output is not null;
+
 
 
     /// <summary>
@@ -497,8 +498,10 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// </summary>
     /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
     /// <returns><see langword="true" /> when the safety gate approved the message.</returns>
-    private static bool SafetyApproved(object? output) =>
-            output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+    private static bool SafetyApproved(object? output)
+    {
+        return output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+    }
 
 
 
@@ -514,7 +517,47 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// </summary>
     /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
     /// <returns><see langword="true" /> when the message must be held for review.</returns>
-    private static bool SafetyReviewRequired(object? output) => output is ChatMessage && !SafetyApproved(output);
+    private static bool SafetyReviewRequired(object? output)
+    {
+        return output is ChatMessage && !SafetyApproved(output);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Stops and disposes a run whose caller has cancelled. Cancelling the token passed to
+    ///     <see cref="StreamingRun.WatchStreamAsync(CancellationToken)" /> only ends the watcher, so the
+    ///     run must be cancelled explicitly for the agents to stop working.
+    /// </summary>
+    /// <param name="run">The run to stop, or <c>null</c> when the run never started.</param>
+    private async Task StopRunAsync(Run? run)
+    {
+        if (run is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // DisposeAsync cancels the run and releases its resources; bound the wait so a run that
+            // ignores cancellation cannot hold the caller (and the chat page) open indefinitely.
+            await run.DisposeAsync().AsTask().WaitAsync(RunShutdownTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex)
+        {
+            _reporter.ReportWarning($"The core workflow run did not stop within {RunShutdownTimeout.TotalSeconds:0} seconds of cancellation.", ex);
+        }
+        catch (Exception ex)
+        {
+            // Cleanup must not replace the cancellation the caller is already propagating.
+            _reporter.ReportWarning("The core workflow run could not be stopped after cancellation.", ex);
+        }
+    }
 
 
 
@@ -550,8 +593,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
 
-
-
-
-
+    private static bool WhiteListNotSurpressed(object? output)
+    {
+        return output is not null;
+    }
 }

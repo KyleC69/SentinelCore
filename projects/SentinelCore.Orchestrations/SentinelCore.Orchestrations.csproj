@@ -10,10 +10,7 @@
 		<RootNamespace>SentinelCore.Orchestrations</RootNamespace>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<Compile Remove="Orchestrations\MagenticDefaultPrompts.cs" />
-		<Compile Remove="Workflows\Executors\ClassifierAgentExec.cs" />
-	</ItemGroup>
+
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="SentinelCore.Tests" />
@@ -52,7 +49,6 @@
 		<PackageReference Include="Microsoft.Extensions.Logging.Console" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-		<PackageReference Include="Microsoft.Management.Infrastructure" />
 		<PackageReference Include="Microsoft.Windows.Compatibility" />
 		<PackageReference Include="OllamaSharp" />
 		<PackageReference Include="System.Management" />
@@ -60,16 +56,10 @@
 		<PackageReference Include="System.Security.Cryptography.Xml" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<Folder Include="Providers\" />
-	</ItemGroup>
 
-	<ItemGroup>
-		<None Include="Orchestrations\MagenticDefaultPrompts.cs" />
-	</ItemGroup>
 	<Target Name="CopyBuildOutput" AfterTargets="Build">
 		<Message Text="Copying build output..." Importance="High" />
-		<Copy SourceFiles="$(TargetDir)$(ProjectName).dll;$(TargetDir)$(ProjectName).pdb" DestinationFolder="F:\Builds\$(ProjectName)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="$(TargetDir)$(ProjectName).dll;$(TargetDir)$(ProjectName).pdb" DestinationFolder="F:\Builds\$(ProjectName)" SkipUnchangedFiles="false" />
 		<Message Text="Copied files to F:\Builds\$(ProjectName)" Importance="High" />
 	</Target>
 

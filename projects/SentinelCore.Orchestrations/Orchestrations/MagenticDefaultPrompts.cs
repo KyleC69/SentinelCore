@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         MagenticDefaultPrompts.cs
 // Author: Kyle L. Crowder
-// Build Num:  100908
+// Build Num:  121010
 
 
 
@@ -14,7 +14,8 @@ namespace SentinelCore.Orchestrations.Orchestrations;
 
 /// <summary>
 ///     The built-in English prompt templates the Magentic manager uses. These are exposed so callers can read them and
-///     base a <see cref="Microsoft.Agents.AI.Workflows.MagenticPromptOverrides" /> value on the default (for example, translating it or appending a
+///     base a <see cref="Microsoft.Agents.AI.Workflows.MagenticPromptOverrides" /> value on the default (for example,
+///     translating it or appending a
 ///     language instruction) instead of writing a prompt from scratch.
 /// </summary>
 /// <remarks>

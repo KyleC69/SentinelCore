@@ -2,11 +2,15 @@
 // Project:   SentinelCore.Orchestrations
 // File:         CaseEngineTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
+
+
+#pragma warning disable MEAI001 // Experimental API
 
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
@@ -56,9 +60,12 @@ public class CaseEngineTools
     /// <param name="signal">The description of the signal in natural language.</param>
     /// <returns>A result whose message is the new case id, or a failure result.</returns>
     [Description("This is an AITool for creating new investigative cases for the Sentinel Core platform.")]
+    [AIFunctionName("sc_casetool_create_case")]
+    [Experimental("MEAI001")]
     public ToolResult CreateCase([Description("The description of the signal in natural language.")] string signal)
     {
-        Signal rawSignal = new(signal, "CaseGen");
+        //Define the signal and tag the source of the case creation as 'Agent Tool'.
+        Signal rawSignal = new(signal, "AgentTool");
 
         try
         {
@@ -89,6 +96,8 @@ public class CaseEngineTools
     /// <param name="finalReport">The extracted report information.</param>
     /// <returns>A result describing the outcome of the insert.</returns>
     [Description("Inserts the summaries extracted from the final report")]
+    [AIFunctionName("sc_casetool_insert_pattern_summaries")]
+    [Experimental("MEAI001")]
     public Task<ToolResult> InsertPatternSummaries([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("Extracted report info wrapped in ReportInfoDto")] ReportInfoDto finalReport)
     {
         if (!TryValidateCaseId(caseID, out string failureDetails))
@@ -126,6 +135,9 @@ public class CaseEngineTools
         // so that an agent can call it without failing.
         return Task.FromResult(ToolResult.Ok("No results"));
     }
+
+
+
 
 
 

@@ -2,9 +2,14 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelCoreServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121015
 
 
+
+#pragma warning disable MEAI001 // Experimental API
+
+
+using System.Diagnostics.CodeAnalysis;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -212,51 +217,48 @@ public static class SentinelCoreServiceExtensions
     ///     <see cref="AIFunction" />. Plain <see cref="AITool" /> metadata stubs cannot be invoked by an agent
     ///     and must never be exposed through this catalog.
     /// </remarks>
+    [Experimental("MEAI001")]
     private static IServiceCollection RegisterLocalAgentTools(IServiceCollection services)
     {
         services.AddSingleton<MsLearnMcpTools>();
         services.AddSingleton<AITool>(sp =>
         {
             MsLearnMcpTools learnTools = sp.GetRequiredService<MsLearnMcpTools>();
-            return AIFunctionFactory.Create(learnTools.SearchDocs, name: "sc_knowledge_search_docs", description: "Performs semantic search against Microsoft official technical documentation.");
+            return AIFunctionFactory.Create(learnTools.SearchDocs, "sc_knowledge_search_docs", "Performs semantic search against Microsoft official technical documentation.");
         });
 
         services.AddSingleton<AITool>(sp =>
         {
             MsLearnMcpTools learnTools = sp.GetRequiredService<MsLearnMcpTools>();
-            return AIFunctionFactory.Create(learnTools.FetchDocs, name: "sc_knowledge_fetch_docs", description: "Fetches a Microsoft documentation page and converts it into markdown format.");
+            return AIFunctionFactory.Create(learnTools.FetchDocs, "sc_knowledge_fetch_docs", "Fetches a Microsoft documentation page and converts it into markdown format.");
         });
 
         services.AddSingleton<AITool>(sp =>
         {
             MsLearnMcpTools learnTools = sp.GetRequiredService<MsLearnMcpTools>();
-            return AIFunctionFactory.Create(learnTools.SearchCodeSamples, name: "sc_knowledge_search_code_samples", description: "Searches for official Microsoft and Azure code snippets and examples.");
+            return AIFunctionFactory.Create(learnTools.SearchCodeSamples, "sc_knowledge_search_code_samples", "Searches for official Microsoft and Azure code snippets and examples.");
         });
 
         services.AddSingleton<AgentSpawnTools>();
         services.AddSingleton<AITool>(sp =>
         {
             AgentSpawnTools spawnTools = sp.GetRequiredService<AgentSpawnTools>();
-            return AIFunctionFactory.Create(spawnTools.SpawnAgent, name: "sc_internal_spawn_agent", description: "Spawns a one-shot utility agent with the requested tool groups, runs the supplied task and returns the agent's answer.");
+            return AIFunctionFactory.Create(spawnTools.SpawnAgent, "sc_internal_spawn_agent", "Spawns a one-shot utility agent with the requested tool groups, runs the supplied task and returns the agent's answer.");
         });
 
         services.AddSingleton<AITool>(sp =>
         {
             CaseEngineTools caseEngineTools = sp.GetRequiredService<CaseEngineTools>();
-            return AIFunctionFactory.Create(caseEngineTools.CreateCase, name: "sc_internal_case_create", description: "Creates a new investigative case for the Sentinel Core platform from a natural-language signal description.");
+            return AIFunctionFactory.Create(caseEngineTools.CreateCase, "sc_internal_case_create", "Creates a new investigative case for the Sentinel Core platform from a natural-language signal description.");
         });
 
         services.AddSingleton<AITool>(sp =>
         {
             CaseEngineTools caseEngineTools = sp.GetRequiredService<CaseEngineTools>();
-            return AIFunctionFactory.Create(caseEngineTools.InsertReport, name: "sc_internal_case_insert_report", description: "Inserts the final investigation report for a case.");
+            return AIFunctionFactory.Create(caseEngineTools.InsertReport, "sc_internal_case_insert_report", "Inserts the final investigation report for a case.");
         });
 
-        services.AddSingleton<AITool>(sp =>
-        {
-            CaseEngineTools caseEngineTools = sp.GetRequiredService<CaseEngineTools>();
-            return AIFunctionFactory.Create(caseEngineTools.InsertPatternSummaries, name: "sc_internal_case_insert_pattern_summaries", description: "Inserts the summaries extracted from the final investigation report.");
-        });
+
 
         return services;
     }

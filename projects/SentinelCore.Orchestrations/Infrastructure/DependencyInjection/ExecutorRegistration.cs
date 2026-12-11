@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorRegistration.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -37,7 +37,6 @@ public static class ExecutorRegistrations
     public static IServiceCollection RegisterExecutors(this IServiceCollection services)
     {
         services.AddTransient<ProvenanceGateExecutor>();
-        services.AddTransient<NewCaseExecutor>();
         services.AddTransient<PatternCheckExecutor>();
         services.AddTransient<SafetyExecutor>();
         services.AddTransient<DirectAnswerExecutor>();

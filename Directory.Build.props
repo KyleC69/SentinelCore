@@ -6,9 +6,15 @@
 		<Version>1.0.12</Version>
 	</PropertyGroup>
 
+	<!-- Let Directory.Packages.props govern transitive versions too. Needed so the centrally
+		 pinned System.Text.Json 11.0.1 (patched) replaces the vulnerable 11.0.0 that
+		 Microsoft.Agents.AI 1.29.0 pulls in transitively. -->
+	<PropertyGroup>
+		<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+	</PropertyGroup>
+
 	<!--<PropertyGroup>
 		<ArtifactsPath>F:\\Artifacts\\$(MSBuildProjectName)</ArtifactsPath>
 		<UseArtifactsOutput>true</UseArtifactsOutput>
 	</PropertyGroup>-->
-
 </Project>

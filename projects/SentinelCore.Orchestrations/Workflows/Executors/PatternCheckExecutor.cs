@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PatternCheckExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -35,26 +35,13 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     This is meant to reduce tools calls in areas that may not be relevant, focusing resources on signals that have a
 ///     higher likelihood of requiring investigation.
 /// </summary>
+/// <param name="reporter">The system reporter for logging.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class PatternCheckExecutor : SentinelExecutorBase
+public sealed partial class PatternCheckExecutor(ISystemReporter reporter)
+    : Executor<ChatMessage, ChatMessage>("PatternCheckExecutor")
 {
-
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PatternCheckExecutor" /> class.
-    /// </summary>
-    /// <param name="reporter">The system reporter for logging.</param>
-    public PatternCheckExecutor(ISystemReporter reporter) : base("PatternCheckExecutor", reporter)
-    {
-    }
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
 
@@ -64,27 +51,19 @@ public sealed partial class PatternCheckExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Handles the pattern check of an incoming message. Tracing, reporting, null
-    ///     validation, cancellation propagation, and fault fallbacks are owned by the
-    ///     <see cref="SentinelExecutorBase" /> envelope; the body only decides the route.
+    ///     Handles the pattern check of an incoming message and returns it unchanged so the typed base dispatches it.
     /// </summary>
     /// <param name="message">The input message to process.</param>
     /// <param name="context">The workflow context for shared-state updates and output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The message, passed through unchanged (pattern check, not transformation).</returns>
-    [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    /// <returns>The message to dispatch, unchanged.</returns>
+    public override ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
-        {
-            // The envelope validated non-null input before invoking this body.
-            Reporter.ReportInfo($"[{Id}] Processing message prompt in Pattern Checker...");
+        _reporter.ReportInfo($"[{Id}] Processing message prompt in Pattern Checker...");
 
-            // Intentionally passing the message through — pattern matching is not yet
-            // implemented; this is a check, not a transformation.
-            ChatMessage processed = ProcessMessage(message!);
-            return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Continue(processed));
-        }, $"⚠️ {nameof(PatternCheckExecutor)} could not complete the pattern check; the message was not forwarded.", cancellationToken).ConfigureAwait(false);
+        // Intentionally passing the message through — pattern matching is not yet
+        // implemented; this is a check, not a transformation.
+        return ValueTask.FromResult(ProcessMessage(message));
     }
 
 
@@ -101,7 +80,7 @@ public sealed partial class PatternCheckExecutor : SentinelExecutorBase
     /// <returns>The message, unchanged.</returns>
     private ChatMessage ProcessMessage(ChatMessage message)
     {
-        Reporter.ReportInfo("Starting pattern check executor");
+        _reporter.ReportInfo("Starting pattern check executor");
 
         return message;
     }

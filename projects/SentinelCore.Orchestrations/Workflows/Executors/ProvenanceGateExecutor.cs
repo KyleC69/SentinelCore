@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ProvenanceGateExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -26,12 +26,18 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     unchanged, a rejection notice is yielded to the UI, and no further executor runs.
 ///     Fail-closed by design.
 /// </summary>
+/// <param name="reporter">The system reporter for logging and event publishing.</param>
+/// <param name="provenanceService">The provenance service performing entry-point validation.</param>
+/// <param name="quarantineStore">The store receiving rejected messages, unchanged.</param>
+/// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
+public sealed partial class ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore)
+    : Executor<ChatMessage, ChatMessage>("ProvenanceGateExecutor")
 {
-    private readonly ISentinelSecurityService _provenanceService;
-    private readonly IQuarantineStore _quarantineStore;
+    private readonly ISentinelSecurityService _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
+    private readonly IQuarantineStore _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
 
@@ -41,54 +47,30 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProvenanceGateExecutor" /> class.
-    /// </summary>
-    /// <param name="reporter">The system reporter for logging and event publishing.</param>
-    /// <param name="provenanceService">The provenance service performing entry-point validation.</param>
-    /// <param name="quarantineStore">The store receiving rejected messages, unchanged.</param>
-    /// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
-    public ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : base("ProvenanceGateExecutor", reporter)
-    {
-        _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
-        _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Main executor entry point called by the MAF dispatcher. Tracing, reporting,
-    ///     null validation, cancellation propagation, and fault handling are owned by the
-    ///     <see cref="SentinelExecutorBase" /> envelope.
+    ///     Main executor entry point called by the MAF dispatcher. A validated message is returned, which the
+    ///     typed base dispatches to the safety gate; a rejected message is never dispatched, and the rejection
+    ///     notice is yielded to the operator instead.
     /// </summary>
     /// <param name="message">The input message to process.</param>
     /// <param name="context">The workflow context for output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The validated message, or <c>null</c> when the message was rejected.</returns>
-    [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    /// <returns>The validated message, or <see langword="null" /> when the message was rejected and nothing may be dispatched.</returns>
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, (_, _) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    Reporter.ReportInfo($"[{Id}] Validating message provenance.");
+        _reporter.ReportInfo($"[{Id}] Validating message provenance.");
 
-                    ChatMessage? outcome = ProcessMessage(message!);
+        ChatMessage? validated = ProcessMessage(message);
 
-                    if (outcome is null)
-                    {
-                        // A rejected message halts: the notice reaches the operator, nothing crosses the graph.
-                        return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Halt("⚠️ Message rejected: provenance validation failed. The message has been quarantined."));
-                    }
+        if (validated is null)
+        {
+            // A rejected message halts: the notice reaches the operator, nothing crosses the graph.
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ Message rejected: provenance validation failed. The message has been quarantined."), cancellationToken).ConfigureAwait(false);
+            return null!;
+        }
 
-                    Reporter.ReportInfo($"[{Id}] Provenance validated. Forwarding message to the safety gate.");
-                    return new ValueTask<StepOutcome<ChatMessage>>(StepOutcome<ChatMessage>.Continue(outcome));
-                }, $"⚠️ {nameof(ProvenanceGateExecutor)} could not complete provenance validation; the message was not forwarded.",
-                cancellationToken).ConfigureAwait(false);
+        _reporter.ReportInfo($"[{Id}] Provenance validated. Forwarding message to the safety gate.");
+
+        return validated;
     }
 
 
@@ -116,7 +98,7 @@ public sealed partial class ProvenanceGateExecutor : SentinelExecutorBase
         catch (Exception ex)
         {
             _quarantineStore.Quarantine(message, ProvenanceFailure.InternalError, $"Validation threw: {ex.Message}");
-            Reporter.ReportError($"[{Id}] Provenance validation threw; message quarantined. {ex.Message}", ex);
+            _reporter.ReportError($"[{Id}] Provenance validation threw; message quarantined. {ex.Message}", ex);
             return null;
         }
 

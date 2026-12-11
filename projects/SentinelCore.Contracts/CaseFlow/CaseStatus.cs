@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         CaseStatus.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121021
 
 
 
@@ -29,15 +29,14 @@ public enum CaseStatus
 
 
     /// <summary>
-    ///     A signal has been received and a case has been created. The case is now open and ready for analysis.
-    ///     This is the intial state of a case. The case will remain in this status until it is analyzed and investigated.
+    ///     The case has entered the workflow pipeline and is being looked at.
+    ///     This is the first step in case flow, A signal has been received and a case number assigned to it.
     /// </summary>
     Open,
 
     /// <summary>
-    ///     The case is being analyzed (hypotheses generation).
-    ///     The InvestigationObjective object has been created and is ready to be passed to the investigation stage (Magentic
-    ///     Group Orchestration Team).
+    ///     The case is being analyzed for safety concerns and validity
+    ///     The InvestigationObjective object Is being generated
     /// </summary>
     Analysis,
 

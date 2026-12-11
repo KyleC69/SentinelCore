@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventProcessor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -28,16 +28,17 @@ namespace SentinelCore.Orchestrations.Services;
 /// </summary>
 public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 {
-    /// <summary>
-    ///     The delimiter that marks the terminal report of a multi-agent group workflow, so the report stays
-    ///     distinguishable from progress markers, plan-ledger blocks, and operator notices in the same stream.
-    /// </summary>
-    private const string GroupReportHeader = "========== GROUP WORKFLOW FINAL REPORT ==========";
 
     private readonly object _lock = new();
     private readonly Stack<StringBuilder> _pool = new();
     private readonly ISystemReporter _reporter;
     private readonly Dictionary<string, StringBuilder> _responseAccumulators = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The delimiter that marks the terminal report of a multi-agent group workflow, so the report stays
+    ///     distinguishable from progress markers, plan-ledger blocks, and operator notices in the same stream.
+    /// </summary>
+    private const string GroupReportHeader = "========== GROUP WORKFLOW FINAL REPORT ==========";
 
 
 
@@ -206,6 +207,57 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         string streamId = !string.IsNullOrWhiteSpace(responseId) ? responseId : !string.IsNullOrWhiteSpace(messageId) ? messageId : executorId;
 
         return $"{executorId}:{streamId}";
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Extracts the terminal report a multi-agent group workflow yields, or <see langword="null" /> when the
+    ///     event does not carry one.
+    /// </summary>
+    /// <param name="evt">The workflow output event to inspect.</param>
+    /// <returns>The report text, or <see langword="null" /> when the output is not a group-workflow report.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         Two shapes carry a group-workflow report. Both are matched as an <see cref="IReadOnlyList{T}" /> of
+    ///         <see cref="ChatMessage" /> and both arrive as a single untagged terminal
+    ///         <see cref="WorkflowOutputEvent" />: the Magentic orchestrator's final answer - a single-element
+    ///         list holding the manager-synthesized report, which <c>SubWorkflowExecutor</c> yields to the parent -
+    ///         and other group workflows' conversation transcript, whose last text-bearing message is the team's answer.
+    ///     </para>
+    ///     <para>
+    ///         Individual participant turns arrive as intermediate-tagged <see cref="AgentResponseUpdate" /> outputs
+    ///         and are progress, not reports, so they are left to the generic formatting path.
+    ///     </para>
+    /// </remarks>
+    private string? ExtractGroupReport(WorkflowOutputEvent evt)
+    {
+        if (evt.Data is not IReadOnlyList<ChatMessage> transcript)
+        {
+            return null;
+        }
+
+        _reporter.ReportDebug("\n\n=== Final Conversation Transcript ===\n");
+        foreach (ChatMessage message in transcript)
+        {
+            _reporter.ReportDebug($"{message.AuthorName ?? message.Role.ToString()}: {message.Text}");
+        }
+
+        for (int index = transcript.Count - 1; index >= 0; index--)
+        {
+            string text = transcript[index].Text;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                return text;
+            }
+        }
+
+        return string.Empty;
     }
 
 
@@ -721,9 +773,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
     {
         string? groupReport = ExtractGroupReport(evt);
 
-        string formatted = groupReport is null
-                ? $"Workflow output: {evt.Data}"
-                : $"{GroupReportHeader}{Environment.NewLine}{groupReport}{Environment.NewLine}{new string('=', GroupReportHeader.Length)}";
+        string formatted = groupReport is null ? $"Workflow output: {evt.Data}" : $"{GroupReportHeader}{Environment.NewLine}{groupReport}{Environment.NewLine}{new string('=', GroupReportHeader.Length)}";
 
         string residualBufferedOutput = FlushAllAccumulatedResponses();
         if (string.IsNullOrWhiteSpace(residualBufferedOutput))
@@ -732,56 +782,6 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         }
 
         return $"{formatted}{Environment.NewLine}{residualBufferedOutput}";
-    }
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Extracts the terminal report a multi-agent group workflow yields, or <see langword="null" /> when the
-    ///     event does not carry one.
-    /// </summary>
-    /// <param name="evt">The workflow output event to inspect.</param>
-    /// <returns>The report text, or <see langword="null" /> when the output is not a group-workflow report.</returns>
-    /// <remarks>
-    ///     <para>
-    ///     Two shapes carry a group-workflow report. Both are matched as an <see cref="IReadOnlyList{T}" /> of
-    ///     <see cref="ChatMessage" /> and both arrive as a single untagged terminal
-    ///     <see cref="WorkflowOutputEvent" />: the Magentic orchestrator's final answer - a single-element
-    ///     list holding the manager-synthesized report, which <c>SubWorkflowExecutor</c> yields to the parent -
-    ///     and other group workflows' conversation transcript, whose last text-bearing message is the team's answer.
-    ///     </para>
-    ///     <para>
-    ///     Individual participant turns arrive as intermediate-tagged <see cref="AgentResponseUpdate" /> outputs
-    ///     and are progress, not reports, so they are left to the generic formatting path.
-    ///     </para>
-    /// </remarks>
-    private string? ExtractGroupReport(WorkflowOutputEvent evt)
-    {
-        if (evt.Data is not IReadOnlyList<ChatMessage> transcript)
-        {
-            return null;
-        }
-
-        _reporter.ReportDebug("\n\n=== Final Conversation Transcript ===\n");
-        foreach (ChatMessage message in transcript)
-        {
-            _reporter.ReportDebug($"{message.AuthorName ?? message.Role.ToString()}: {message.Text}");
-        }
-
-        for (int index = transcript.Count - 1; index >= 0; index--)
-        {
-            string text = transcript[index].Text;
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                return text;
-            }
-        }
-
-        return string.Empty;
     }
 
 
@@ -833,28 +833,28 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
         return evt switch
         {
-            WorkflowStartedEvent startedEvent => FormatWorkflowStartedEvent(startedEvent),
-            AgentResponseEvent responseEvent => FormatAgentResponseEvent(responseEvent),
-            AgentResponseUpdateEvent => null, // buffered; flushed on AgentResponseEvent or ExecutorCompletedEvent
-            SubworkflowErrorEvent subworkflowError => FormatSubWorkflowErrorEvent(subworkflowError),
-            SubworkflowWarningEvent subworkflowWarningEvent => FormatSubworkflowWarningEvent(subworkflowWarningEvent),
+                WorkflowStartedEvent startedEvent => FormatWorkflowStartedEvent(startedEvent),
+                AgentResponseEvent responseEvent => FormatAgentResponseEvent(responseEvent),
+                AgentResponseUpdateEvent => null, // buffered; flushed on AgentResponseEvent or ExecutorCompletedEvent
+                SubworkflowErrorEvent subworkflowError => FormatSubWorkflowErrorEvent(subworkflowError),
+                SubworkflowWarningEvent subworkflowWarningEvent => FormatSubworkflowWarningEvent(subworkflowWarningEvent),
 
-            ExecutorCompletedEvent completedEvent => FormatExecutorCompletedEvent(completedEvent),
-            WorkflowOutputEvent outputEvent => FormatWorkflowOutputEvent(outputEvent),
-            WorkflowErrorEvent errorEvent => FormatWorkflowErrorEvent(errorEvent),
-            ExecutorFailedEvent failedEvent => FormatExecutorFailedEvent(failedEvent),
-            WorkflowWarningEvent warningEvent => FormatWorkflowWarningEvent(warningEvent),
-            ExecutorInvokedEvent invokedEvent => FormatExecutorInvokedEvent(invokedEvent),
-            SuperStepCompletedEvent superStepCompletedEvent => FormatSuperStepCompletedEvent(superStepCompletedEvent),
-            SuperStepStartedEvent superStepStartedEvent => FormatSuperStepStartedEvent(superStepStartedEvent),
-            RequestInfoEvent requestInfoEvent => FormatRequestInfoEvent(requestInfoEvent),
-            MagenticPlanCreatedEvent magenticPlanCreatedEvent => FormatMagenticPlanCreatedEvent(magenticPlanCreatedEvent),
-            SuperStepEvent superStepEvent => FormatSuperStepEvent(superStepEvent),
-            ExecutorEvent executorEvent => FormatExecutorEvent(executorEvent),
-            MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent => FormatProgressLedger(magenticProgressLedgerUpdatedEvent),
-            MagenticReplannedEvent magenticReplannedEvent => FormatReplannedEvent(magenticReplannedEvent),
-            MagenticOrchestratorEvent magenticOrchestratorEvent => FormatOrchestratorEvent(magenticOrchestratorEvent),
-            _ => $"Unknown event type: {evt.GetType().Name}"
+                ExecutorCompletedEvent completedEvent => FormatExecutorCompletedEvent(completedEvent),
+                WorkflowOutputEvent outputEvent => FormatWorkflowOutputEvent(outputEvent),
+                WorkflowErrorEvent errorEvent => FormatWorkflowErrorEvent(errorEvent),
+                ExecutorFailedEvent failedEvent => FormatExecutorFailedEvent(failedEvent),
+                WorkflowWarningEvent warningEvent => FormatWorkflowWarningEvent(warningEvent),
+                ExecutorInvokedEvent invokedEvent => FormatExecutorInvokedEvent(invokedEvent),
+                SuperStepCompletedEvent superStepCompletedEvent => FormatSuperStepCompletedEvent(superStepCompletedEvent),
+                SuperStepStartedEvent superStepStartedEvent => FormatSuperStepStartedEvent(superStepStartedEvent),
+                RequestInfoEvent requestInfoEvent => FormatRequestInfoEvent(requestInfoEvent),
+                MagenticPlanCreatedEvent magenticPlanCreatedEvent => FormatMagenticPlanCreatedEvent(magenticPlanCreatedEvent),
+                SuperStepEvent superStepEvent => FormatSuperStepEvent(superStepEvent),
+                ExecutorEvent executorEvent => FormatExecutorEvent(executorEvent),
+                MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent => FormatProgressLedger(magenticProgressLedgerUpdatedEvent),
+                MagenticReplannedEvent magenticReplannedEvent => FormatReplannedEvent(magenticReplannedEvent),
+                MagenticOrchestratorEvent magenticOrchestratorEvent => FormatOrchestratorEvent(magenticOrchestratorEvent),
+                _ => $"Unknown event type: {evt.GetType().Name}"
         };
     }
 

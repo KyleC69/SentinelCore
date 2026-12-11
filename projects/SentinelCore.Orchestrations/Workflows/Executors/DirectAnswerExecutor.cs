@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         DirectAnswerExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -30,108 +30,17 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     cancellation is re-thrown so cooperative cancellation propagates. The executor calls agent.RunAsync to obtain an
 ///     AgentResponse and yields the resulting text to the workflow via IWorkflowContext.YieldOutputAsync.
 /// </remarks>
+/// <param name="agent">Model-backed AIAgent used to generate the answer for the workflow step. Must be non-null.</param>
+/// <param name="session">The persistent agent session for conversational consistency. Must be non-null.</param>
+/// <param name="reporter">ISystemReporter used to emit informational and error reports during execution.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
+public sealed partial class DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter)
+    : Executor<ChatMessage, ChatMessage>("DirectAnswer")
 {
-    private readonly AIAgent _agent;
-    private readonly AgentSession _session;
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DirectAnswerExecutor" /> class.
-    /// </summary>
-    /// <param name="agent">Model-backed AIAgent used to generate the answer for the workflow step.</param>
-    /// <param name="session">The persistent agent session for conversational consistency.</param>
-    /// <param name="reporter">ISystemReporter used to emit informational and error reports during execution.</param>
-    public DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter) : base("DirectAnswer", reporter)
-    {
-        // Instance of TheCore agent used to generate answers for the workflow step. Must be non-null.
-        _agent = agent ?? throw new ArgumentNullException(nameof(agent));
-
-        // Persistent session for the agent, ensuring conversational context is maintained across invocations. Must be non-null.
-        _session = session ?? throw new ArgumentNullException(nameof(session));
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Main executor entry point called by the MAF dispatcher. The canonical executor
-    ///     scaffolding (tracing, reporting, null validation, cancellation propagation) and all egress
-    ///     are supplied by the <see cref="SentinelExecutorBase" /> envelope; domain logic lives in
-    ///     <see cref="ResolvePrompt" /> and <see cref="AnswerAsync" />.
-    /// </summary>
-    /// <param name="input">The <see cref="ChatMessage" /> containing the prompt for the agent.</param>
-    /// <param name="context">The <see cref="IWorkflowContext" /> for yielding output.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The agent's answer, or <see langword="null" /> when the answer could not be produced.</returns>
-    /// <exception cref="OperationCanceledException">Re-thrown when execution is cancelled so cancellation propagates.</exception>
-    [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage? input, IWorkflowContext context, CancellationToken cancellationToken = default)
-    {
-        await this.RunAsync<ChatMessage?, ChatMessage>(input, context, async (ctx, ct) =>
-        {
-            // The envelope validated non-null input before invoking this body.
-            string prompt = await ResolvePromptAsync(input!, ctx, ct).ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(prompt))
-            {
-                Reporter.ReportWarning($"[{Id}] had no prompt on the message or in shared state.");
-                return StepOutcome<ChatMessage>.Halt("I am unable to provide a response at this time.");
-            }
-
-            ChatMessage answer = await AnswerAsync(prompt, input!, ctx, ct).ConfigureAwait(false);
-
-            if (answer.Text.Length == 0)
-            {
-                return StepOutcome<ChatMessage>.Halt("I am unable to provide a response at this time.");
-            }
-
-            // The answer is both the operator-visible notice and the payload; it is never emitted twice.
-            return StepOutcome<ChatMessage>.Continue(answer, answer.Text);
-        }, "⚠️ An error occurred while processing your request.", cancellationToken).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Resolves the prompt to answer: the message text when present, otherwise the validated prompt
-    ///     retained in shared state.
-    /// </summary>
-    /// <param name="input">The message passed to this executor.</param>
-    /// <param name="context">The workflow context for shared-state reads.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The resolved prompt, or an empty string when none is available.</returns>
-    private async ValueTask<string> ResolvePromptAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
-    {
-        string prompt = input.Text;
-
-        if (string.IsNullOrWhiteSpace(prompt))
-        {
-            ChatMessage? storedPrompt = await context.ReadStateAsync<ChatMessage>(WorkFlowStateKeys.PROMPT, "SharedState", cancellationToken).ConfigureAwait(false);
-            prompt = storedPrompt?.Text ?? string.Empty;
-        }
-
-        Reporter.ReportInfo($"[{Id}] Prompt resolved. Length: {prompt.Length}");
-
-        return prompt;
-    }
+    private readonly AIAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+    private readonly AgentSession _session = session ?? throw new ArgumentNullException(nameof(session));
 
 
 
@@ -163,7 +72,7 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
 
         if (string.IsNullOrWhiteSpace(agResponse.Text))
         {
-            Reporter.ReportWarning($"[{Id}] agent returned an empty response.");
+            _reporter.ReportWarning($"[{Id}] agent returned an empty response.");
             return new ChatMessage(ChatRole.Assistant, string.Empty);
         }
 
@@ -180,5 +89,72 @@ public sealed partial class DirectAnswerExecutor : SentinelExecutorBase
         }
 
         return result;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Main executor entry point called by the MAF dispatcher. The agent's answer is returned so the typed base
+    ///     dispatches and yields it; a missing prompt or answer yields a fallback notice and dispatches nothing.
+    /// </summary>
+    /// <param name="input">The <see cref="ChatMessage" /> containing the prompt for the agent.</param>
+    /// <param name="context">The <see cref="IWorkflowContext" /> for yielding output.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The agent's answer, or <see langword="null" /> when no answer was produced and nothing may be dispatched.</returns>
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken = default)
+    {
+        string prompt = await ResolvePromptAsync(input, context, cancellationToken).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            _reporter.ReportWarning($"[{Id}] had no prompt on the message or in shared state.");
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "I am unable to provide a response at this time."), cancellationToken).ConfigureAwait(false);
+            return null!;
+        }
+
+        ChatMessage answer = await AnswerAsync(prompt, input, context, cancellationToken).ConfigureAwait(false);
+
+        if (answer.Text.Length == 0)
+        {
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "I am unable to provide a response at this time."), cancellationToken).ConfigureAwait(false);
+            return null!;
+        }
+
+        return answer;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Resolves the prompt to answer: the message text when present, otherwise the validated prompt
+    ///     retained in shared state.
+    /// </summary>
+    /// <param name="input">The message passed to this executor.</param>
+    /// <param name="context">The workflow context for shared-state reads.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The resolved prompt, or an empty string when none is available.</returns>
+    private async ValueTask<string> ResolvePromptAsync(ChatMessage input, IWorkflowContext context, CancellationToken cancellationToken)
+    {
+        string prompt = input.Text;
+
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            ChatMessage? storedPrompt = await context.ReadStateAsync<ChatMessage>(WorkFlowStateKeys.PROMPT, "SharedState", cancellationToken).ConfigureAwait(false);
+            prompt = storedPrompt?.Text ?? string.Empty;
+        }
+
+        _reporter.ReportInfo($"[{Id}] Prompt resolved. Length: {prompt.Length}");
+
+        return prompt;
     }
 }

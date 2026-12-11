@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatTypeRouterExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -35,11 +35,16 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     No model is contacted by this executor; routing is fully deterministic so a model can never redirect a
 ///     non-investigation message into case creation (or silently swallow an investigation request).
 /// </remarks>
+/// <param name="reporter">The system reporter for logging and event publishing.</param>
+/// <param name="provenance">The provenance service consulted at the routing boundary.</param>
+/// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> or <paramref name="provenance" /> is <see langword="null" />.</exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
+public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance)
+    : Executor<ChatMessage, ChatMessage>("ChatTypeRouterExecutor")
 {
-    private readonly ISentinelSecurityService _provenance;
+    private readonly ISentinelSecurityService _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
 
@@ -49,64 +54,41 @@ public sealed partial class ChatTypeRouterExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ChatTypeRouterExecutor" /> class.
-    /// </summary>
-    /// <param name="reporter">The system reporter for logging and event publishing.</param>
-    /// <param name="provenance">The provenance service consulted at the routing boundary.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> is <see langword="null" />.</exception>
-    public ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : base("ChatTypeRouterExecutor", reporter)
-    {
-        _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Main executor entry point called by the MAF dispatcher. Validates the message's chat type and forwards
-    ///     the message so the conditional edges can route it.
+    ///     Main executor entry point called by the MAF dispatcher. Validates the message's chat type and returns
+    ///     the message so the typed base dispatches it and the conditional edges can route it.
     /// </summary>
     /// <param name="message">The input message carrying the host-stamped chat type.</param>
     /// <param name="context">The workflow context for output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The forwarded message, or <see langword="null" /> when no route could be selected.</returns>
+    /// <returns>The routed message, or <see langword="null" /> when the chat type is unrecognised and nothing may be dispatched.</returns>
     /// <exception cref="ArgumentNullException"></exception>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="InvalidOperationException"></exception>
-    [MessageHandler]
-    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    ChatMessage inbound = message!;
+        ChatMessage inbound = message;
 
-                    // Validate/VerifyIntegrity consume nonces at the entry boundary; the results are
-                    // intentionally unused — the deterministic chat-type decision is taken below.
-                    _ = _provenance.Validate(inbound).IsValid;
-                    _ = _provenance.VerifyIntegrity(inbound).IsValid;
+        // Validate/VerifyIntegrity consume nonces at the entry boundary; the results are
+        // intentionally unused — the deterministic chat-type decision is taken below.
+        _ = _provenance.Validate(inbound).IsValid;
+        _ = _provenance.VerifyIntegrity(inbound).IsValid;
 
-                    string chatType = inbound.GetChatType();
+        string chatType = inbound.GetChatType();
 
-                    if (!TryParse(chatType, true, out ChatType parsedChatType) || !IsDefined(typeof(ChatType), parsedChatType))
-                    {
-                        _ = parsedChatType;
-                        string supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
-                        Reporter.ReportWarning($"[{Id}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
-                        //Terminate the workflow execution to prevent further processing of the message
-                        await ctx.RequestHaltAsync().ConfigureAwait(false);
-                        return StepOutcome<ChatMessage>.Halt("⚠️ The message does not declare a recognised chat type, so no processing route was selected.");
-                    }
+        if (!TryParse(chatType, true, out ChatType parsedChatType) || !IsDefined(typeof(ChatType), parsedChatType))
+        {
+            string supportedTypes = string.Join("/", GetNames(typeof(ChatType)));
+            _reporter.ReportWarning($"[{Id}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
 
-                    Reporter.ReportInfo($"[{Id}] Selected route for chat type '{chatType}'.");
+            //Terminate the workflow execution to prevent further processing of the message
+            await context.RequestHaltAsync().ConfigureAwait(false);
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The message does not declare a recognised chat type, so no processing route was selected."), cancellationToken).ConfigureAwait(false);
+            return null!;
+        }
 
-                    return StepOutcome<ChatMessage>.Continue(inbound);
-                }, $"⚠️ {nameof(ChatTypeRouterExecutor)} could not determine a route; no processing was started.",
-                cancellationToken).ConfigureAwait(false);
+        _reporter.ReportInfo($"[{Id}] Selected route for chat type '{chatType}'.");
+
+        return inbound;
     }
 
 

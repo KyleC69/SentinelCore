@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ConcurrentGroupTeam.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -57,8 +57,7 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
     ///     Thrown when <paramref name="agentFactory" /> or
     ///     <paramref name="systemReporter" /> is <see langword="null" />.
     /// </exception>
-    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter, IWorkflowEventProcessor eventProcessor)
-            : base(systemReporter, eventProcessor)
+    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter, IWorkflowEventProcessor eventProcessor) : base(systemReporter, eventProcessor)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
     }
@@ -78,8 +77,6 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
         get => "This orchestration is designed to handle concurrent investigations by a team of analysts. It allows for multiple analysts to work on different aspects of an investigation simultaneously, improving efficiency and response time.";
     }
 
-    public string Name { get; }
-
 
 
 
@@ -88,22 +85,25 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    /// Executes a streaming group chat workflow for the provided input message and returns an asynchronous stream of workflow events.
+    ///     Executes a streaming group chat workflow for the provided input message and returns an asynchronous stream of
+    ///     workflow events.
     /// </summary>
     /// <param name="inputMessage">The input message that initializes the group chat workflow.</param>
-    /// <param name="token">A <see cref="CancellationToken"/> to observe while waiting for the task to complete.</param>
+    /// <param name="token">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
     /// <returns>
-    /// An asynchronous stream of <see cref="WorkflowEvent"/> instances representing the events generated during the workflow execution.
+    ///     An asynchronous stream of <see cref="WorkflowEvent" /> instances representing the events generated during the
+    ///     workflow execution.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown if the workflow is not properly initialized, or if the input message or token is invalid.
+    ///     Thrown if the workflow is not properly initialized, or if the input message or token is invalid.
     /// </exception>
     /// <exception cref="SentinelCoreExecutionException">
-    /// Thrown if the workflow fails to start or encounters an error during execution.
+    ///     Thrown if the workflow fails to start or encounters an error during execution.
     /// </exception>
     /// <remarks>
-    /// The execution is constrained by the shared <see cref="WorkflowBase.ExecutionTimeout"/>. If the timeout is reached, the workflow is canceled, 
-    /// resources are disposed, and the stall is reported using the system's reporting conventions.
+    ///     The execution is constrained by the shared <see cref="WorkflowBase.ExecutionTimeout" />. If the timeout is reached,
+    ///     the workflow is canceled,
+    ///     resources are disposed, and the stall is reported using the system's reporting conventions.
     /// </remarks>
     public async Task<IAsyncEnumerable<WorkflowEvent>?> ExecuteStreamingAsync(ChatMessage inputMessage, CancellationToken token)
     {
@@ -128,7 +128,7 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
             run = await InProcessExecution.RunStreamingAsync(workflow, inputMessage, checkpointManager, cancellationToken: token).AsTask().WaitAsync(token).ConfigureAwait(false);
 
-            await foreach (var evt in run.WatchStreamAsync(token))
+            await foreach (WorkflowEvent evt in run.WatchStreamAsync(token))
             {
                 Console.WriteLine(_eventProcessor.ProcessEvent(evt));
 
@@ -152,7 +152,7 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
                 await run.DisposeAsync().ConfigureAwait(false);
             }
 
-            throw new SentinelCoreExecutionException($"The group chat did not finish within its {WorkflowBase.ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
+            throw new SentinelCoreExecutionException($"The group chat did not finish within its {ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
         }
         catch (Exception ex)
         {
@@ -202,8 +202,5 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
 
 
 
-
-
-
-
+    public string Name { get; }
 }

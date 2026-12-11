@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WhiteListExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -43,37 +43,22 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///         it happens to resemble a benign signal.
 ///     </para>
 /// </remarks>
+/// <param name="reporter">The system reporter for logging.</param>
+/// <param name="store">The whitelist store used to look up and audit suppressions.</param>
+/// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
+/// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class WhiteListExecutor : SentinelExecutorBase
+public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options)
+    : Executor<ChatMessage, ChatMessage>("WhitelistExecutor")
 {
 
-    private readonly ISignalEmbedder _embedder;
-    private readonly IOptions<SignalWhitelistOptions> _options;
-    private readonly IWhitelistStore _store;
+    private readonly ISignalEmbedder _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
+    private readonly IOptions<SignalWhitelistOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+    private readonly IWhitelistStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private const string DefaultSignalSource = "OperatorConsole";
     private const string InvestigationChatType = nameof(ChatType.Investigation);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="WhiteListExecutor" /> class.
-    /// </summary>
-    /// <param name="reporter">The system reporter for logging.</param>
-    /// <param name="store">The whitelist store used to look up and audit suppressions.</param>
-    /// <param name="embedder">The embedder used to vectorise the inbound signal.</param>
-    /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
-    public WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : base("WhitelistExecutor", reporter)
-    {
-        _store = store ?? throw new ArgumentNullException(nameof(store));
-        _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
-    }
 
 
 
@@ -89,33 +74,30 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
     /// <param name="context">The workflow context providing execution details.</param>
     /// <param name="ct">The cancellation token to observe while waiting for the task to complete.</param>
     /// <returns>
-    ///     The message when it is not whitelisted, or <see langword="null" /> when the whitelist suppressed it and
-    ///     the flow must dead-end.
+    ///     The message to dispatch when it is not suppressed, or <see langword="null" /> when the signal is
+    ///     whitelisted and nothing may be dispatched.
     /// </returns>
     /// <exception cref="OperationCanceledException">Thrown when the operation is canceled.</exception>
     /// <remarks>
     ///     A suppressed signal is never silently dropped: the operator sees a notice explaining that the signal
     ///     was recognised as whitelisted, and the suppression is recorded for later review.
     /// </remarks>
-    [MessageHandler]
-    public async ValueTask HandleSuppressAsync(ChatMessage? message, IWorkflowContext context, CancellationToken ct = default)
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken ct = default)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, token) =>
-                {
-                    // The envelope validated non-null input before invoking this body.
-                    ChatMessage signal = message!;
-                    ChatMessage? result = await ProcessMessageAsync(signal, ctx, token).ConfigureAwait(false);
+        ChatMessage? result = await ProcessMessageAsync(message, context, ct).ConfigureAwait(false);
 
-                    if (result is null)
-                    {
-                        Reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
-                        return StepOutcome<ChatMessage>.Halt($"⚠️ The signal matched the operator whitelist and was suppressed; no case was opened.");
-                    }
+        if (result is null)
+        {
+            _reporter.ReportInfo($"[{Id}] Signal suppressed by the operator whitelist; flow ends here.");
 
-                    Reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
-                    return StepOutcome<ChatMessage>.Continue(result);
-                },
-                $"⚠️ {nameof(WhiteListExecutor)} could not evaluate the operator whitelist; the signal was not forwarded.", ct).ConfigureAwait(false);
+            // A suppressed signal halts: the notice reaches the operator, nothing crosses the graph.
+            await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The signal matched the operator whitelist and was suppressed; no case was opened."), ct).ConfigureAwait(false);
+            return null!;
+        }
+
+        _reporter.ReportInfo($"[{Id}] Signal is not whitelisted; passing through.");
+
+        return result;
     }
 
 
@@ -141,21 +123,21 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
 
         if (!options.Enabled)
         {
-            Reporter.ReportDebug($"[{Id}] Whitelist is disabled; passing the signal through.");
+            _reporter.ReportDebug($"[{Id}] Whitelist is disabled; passing the signal through.");
             return message;
         }
 
         // A conversational message is not a signal and must never be suppressed.
         if (!string.Equals(message.GetChatType(), InvestigationChatType, StringComparison.OrdinalIgnoreCase))
         {
-            Reporter.ReportDebug($"[{Id}] Message is not an investigation signal; passing through.");
+            _reporter.ReportDebug($"[{Id}] Message is not an investigation signal; passing through.");
             return message;
         }
 
         string signalText = message.Text;
         if (string.IsNullOrWhiteSpace(signalText))
         {
-            Reporter.ReportWarning($"[{Id}] Signal carried no text to compare; passing the signal through.");
+            _reporter.ReportWarning($"[{Id}] Signal carried no text to compare; passing the signal through.");
             return message;
         }
 
@@ -174,7 +156,7 @@ public sealed partial class WhiteListExecutor : SentinelExecutorBase
         // Audit first: the operator must be able to see the suppression even if the notice cannot be shown.
         SignalWhitelistHit hit = await _store.RecordHitAsync(match, signalText, source, modelId, ct).ConfigureAwait(false);
 
-        Reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " + $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
+        _reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " + $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
 
         ChatMessage notice = new(ChatRole.Assistant, $"ℹ️ This signal matches whitelist entry #{match.SignalWhitelistId} and is benign by operator definition. " + "It has been logged for review and no investigation was opened.") { AuthorName = "Whitelist" };
 

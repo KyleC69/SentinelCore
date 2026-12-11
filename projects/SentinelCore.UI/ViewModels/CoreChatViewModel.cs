@@ -92,7 +92,9 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
     [ObservableProperty] private int _investigationCount;
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    [ObservableProperty,
+     NotifyCanExecuteChangedFor(nameof(SendCommand)),
+     NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     private bool _isBusy;
 
     /// <summary>

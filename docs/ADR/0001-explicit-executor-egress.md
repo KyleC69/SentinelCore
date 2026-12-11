@@ -1,8 +1,11 @@
 # ADR-0001: Explicit executor egress
 
-- **Status:** Accepted
+- **Status:** REJECTED-REVOKED
 - **Date:** 2026-12-05
 - **Refactor:** executor egress protocol (the classifier false-information defect)
+
+- **Could not be verified as a defect**
+
 
 ## Context
 

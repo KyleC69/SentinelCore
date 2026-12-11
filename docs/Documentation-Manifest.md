@@ -27,7 +27,6 @@ This manifest is the **index and authority register** for the design documentati
 | Document | Scope |
 | --- | --- |
 | [Executor egress contract](design/executor-egress-contract.md) | Frozen executor egress protocol, classification contracts, and verification requirements |
-| [ADR-0001](ADR/0001-explicit-executor-egress.md) | Why egress is explicit, why a halt is non-routable, and why the objective is an attribute-free DTO |
 
 ## Evidence convention
 
@@ -35,6 +34,4 @@ Each component document identifies the source types that establish the design. W
 
 ## ADRs
 
-Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`:
-
-- [ADR-0001: Explicit executor egress](ADR/0001-explicit-executor-egress.md)
+Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`.

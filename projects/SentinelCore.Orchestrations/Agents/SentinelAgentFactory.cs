@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelAgentFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -63,6 +63,15 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
     private readonly IPatternMatcher _patternMatcher;
     private readonly IMcpServerRegistry _registry;
+
+
+
+    /// <summary>
+    ///     The name prefix shared by every case lifecycle tool registered in the local tool catalog
+    ///     (<c>sc_internal_case_create</c>, <c>sc_internal_case_insert_report</c> and
+    ///     <c>sc_internal_case_insert_pattern_summaries</c>).
+    /// </summary>
+    private const string CaseToolNamePrefix = "sc_internal_case_";
 
 
 
@@ -411,30 +420,29 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     private ChatClientAgent BuildChatClientAgent(AgentPreset presetKind, AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
     {
         IReadOnlyList<AITool> tools = ResolveTools(presetKind, preset, toolSelection);
-        EnsureManagerHasNoTools(presetKind, tools);
-        EnsureReportWriterHasNoCaseTools(presetKind, tools);
+
 
         string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
 
-        var options = new ReasoningOptions { Effort = ReasoningEffort.None, Output = ReasoningOutput.None };
+        ReasoningOptions options = new() { Effort = ReasoningEffort.None, Output = ReasoningOutput.None };
 
 
 
         ChatOptions chatOptions = new()
         {
-            ConversationId = Guid.NewGuid().ToString("N"),
-            Instructions = instructions,
-            Temperature = preset.ModelProfile?.Temperature,
-            MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
-            TopP = preset.ModelProfile?.TopP ?? .10f,
-            TopK = preset.ModelProfile?.TopK ?? 30,
-            Seed = 69,
-            ModelId = preset.ModelProfile?.ModelId,
-            AllowMultipleToolCalls = true,
-            ToolMode = ChatToolMode.Auto,
-            Tools = [.. tools],
-            ResponseFormat = chatResponseFormat,
-            Reasoning = options
+                ConversationId = Guid.NewGuid().ToString("N"),
+                Instructions = instructions,
+                Temperature = preset.ModelProfile?.Temperature,
+                MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
+                TopP = preset.ModelProfile?.TopP ?? .10f,
+                TopK = preset.ModelProfile?.TopK ?? 30,
+                Seed = 69,
+                ModelId = preset.ModelProfile?.ModelId,
+                AllowMultipleToolCalls = true,
+                ToolMode = ChatToolMode.Auto,
+                Tools = [.. tools],
+                ResponseFormat = chatResponseFormat,
+                Reasoning = options
         };
 
 
@@ -448,20 +456,20 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return new(chatClient, new ChatClientAgentOptions
         {
-            Id = preset.AgentId,
-            Name = preset.AgentName,
-            Description = preset.Description,
-            ChatOptions = chatOptions,
-            AIContextProviders = effectiveContextProviders,
-            UseProvidedChatClientAsIs = false,
-            AllowConcurrentInvocation = false,
-            ClearOnChatHistoryProviderConflict = false,
-            WarnOnChatHistoryProviderConflict = false,
-            ThrowOnChatHistoryProviderConflict = false,
-            RequirePerServiceCallChatHistoryPersistence = false,
-            EnableMessageInjection = false,
-            DisableApprovalNotRequiredFunctionBypassing = false,
-            DisableApprovalResponseBinding = false
+                Id = preset.AgentId,
+                Name = preset.AgentName,
+                Description = preset.Description,
+                ChatOptions = chatOptions,
+                AIContextProviders = effectiveContextProviders,
+                UseProvidedChatClientAsIs = false,
+                AllowConcurrentInvocation = false,
+                ClearOnChatHistoryProviderConflict = false,
+                WarnOnChatHistoryProviderConflict = false,
+                ThrowOnChatHistoryProviderConflict = false,
+                RequirePerServiceCallChatHistoryPersistence = false,
+                EnableMessageInjection = false,
+                DisableApprovalNotRequiredFunctionBypassing = false,
+                DisableApprovalResponseBinding = false
         });
     }
 
@@ -589,113 +597,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Enforces the Manager role invariant: the Manager agent must never be given a toolset.
-    /// </summary>
-    /// <param name="presetKind">The preset enum that identifies the agent's role.</param>
-    /// <param name="tools">The tools that were resolved for the agent.</param>
-    /// <exception cref="InvalidOperationException">Thrown when the Manager preset is given a non-empty toolset.</exception>
-    /// <remarks>
-    ///     The preset already declares no tool groups for the Manager; this guard catches a call site that overrides
-    ///     the preset with a non-empty selection. Enforced both by the preset and by this factory guard, per the
-    ///     tooling contract.
-    /// </remarks>
-    private static void EnsureManagerHasNoTools(AgentPreset presetKind, IReadOnlyList<AITool> tools)
-    {
-        if (presetKind == AgentPreset.ManagerAgent && tools.Count > 0)
-        {
-            throw new InvalidOperationException("The Manager agent must never carry tools. The Manager only coordinates the magnetic orchestration workflow and must never reason or call tools.");
-        }
-    }
-
-
-
-
-
-    /// <summary>
-    ///     The name prefix shared by every case lifecycle tool registered in the local tool catalog
-    ///     (<c>sc_internal_case_create</c>, <c>sc_internal_case_insert_report</c> and
-    ///     <c>sc_internal_case_insert_pattern_summaries</c>).
-    /// </summary>
-    private const string CaseToolNamePrefix = "sc_internal_case_";
-
-
-
-
-
-    /// <summary>
-    ///     Enforces the report-author role invariant: the report writer agents must never be given case tools.
-    /// </summary>
-    /// <param name="presetKind">The preset enum that identifies the agent's role.</param>
-    /// <param name="tools">The tools that were resolved for the agent.</param>
-    /// <exception cref="InvalidOperationException">Thrown when a report-author preset is given a case tool.</exception>
-    /// <remarks>
-    ///     <para>
-    ///         The report author composes the report from the team's output and never owns case lifecycle surfaces;
-    ///         the case id is an integer owned by the Case Flow Engine. The presets already declare tool groups that
-    ///         claim no case tool; this guard catches a call site that overrides a report-author preset with a
-    ///         selection that resolves one.
-    ///     </para>
-    ///     <para>
-    ///         Enforced both by the presets and by this factory guard, per the tooling contract.
-    ///     </para>
-    /// </remarks>
-    private static void EnsureReportWriterHasNoCaseTools(AgentPreset presetKind, IReadOnlyList<AITool> tools)
-    {
-        if (presetKind is not (AgentPreset.ReportWriterAgent or AgentPreset.AggregatorAgent))
-        {
-            return;
-        }
-
-        AITool? caseTool = tools.FirstOrDefault(tool => tool.Name.StartsWith(CaseToolNamePrefix, StringComparison.OrdinalIgnoreCase));
-
-        if (caseTool is not null)
-        {
-            throw new InvalidOperationException($"The report author agents ('{AgentPreset.ReportWriterAgent}' and '{AgentPreset.AggregatorAgent}') must never carry case tools. The report author composes the report from the team's output and never owns case lifecycle surfaces. Offending tool: '{caseTool.Name}'.");
-        }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
     ///     Handles a change notification from the MCP server registry by refreshing the tool cache.
     /// </summary>
     private void OnToolCacheChanged()
     {
         RefreshToolCache();
-    }
-
-
-
-
-
-
-
-
-    private (string, string) RegisterUniqueWorkerAgent(string agentId, string agentName)
-    {
-        ArgumentNullException.ThrowIfNull(agentId);
-        ArgumentNullException.ThrowIfNull(agentName);
-
-        lock (_builtAgentsLock)
-        {
-            int suffix = 1;
-
-
-            do
-            {
-                agentId = $"{agentId}{suffix}";
-                agentName = $"{agentName}{suffix}";
-                suffix++;
-            } while (_builtAgents.ContainsKey(agentId) || _builtAgents.ContainsValue(agentName));
-
-            _builtAgents.Add(agentId, agentName);
-            return (agentId, agentName);
-        }
     }
 
 
@@ -897,11 +803,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         return toolSelection.Kind switch
         {
-            AgentToolSelectionKind.None => [],
-            AgentToolSelectionKind.All => ResolveAllTools(),
-            AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
-            AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
-            _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
+                AgentToolSelectionKind.None => [],
+                AgentToolSelectionKind.All => ResolveAllTools(),
+                AgentToolSelectionKind.Named => ResolveNamedTools(toolSelection.ToolNames),
+                AgentToolSelectionKind.Groups => ResolveGroupTools(toolSelection.Groups),
+                _ => throw new InvalidOperationException($"Unsupported tool selection kind '{toolSelection.Kind}'.")
         };
     }
 }

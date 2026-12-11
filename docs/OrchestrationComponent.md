@@ -1,4 +1,4 @@
-# Orchestration Component Design
+# Orchestration Component Design ---- INVALID UNDER REVIEW ----
 
 ## Scope
 
@@ -79,8 +79,6 @@ Agent operations are therefore bounded, but report generation and tool activity 
 
 ## Executor design
 
-Executors form the graph's deterministic boundary. Every executor returns a `StepOutcome`: a
-`Continue` outcome sends exactly one payload along the executor's typed outgoing edges, while a`Halt` outcome sends nothing. MAF auto-send and auto-yield are both disabled (`ExecutorOutputPolicy.CreateExplicitEgress`), so the envelope in `SentinelExecutorBase` is the only source of egress. Faults, timeouts and null input resolve to a halt, which is why an error notice can never be routed as work.
 
 Executor responsibilities include:
 
@@ -93,19 +91,11 @@ Executor responsibilities include:
 | `PatternCheckExecutor` | Pattern-memory extension point; currently pass-through |
 | `SecurityGate` | Non-consuming provenance re-check |
 | `ChatTypeRouterExecutor` | Deterministic Chat/Investigation routing |
-| `NewCaseExecutor` | Create an Open case and send the typed `ClassificationRequest` |
 | `SignalClassifierExecutor` | Delegate to `IObjectiveClassificationService` and send the `InvestigationObjective` |
 | `SubWorkflowExecutor` | Run the bounded Magentic investigation team |
 | `PersistEvidence` | Intended evidence persistence seam; currently pass-through |
 | `DirectAnswerExecutor` | Invoke the Core agent for Chat mode |
 
-### Investigation objective classification
-
-`IObjectiveClassificationService.ClassifyAsync` is a deep module: one method, one discriminated
-result (`Succeeded` / `Rejected`). It owns prompt assembly, the schema-bound agent call, the per-call
-budget, required-field validation, and one corrective retry. `SignalClassifierExecutor` is a thin
-adapter that turns the outcome into egress. The interface cannot return a `ChatMessage`, so prose can
-never be mistaken for an objective.
 
 ## Workflow state
 
@@ -147,7 +137,7 @@ describes the events `TheCoreWorkflow` and the sub-workflow runs surface to `Wor
 
 | Event type | What it carries | Processor treatment |
 | --- | --- | --- |
-| `WorkflowOutputEvent` (untagged, terminal) | The Magentic orchestrator's final answer, yielded exactly once at termination as a single-element `List<ChatMessage>`; executor egress (`StepOutcome`, halt notices) from executors registered with `WithOutputFrom` | `ExtractGroupReport` renders any `List<ChatMessage>` payload under the `GROUP WORKFLOW FINAL REPORT` header; other payloads render generically and are returned for UI display |
+| `WorkflowOutputEvent` (untagged, terminal) | The Magentic orchestrator's final answer, yielded exactly once at termination as a single-element `List<ChatMessage>`; executor egress (sent payloads and halt notices) from executors registered with `WithOutputFrom` | `ExtractGroupReport` renders any `List<ChatMessage>` payload under the `GROUP WORKFLOW FINAL REPORT` header; other payloads render generically and are returned for UI display |
 | `WorkflowOutputEvent` tagged `OutputTag.Intermediate` | Non-agent payloads yielded by executors designated via `WithIntermediateOutputFrom` | Progress only; never the final report. Agent payloads ignore this designation while `Futures.EnableAgentResponseOutputTaggingAndFiltering` is `false` (the 1.28.0 default) |
 | `AgentResponseUpdateEvent` / `AgentResponseEvent` | Participant agent hosts' streaming chunks under `TurnToken(true)` (`AgentResponseUpdateEvent`); aggregated per-turn response only when the host sets `EmitAgentResponseEvents` (the Magentic builder never does) | Emitted unconditionally while `Futures.EnableAgentResponseOutputTaggingAndFiltering` is `false` (the 1.28.0 default): designation neither gates nor tags them; chunks are buffered for diagnostics and are never the final report |
 | `MagenticPlanCreatedEvent`, `MagenticReplannedEvent`, `MagenticProgressLedgerUpdatedEvent` | Manager plan and progress-ledger state | Formatted as orchestrator progress markers |
@@ -173,8 +163,9 @@ The workflow builder is connected to `SentinelCoreDiagnostics.SharedActivitySour
 - `PatternCheckExecutor` does not search pattern memory.
 - `CustomGroupWorkflow` is a registration/factory seam; the current UI selects `TheCore`.
 
-When wiring a new executor, return a `StepOutcome`, declare the payload type with `[SendsMessage]` and any
-yielded type with `[YieldsOutput]`, register it once, add all graph edges (typed where the payload is more
-specific than `ChatMessage`), register it with `WithOutputFrom` when it may yield operator output, and
-preserve cancellation/fail-closed behavior. Never call `SendMessageAsync` in a handler: the envelope owns
-egress.
+When wiring a new executor, declare the payload type with `[SendsMessage]` and each yielded type with
+`[YieldsOutput]`, send accepted input once from the handler with `SendMessageAsync`, yield
+operator-facing notices with `YieldOutputAsync`, register the executor once, add all graph edges
+(typed where the payload is more specific than `ChatMessage`), and register it with `WithOutputFrom`
+when it may yield operator output. A rejected input must never be sent — yield the notice instead —
+and cancellation must propagate.

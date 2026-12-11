@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -20,13 +20,24 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 
-[SendsMessage(typeof(ChatMessage))]
+/// <summary>
+///     Turns a signal into an investigation objective: creates the case, classifies the signal against the
+///     objective schema, and dispatches the case-bound objective to the investigation team.
+/// </summary>
+/// <param name="agent">The AI agent responsible for signal classification.</param>
+/// <param name="reporter">The system reporter used for logging and event publishing.</param>
+/// <param name="engine">The case flow engine that manages the lifecycle of case flows.</param>
+/// <exception cref="ArgumentNullException">
+///     Thrown when <paramref name="agent" />, <paramref name="reporter" />, or <paramref name="engine" /> is
+///     <see langword="null" />.
+/// </exception>
 [SendsMessage(typeof(InvestigationObjective))]
-public sealed partial class SignalClassifierExecutor : Executor
+public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine)
+    : Executor<ChatMessage, InvestigationObjective>("SignalClassifierExecutor")
 {
-    private readonly ISystemReporter _reporter;
-    private readonly AIAgent _classifier;
-    private readonly ICaseFlowEngine _engine;
+    private readonly AIAgent _classifier = agent ?? throw new ArgumentNullException(nameof(agent));
+    private readonly ICaseFlowEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
 
@@ -36,39 +47,17 @@ public sealed partial class SignalClassifierExecutor : Executor
 
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="SignalClassifierExecutor"/> class.
+    ///     Classifies the signal carried by the request and returns the investigation objective so the typed base
+    ///     dispatches it to the investigation team.
     /// </summary>
-    /// <param name="agent">The AI agent responsible for signal classification.</param>
-    /// <param name="reporter">The system reporter used for logging and event publishing.</param>
-    /// <param name="engine">The case flow engine that manages the lifecycle of case flows.</param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="agent"/>, <paramref name="reporter"/>, or <paramref name="engine"/> is <see langword="null" />.
-    /// </exception>
-    public SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine) : base("SignalClassifierExecutor")
-    {
-        _classifier = agent;
-        _reporter = reporter;
-        _engine = engine;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Classifies the signal carried by the request and emits the investigation objective.
-    /// </summary>
+    /// <param name="message">The signal message to classify.</param>
     /// <param name="context">The workflow context for yielding and messaging.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
-    ///     The objective sent to the investigation team, or <see langword="null" /> when classification was
-    ///     rejected and the branch halted.
+    ///     The objective handed to the investigation team, or <see langword="null" /> when case creation failed and
+    ///     nothing may be dispatched.
     /// </returns>
-    [MessageHandler]
-    public async ValueTask GenerateInvestigationObjectiveAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken)
+    public override async ValueTask<InvestigationObjective> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
 
         int caseId = await _engine.CreateCaseAsync(new Signal(message.Text, "UIPrompt"), cancellationToken).ConfigureAwait(false);
@@ -76,7 +65,7 @@ public sealed partial class SignalClassifierExecutor : Executor
         if (caseId is not > 0)
         {
             _reporter.ReportError("Failed to create a new case.");
-            return;
+            return null!;
         }
 
         _reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
@@ -84,7 +73,7 @@ public sealed partial class SignalClassifierExecutor : Executor
 
 
 
-        AgentRunOptions options = new AgentRunOptions { AllowBackgroundResponses = null, AdditionalProperties = null, ResponseFormat = ChatResponseFormatJson.ForJsonSchema<InvestigationObjective>(null, "InvestigationObjective") };
+        AgentRunOptions options = new() { AllowBackgroundResponses = null, AdditionalProperties = null, ResponseFormat = ChatResponseFormatJson.ForJsonSchema<InvestigationObjective>(null, "InvestigationObjective") };
 
         AgentResponse<InvestigationObjective> result = await _classifier.RunAsync<InvestigationObjective>(message, null, null, options, cancellationToken).ConfigureAwait(false);
 
@@ -92,16 +81,10 @@ public sealed partial class SignalClassifierExecutor : Executor
         {
             _reporter.ReportError("Classification did not produce a valid InvestigationObjective.");
         }
+
         InvestigationObjective xfer = result.Result;
         xfer.CaseID = caseId.ToString();
 
-
-        await context.SendMessageAsync(xfer, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
-
-
+        return xfer;
     }
 }
-
-
-
-

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         AgentSpawnTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121010
 
 
 
@@ -52,7 +52,7 @@ public sealed class AgentSpawnTools
     /// <summary>
     ///     Instructions appended to the spawned agent's preset instructions that scope it to its one-shot task.
     /// </summary>
-    private const string CurationInstructions = "You are a transient utility agent spawned for exactly one task. Complete the task and return a concise, self-contained answer that the requesting agent can use directly. You will not be retained after this task; do not ask follow-up questions.";
+    private const string CurationInstructions = "You are a transient utility agent spawned for exactly one task. Complete the task and return a concise, " + "self-contained answer that the requesting agent can use directly. You will not be retained after this task; do not ask follow-up questions." + "You will not reason over the task or the requested information. Do not include any prose or commentary with the task response.";
 
 
 
@@ -82,7 +82,10 @@ public sealed class AgentSpawnTools
     ///     agent's answer.
     /// </summary>
     /// <param name="task">The task for the spawned agent to perform.</param>
-    /// <param name="groups">The registered Sentinel Core tool group names the spawned agent may use, or the reserved 'All' alias for every registered group.</param>
+    /// <param name="groups">
+    ///     The registered Sentinel Core tool group names the spawned agent may use, or the reserved 'All'
+    ///     alias for every registered group.
+    /// </param>
     /// <param name="cancellationToken">A token to cancel the spawn and the task run.</param>
     /// <returns>A success result carrying the spawned agent's answer, or a failure result describing the error.</returns>
     /// <remarks>

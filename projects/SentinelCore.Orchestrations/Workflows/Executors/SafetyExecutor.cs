@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121021
 
 
 
@@ -13,7 +13,6 @@ using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Models;
 using SentinelCore.Orchestrations.SafetyEngine;
 using SentinelCore.Orchestrations.SafetyEngine.Rules;
-using SentinelCore.Security.Sources;
 
 using SentinelChatMessageExtensions = SentinelCore.Orchestrations.Models.ChatMessageExtensions;
 
@@ -35,8 +34,9 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </summary>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class SafetyExecutor : SentinelExecutorBase
+public sealed class SafetyExecutor : Executor<ChatMessage, ChatMessage>
 {
+    private readonly ISystemReporter _reporter;
     private readonly SafetyRuleEngine _ruleEngine;
 
 
@@ -96,8 +96,9 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     /// <param name="agentFactory">Unused today; retained in the signature pending the safety-agent wiring.</param>
     /// <param name="loggerFactory">The logger factory for creating safety engine loggers.</param>
     /// <param name="rules">Optional rule overrides; null or empty resolves to the built-in rule set.</param>
-    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor", reporter)
+    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor")
     {
+        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         // The agent factory is retained in the signature pending the safety-agent wiring,
         // but nothing consumes it today — no field, no assignment, no DI break via
         // ActivatorUtilities.
@@ -106,7 +107,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
         // enumerable — either way fall back to the built-in rules: a safety gate with
         // zero rules would silently allow everything (fail-open).
         List<ISafetyRule> ruleList = [.. rules ?? DefaultRules];
-        _ruleEngine = new(ruleList.Count == 0 ? DefaultRules.ToList() : ruleList, loggerFactory, reporter: Reporter);
+        _ruleEngine = new(ruleList.Count == 0 ? DefaultRules.ToList() : ruleList, loggerFactory, _reporter);
     }
 
 
@@ -155,33 +156,26 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
 
 
     /// <summary>
-    ///     Handles the safety evaluation of an incoming message. Tracing, reporting, null
-    ///     validation, cancellation propagation, and fault fallbacks are owned by the
-    ///     <see cref="SentinelExecutorBase" /> envelope; the body routes only on the verdict.
+    ///     Handles the safety evaluation of an incoming message and forwards the tagged message.
     /// </summary>
     /// <param name="message">The message to evaluate against safety rules.</param>
     /// <param name="context">The workflow context providing shared state and yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The tagged message when the evaluation completes; nothing is forwarded on failure.</returns>
-    [MessageHandler]
+    /// <returns>A task representing the asynchronous operation.</returns>
     public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        await this.RunAsync<ChatMessage?, ChatMessage>(message, context, async (ctx, ct) =>
-        {
-            // The envelope validated non-null input before invoking this body.
-            ChatMessage inbound = message!;
+        ChatMessage inbound = message!;
 
-            ChatMessage result = await ProcessMessageAsync(inbound, ctx, ct).ConfigureAwait(false);
+        ChatMessage result = await ProcessMessageAsync(inbound, context, cancellationToken).ConfigureAwait(false);
 
-            // A verdict shorter than "blocked"/"allowed" is unreadable — default to
-            // blocked: a safety gate never allows on uncertainty.
-            bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
-            Reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
+        // A verdict shorter than "blocked"/"allowed" is unreadable — default to
+        // blocked: a safety gate never allows on uncertainty.
+        bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
+        _reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
 
-            // The metadata is the source of truth for the downstream routing decision;
-            // the tagged message flows onward either way.
-            return StepOutcome<ChatMessage>.Continue(result);
-        }, "⚠️ The message could not be evaluated for safety and was not forwarded.", cancellationToken).ConfigureAwait(false);
+        // The metadata is the source of truth for the downstream routing decision;
+        // the tagged message flows onward either way.
+        await context.SendMessageAsync(result, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -196,7 +190,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
     /// </summary>
     private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        Reporter.ReportInfo($"[{Id}] Starting safety evaluation.");
+        _reporter.ReportInfo($"[{Id}] Starting safety evaluation.");
 
 
 
@@ -209,7 +203,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
         //The message should be returned to user while the metadata is the source of truth for the decision.
         SafetyEvaluationResult result = await _ruleEngine.EvaluateAsync(evalContext, cancellationToken).ConfigureAwait(false);
 
-        Reporter.ReportInfo($"[{Id}] DEBUG: SafetyRuleEngine result - IsAllowed: {result.IsAllowed}, Score: {result.TotalScore}, Summary: {result.Summary}");
+        _reporter.ReportInfo($"[{Id}] DEBUG: SafetyRuleEngine result - IsAllowed: {result.IsAllowed}, Score: {result.TotalScore}, Summary: {result.Summary}");
 
         // Stamp the decision onto the message: the metadata is the source of truth for
         // the routing decision taken in HandleChatMessageAsync and for downstream readers.
@@ -221,7 +215,7 @@ public sealed partial class SafetyExecutor : SentinelExecutorBase
 
 
 
-        Reporter.ReportInfo($"[{Id}] Message passed safety evaluation with {result.RuleResults.Count} rule result(s).");
+        _reporter.ReportInfo($"[{Id}] Message passed safety evaluation with {result.RuleResults.Count} rule result(s).");
 
         return taggedMessage;
     }
