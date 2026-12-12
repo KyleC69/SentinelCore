@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         ISentinelCoreEvents.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121201
 
 
 
@@ -75,6 +75,18 @@ public interface ISentinelCoreEvents
 
 
     /// <summary>
+    /// </summary>
+    /// <param name="payload"></param>
+    void RaiseSentinelStatusEvent(SentinelOutputEventArgs payload);
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Raises a workflow output event.
     /// </summary>
     /// <param name="payload">The workflow output event payload.</param>
@@ -93,7 +105,12 @@ public interface ISentinelCoreEvents
     /// </summary>
     event Action<SentinelOutputEventArgs>? SentinelOutputEvent;
 
+    event Action<SentinelOutputEventArgs>? SentinelStatusEvent;
 
 
+    /// <summary>
+    ///     Raised to relay output produced during workflow execution to subscribers. This is the channel for
+    ///     workflow-yielded output, distinct from general core output.
+    /// </summary>
     event Action<WorkflowOutputEventArgs>? WorkflowOutputEvent;
 }

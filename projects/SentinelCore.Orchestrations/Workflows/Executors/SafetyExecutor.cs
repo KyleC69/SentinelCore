@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121021
+// Build Num:  121112
 
 
 
@@ -32,8 +32,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     with zero rules would silently allow everything, so the built-in rule set is
 ///     the floor (fail-open guard).
 /// </summary>
-[YieldsOutput(typeof(ChatMessage))]
-[SendsMessage(typeof(ChatMessage))]
 public sealed class SafetyExecutor : Executor<ChatMessage, ChatMessage>
 {
     private readonly ISystemReporter _reporter;
@@ -118,6 +116,48 @@ public sealed class SafetyExecutor : Executor<ChatMessage, ChatMessage>
 
 
     /// <summary>
+    ///     Handles the safety evaluation of an incoming message and forwards the tagged message.
+    /// </summary>
+    /// <param name="message">The message to evaluate against safety rules.</param>
+    /// <param name="context">The workflow context providing shared state and yielding.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    /// <summary>Handles the incoming message asynchronously.</summary>
+    /// <param name="message">The message to handle.</param>
+    /// <param name="context">The execution context.</param>
+    /// <param name="cancellationToken">
+    ///     The <see cref="T:System.Threading.CancellationToken" /> to monitor for cancellation requests.
+    ///     The default is <see cref="P:System.Threading.CancellationToken.None" />.
+    /// </param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = new())
+    {
+
+
+        ChatMessage inbound = message!;
+
+        ChatMessage result = await ProcessMessageAsync(inbound, context, cancellationToken).ConfigureAwait(false);
+
+        // A verdict shorter than "blocked"/"allowed" is unreadable — default to
+        // blocked: a safety gate never allows on uncertainty.
+        bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
+        _reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
+
+        // The metadata is the source of truth for the downstream routing decision;
+        // the tagged message flows onward either way.
+        await context.SendMessageAsync(result, cancellationToken).ConfigureAwait(false);
+
+        return message;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Applies safety evaluation results to a chat message by attaching safety-related metadata.
     /// </summary>
     /// <param name="message">
@@ -146,36 +186,6 @@ public sealed class SafetyExecutor : Executor<ChatMessage, ChatMessage>
         message.AdditionalProperties["safetyResult"] = result.IsAllowed ? "allowed" : "blocked";
 
         return message;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Handles the safety evaluation of an incoming message and forwards the tagged message.
-    /// </summary>
-    /// <param name="message">The message to evaluate against safety rules.</param>
-    /// <param name="context">The workflow context providing shared state and yielding.</param>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    public async ValueTask HandleChatMessageAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
-    {
-        ChatMessage inbound = message!;
-
-        ChatMessage result = await ProcessMessageAsync(inbound, context, cancellationToken).ConfigureAwait(false);
-
-        // A verdict shorter than "blocked"/"allowed" is unreadable — default to
-        // blocked: a safety gate never allows on uncertainty.
-        bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
-        _reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
-
-        // The metadata is the source of truth for the downstream routing decision;
-        // the tagged message flows onward either way.
-        await context.SendMessageAsync(result, cancellationToken).ConfigureAwait(false);
     }
 
 

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SentinelCoreEvents.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121201
 
 
 
@@ -78,6 +78,22 @@ public sealed class SentinelCoreEvents : ISentinelCoreEvents
 
 
 
+    /// <summary>
+    /// </summary>
+    /// <param name="payload"></param>
+    public void RaiseSentinelStatusEvent(SentinelOutputEventArgs payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        SentinelStatusEvent?.Invoke(payload);
+    }
+
+
+
+
+
+
+
+
     public void RaiseWorkflowOutputEvent(WorkflowOutputEventArgs payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -97,5 +113,20 @@ public sealed class SentinelCoreEvents : ISentinelCoreEvents
     /// </summary>
     public event Action<SentinelOutputEventArgs>? SentinelOutputEvent;
 
+    public event Action<SentinelOutputEventArgs>? SentinelStatusEvent;
+
     public event Action<WorkflowOutputEventArgs>? WorkflowOutputEvent;
+
+
+
+
+
+
+
+
+    public void RaiseStatusUpdateEvent(SentinelOutputEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        SentinelStatusEvent?.Invoke(args);
+    }
 }

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SubWorkflowExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121018
+// Build Num:  121202
 
 
 
@@ -47,7 +47,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
 [YieldsOutput(typeof(InvestigationObjective))]
-public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor) : Executor<InvestigationObjective, InvestigationObjective>("SubWorkflowExecutor")
+public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor) : Executor<ChatMessage, ChatMessage>("SubWorkflowExecutor")
 {
 
     private List<WorkflowEvent> OtherEvents = new();
@@ -72,7 +72,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
     ///     The watch loop captures the untagged terminal output - the manager's final answer - and monitors
     ///     the error/warning event types; when the run completes, the captured report is attached to the objective.
     /// </remarks>
-    public override async ValueTask<InvestigationObjective> HandleAsync(InvestigationObjective objective, IWorkflowContext context, CancellationToken cancellationToken)
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage objective, IWorkflowContext context, CancellationToken cancellationToken)
     {
         if (ReferenceEquals(objective, null))
         {
@@ -83,7 +83,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
         reporter.ReportInfo("Handling investigation objective. Starting Sub-workflow");
         ChatMessage inbound = new(ChatRole.User, JsonConvert.SerializeObject(objective));
 
-        InvestigationObjective obj = objective;
+        //  InvestigationObjective obj = objective;
 
         if (!ReferenceEquals(evidenceGather, null))
         {
@@ -96,7 +96,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
 
             if (finalReport is not null)
             {
-                obj.CaseReport = finalReport.GetText();
+                //         obj.CaseReport = finalReport.GetText();
                 Debug.WriteLine(finalReport.GetText());
             }
             else
@@ -105,7 +105,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
             }
         }
 
-        return obj;
+        return objective;
     }
 
 

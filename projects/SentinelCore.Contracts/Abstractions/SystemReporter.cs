@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SystemReporter.cs
 // Author: Kyle L. Crowder
-// Build Num:  121004
+// Build Num:  121201
 
 
 
@@ -178,5 +178,23 @@ public sealed class SystemReporter : ISystemReporter
         }
 
         return $" ({memberName} @ {filePath}:{lineNumber})";
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Raises a sentinel status event containing the specified message.
+    /// </summary>
+    /// <param name="message">The message to include in the sentinel status event.</param>
+    public void StatusUpdate(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        _publisher.RaiseSentinelStatusEvent(new("System", message, ActivityType.System, "", "", 0));
     }
 }

@@ -2,9 +2,11 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121202
 
 
+
+using System.Text.Json;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
@@ -31,9 +33,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Thrown when <paramref name="agent" />, <paramref name="reporter" />, or <paramref name="engine" /> is
 ///     <see langword="null" />.
 /// </exception>
-[SendsMessage(typeof(InvestigationObjective))]
-public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine)
-    : Executor<ChatMessage, InvestigationObjective>("SignalClassifierExecutor")
+[YieldsOutput(typeof(ChatMessage))]
+public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine) : Executor<ChatMessage, ChatMessage>("SignalClassifierExecutor")
 {
     private readonly AIAgent _classifier = agent ?? throw new ArgumentNullException(nameof(agent));
     private readonly ICaseFlowEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -57,7 +58,7 @@ public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemRepor
     ///     The objective handed to the investigation team, or <see langword="null" /> when case creation failed and
     ///     nothing may be dispatched.
     /// </returns>
-    public override async ValueTask<InvestigationObjective> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
 
         int caseId = await _engine.CreateCaseAsync(new Signal(message.Text, "UIPrompt"), cancellationToken).ConfigureAwait(false);
@@ -82,9 +83,14 @@ public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemRepor
             _reporter.ReportError("Classification did not produce a valid InvestigationObjective.");
         }
 
+        // Add caseID and InvestigationObjective to the output message for the next step in the workflow
         InvestigationObjective xfer = result.Result;
         xfer.CaseID = caseId.ToString();
+        //Wrap the InvestigationObjective in a ChatMessage for output
+        ChatMessage msg = new(ChatRole.User, JsonSerializer.Serialize(xfer));
+        // Yield the output message to the workflow context
+        await context.YieldOutputAsync(msg, cancellationToken).AsTask().ConfigureAwait(false);
 
-        return xfer;
+        return msg;
     }
 }

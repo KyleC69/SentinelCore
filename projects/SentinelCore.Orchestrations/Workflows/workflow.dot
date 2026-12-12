@@ -4,26 +4,16 @@ digraph Workflow {
   edge [color=black, arrowhead=vee];
 
   "ProvenanceGateExecutor" [fillcolor=lightgreen, label="ProvenanceGateExecutor\n(Start)"];
-  "SafetyExecutor" [label="SafetyExecutor"];
-  "SafetyReviewExecutor" [label="SafetyReviewExecutor"];
-  "WhitelistExecutor" [label="WhitelistExecutor"];
-  "PatternCheckExecutor" [label="PatternCheckExecutor"];
   "SecurityGate" [label="SecurityGate"];
   "ChatTypeRouterExecutor" [label="ChatTypeRouterExecutor"];
   "DirectAnswer" [label="DirectAnswer"];
   "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
   "SubWorkflowExecutor" [label="SubWorkflowExecutor"];
   "PersistReport" [label="PersistReport"];
-  "Terminate" [label="Terminate"];
-  "ProvenanceGateExecutor" -> "SafetyExecutor" [style=dashed, label="conditional"];
-  "SafetyExecutor" -> "SafetyReviewExecutor" [style=dashed, label="conditional"];
-  "SafetyExecutor" -> "WhitelistExecutor" [style=dashed, label="conditional"];
-  "WhitelistExecutor" -> "PatternCheckExecutor" [style=dashed, label="conditional"];
-  "PatternCheckExecutor" -> "SecurityGate";
+  "ProvenanceGateExecutor" -> "SecurityGate" [style=dashed, label="conditional"];
   "SecurityGate" -> "ChatTypeRouterExecutor" [style=dashed, label="conditional"];
   "ChatTypeRouterExecutor" -> "DirectAnswer" [style=dashed, label="conditional"];
   "ChatTypeRouterExecutor" -> "SignalClassifierExecutor" [style=dashed, label="conditional"];
   "SignalClassifierExecutor" -> "SubWorkflowExecutor";
   "SubWorkflowExecutor" -> "PersistReport";
-  "PersistReport" -> "Terminate";
 }

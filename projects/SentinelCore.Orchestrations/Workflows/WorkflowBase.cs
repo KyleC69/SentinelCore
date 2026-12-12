@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowBase.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121121
 
 
 
@@ -108,74 +108,74 @@ public abstract class WorkflowBase
             switch (content)
             {
                 case TextContent text:
+                {
+                    if (!string.IsNullOrWhiteSpace(text.Text))
                     {
-                        if (!string.IsNullOrWhiteSpace(text.Text))
-                        {
-                            Console.WriteLine($"[{agent}]");
-                            Console.WriteLine(text.Text);
-                            Console.WriteLine("");
-                        }
-
-                        break;
+                        Console.WriteLine($"[{agent}]");
+                        Console.WriteLine(text.Text);
+                        Console.WriteLine("");
                     }
+
+                    break;
+                }
 
                 case TextReasoningContent reasoning:
+                {
+                    if (!string.IsNullOrWhiteSpace(reasoning.Text))
                     {
-                        if (!string.IsNullOrWhiteSpace(reasoning.Text))
-                        {
-                            Console.WriteLine($"[{agent}] [reasoning]");
-                            Console.WriteLine(reasoning.Text);
-                            Console.WriteLine("");
-                        }
-
-                        break;
+                        Console.WriteLine($"[{agent}] [reasoning]");
+                        Console.WriteLine(reasoning.Text);
+                        Console.WriteLine("");
                     }
+
+                    break;
+                }
 
                 case FunctionCallContent functionCall:
-                    {
-                        Console.WriteLine($"[{agent}] [tool-call] " + $"{functionCall.Name}({functionCall.Arguments})");
+                {
+                    Console.WriteLine($"[{agent}] [tool-call] " + $"{functionCall.Name}({functionCall.Arguments})");
 
-                        Console.WriteLine("");
-                        break;
-                    }
+                    Console.WriteLine("");
+                    break;
+                }
 
                 case FunctionResultContent functionResult:
-                    {
-                        Console.WriteLine($"[{agent}] [tool-result] " + $"{functionResult.CallId} -> {functionResult.Result}");
+                {
+                    Console.WriteLine($"[{agent}] [tool-result] " + $"{functionResult.CallId} -> {functionResult.Result}");
 
-                        Console.WriteLine("");
-                        break;
-                    }
+                    Console.WriteLine("");
+                    break;
+                }
 
                 case UsageContent usage:
-                    {
-                        Console.WriteLine($"[{agent}] [usage] " + $"Input={usage.Details?.InputTokenCount ?? 0}, " + $"Output={usage.Details?.OutputTokenCount ?? 0}");
+                {
+                    Console.WriteLine($"[{agent}] [usage] " + $"Input={usage.Details?.InputTokenCount ?? 0}, " + $"Output={usage.Details?.OutputTokenCount ?? 0}");
 
-                        break;
-                    }
+                    break;
+                }
 
                 case DataContent data:
-                    {
-                        Console.WriteLine($"[{agent}] [data] {data.MediaType}");
+                {
+                    Console.WriteLine($"[{agent}] [data] {data.MediaType}");
 
-                        break;
-                    }
+                    break;
+                }
 
                 case UriContent uri:
-                    {
-                        Console.WriteLine($"[{agent}] [uri] {uri.Uri}");
+                {
+                    Console.WriteLine($"[{agent}] [uri] {uri.Uri}");
 
-                        break;
-                    }
+                    break;
+                }
 
                 default:
-                    {
-                        Console.WriteLine($"[{agent}] [content:{content.GetType().Name}]");
+                {
+                    Console.WriteLine($"[{agent}] [content:{content.GetType().Name}]");
 
-                        Console.WriteLine(content.ToString());
+                    Console.WriteLine(content.ToString());
 
-                        break;
-                    }
+                    break;
+                }
             }
         }
     }
@@ -216,7 +216,7 @@ public abstract class WorkflowBase
     ///     for agent responses. Additionally, it outputs workflow trace information to the console.
     /// </remarks>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public void ProcessResults(Run run, CancellationToken token)
+    public void ProcessResults(WorkflowEvent evt)
     {
         const bool ShowToolCalls = true;
         const bool ShowToolResults = true;
@@ -296,129 +296,127 @@ public abstract class WorkflowBase
         Console.WriteLine("============================================================");
         Console.WriteLine("");
 
-        foreach (WorkflowEvent evt in run.OutgoingEvents)
+
+
+        switch (evt.Data)
         {
-
-
-            switch (evt.Data)
+            //------------------------------------------------------------------
+            // COLLECTION OF CHAT MESSAGES
+            //------------------------------------------------------------------
+            case ICollection<ChatMessage> messages:
             {
-                //------------------------------------------------------------------
-                // COLLECTION OF CHAT MESSAGES
-                //------------------------------------------------------------------
-                case ICollection<ChatMessage> messages:
+                foreach (ChatMessage message in messages)
+                {
+                    string speaker = GetSpeaker(message);
+
+                    string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
+
+                    if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
                     {
-                        foreach (ChatMessage message in messages)
-                        {
-                            string speaker = GetSpeaker(message);
-
-                            string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
-
-                            if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
-                            {
-                                Console.WriteLine($"[{speaker}]");
-                                Console.WriteLine(text);
-                                Console.WriteLine("");
-                            }
-
-                            if (ShowToolCalls || ShowToolResults)
-                            {
-                                LogAIContents(speaker, message.Contents);
-                            }
-                        }
-
-                        break;
+                        Console.WriteLine($"[{speaker}]");
+                        Console.WriteLine(text);
+                        Console.WriteLine("");
                     }
 
-                //------------------------------------------------------------------
-                // SINGLE CHAT MESSAGE
-                //------------------------------------------------------------------
-                case ChatMessage message:
+                    if (ShowToolCalls || ShowToolResults)
                     {
-                        string speaker = GetSpeaker(message);
-
-                        string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
-
-                        if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
-                        {
-                            Console.WriteLine($"[{speaker}]");
-                            Console.WriteLine(text);
-                            Console.WriteLine("");
-                        }
-
-                        if (ShowToolCalls || ShowToolResults)
-                        {
-                            LogAIContents(speaker, message.Contents);
-                        }
-
-                        break;
+                        LogAIContents(speaker, message.Contents);
                     }
+                }
 
-                //------------------------------------------------------------------
-                // RESPONSE UPDATES
-                //------------------------------------------------------------------
-                case AgentResponseUpdate update:
+                break;
+            }
+
+            //------------------------------------------------------------------
+            // SINGLE CHAT MESSAGE
+            //------------------------------------------------------------------
+            case ChatMessage message:
+            {
+                string speaker = GetSpeaker(message);
+
+                string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
+
+                if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                {
+                    Console.WriteLine($"[{speaker}]");
+                    Console.WriteLine(text);
+                    Console.WriteLine("");
+                }
+
+                if (ShowToolCalls || ShowToolResults)
+                {
+                    LogAIContents(speaker, message.Contents);
+                }
+
+                break;
+            }
+
+            //------------------------------------------------------------------
+            // RESPONSE UPDATES
+            //------------------------------------------------------------------
+            case AgentResponseUpdate update:
+            {
+                string responseId = update.ResponseId ?? update.MessageId ?? Guid.NewGuid().ToString();
+
+                string agent = GetAgentName(update.AgentId);
+
+                string updateText = !string.IsNullOrWhiteSpace(update.Text) ? update.Text : ExtractTextFromContents(update.Contents);
+
+                AppendUpdateText(responseId, agent, updateText);
+
+                if (ShowToolCalls || ShowToolResults)
+                {
+                    LogAIContents(agent, update.Contents);
+                }
+
+                break;
+            }
+
+            //------------------------------------------------------------------
+            // FINAL AGENT RESPONSE
+            //------------------------------------------------------------------
+            // Used to display the final response from managers of group chat orchestrations, which may include a summary of the investigation or a final decision.
+            case AgentResponse response:
+            {
+                string agent = GetAgentName(response.AgentId);
+
+                string text = !string.IsNullOrWhiteSpace(response.Text) ? response.Text : string.Join(Environment.NewLine, response.Messages?.SelectMany(m => m.Contents).OfType<TextContent>().Select(t => t.Text) ?? Enumerable.Empty<string>());
+
+                if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                {
+                    Console.WriteLine("");
+                    Console.WriteLine("============================================================");
+                    Console.WriteLine($"FINAL RESPONSE : {agent}");
+                    Console.WriteLine("============================================================");
+                    Console.WriteLine(text);
+                    Console.WriteLine("");
+                }
+
+                if (response.Messages is not null)
+                {
+                    foreach (ChatMessage msg in response.Messages)
                     {
-                        string responseId = update.ResponseId ?? update.MessageId ?? Guid.NewGuid().ToString();
-
-                        string agent = GetAgentName(update.AgentId);
-
-                        string updateText = !string.IsNullOrWhiteSpace(update.Text) ? update.Text : ExtractTextFromContents(update.Contents);
-
-                        AppendUpdateText(responseId, agent, updateText);
-
-                        if (ShowToolCalls || ShowToolResults)
-                        {
-                            LogAIContents(agent, update.Contents);
-                        }
-
-                        break;
+                        LogAIContents(GetSpeaker(msg), msg.Contents);
                     }
+                }
 
-                //------------------------------------------------------------------
-                // FINAL AGENT RESPONSE
-                //------------------------------------------------------------------
-                // Used to display the final response from managers of group chat orchestrations, which may include a summary of the investigation or a final decision.
-                case AgentResponse response:
-                    {
-                        string agent = GetAgentName(response.AgentId);
+                break;
+            }
 
-                        string text = !string.IsNullOrWhiteSpace(response.Text) ? response.Text : string.Join(Environment.NewLine, response.Messages?.SelectMany(m => m.Contents).OfType<TextContent>().Select(t => t.Text) ?? Enumerable.Empty<string>());
+            //------------------------------------------------------------------
+            // UNKNOWN
+            //------------------------------------------------------------------
+            default:
+            {
+                if (ShowUnknownEvents)
+                {
+                    Console.WriteLine($"[UNHANDLED] {evt.Data?.GetType().FullName ?? "<null>"}");
+                }
 
-                        if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
-                        {
-                            Console.WriteLine("");
-                            Console.WriteLine("============================================================");
-                            Console.WriteLine($"FINAL RESPONSE : {agent}");
-                            Console.WriteLine("============================================================");
-                            Console.WriteLine(text);
-                            Console.WriteLine("");
-                        }
-
-                        if (response.Messages is not null)
-                        {
-                            foreach (ChatMessage msg in response.Messages)
-                            {
-                                LogAIContents(GetSpeaker(msg), msg.Contents);
-                            }
-                        }
-
-                        break;
-                    }
-
-                //------------------------------------------------------------------
-                // UNKNOWN
-                //------------------------------------------------------------------
-                default:
-                    {
-                        if (ShowUnknownEvents)
-                        {
-                            Console.WriteLine($"[UNHANDLED] {evt.Data?.GetType().FullName ?? "<null>"}");
-                        }
-
-                        break;
-                    }
+                break;
             }
         }
+
 
         if (responseBuffers.Count > 0)
         {

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelAgentFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121200
 
 
 
@@ -52,8 +52,8 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     private readonly Lock _builtAgentsLock = new();
     private IReadOnlyList<AITool> _builtToolCache;
     private readonly IChatClientFactory _chatClientFactory;
-    private readonly bool _enableChatClientLogging;
-    private readonly bool _enableOpenTelemetryTracing;
+    private readonly bool _enableChatClientLogging = true;
+    private readonly bool _enableOpenTelemetryTracing = true;
     private readonly IReadOnlyList<AITool> _localTools;
     private readonly ILogger<SentinelAgentFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -180,7 +180,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         // Resolve the preset definition from the enum
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
         // Forward to core implementation that performs all setup. The preset's default tool groups apply.
-        return await CreateAgentCoreAsync(presetName, preset, taskInstructions, null, forJsonSchema, token).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, taskInstructions, null, forJsonSchema, token).ConfigureAwait(false);
     }
 
 
@@ -209,7 +209,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         preset.Description = agentDescription;
 
 
-        return await CreateAgentCoreAsync(presetName, preset, taskInstructions, null, null, CancellationToken.None).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, taskInstructions, null, null, CancellationToken.None).ConfigureAwait(false);
     }
 
 
@@ -233,7 +233,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         presetDefinition.AgentName = agentName;
         presetDefinition.Description = agentDescription;
 
-        return await CreateAgentCoreAsync(presetName, presetDefinition, null, null, null, CancellationToken.None).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(presetDefinition, null, null, null, CancellationToken.None).ConfigureAwait(false);
     }
 
 
@@ -255,7 +255,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
 
-        return await CreateAgentCoreAsync(presetName, preset, null, toolSelection, null, cancellationToken).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, null, toolSelection, null, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -280,7 +280,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     {
         AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
 
-        return await CreateAgentCoreAsync(presetName, preset, taskInstructions, toolSelection, forJsonSchema, cancellationToken).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, taskInstructions, toolSelection, forJsonSchema, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -305,7 +305,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         preset.AgentName = agentName;
         preset.Description = agentDescription;
 
-        return await CreateAgentCoreAsync(presetName, preset, null, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, null, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
     }
 
 
@@ -331,7 +331,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         preset.AgentName = agentName;
         preset.Description = agentDescription;
 
-        return await CreateAgentCoreAsync(presetName, preset, taskInstructions, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(preset, taskInstructions, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
     }
 
 
@@ -405,21 +405,17 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     ///     Constructs the final <see cref="AIAgent" /> from the configured chat client, resolved toolset, task
     ///     instructions and context providers.
     /// </summary>
-    /// <param name="presetKind">The preset enum that identifies the agent's role, used for role invariants.</param>
-    /// <param name="preset">The preset that supplies the agent identity.</param>
+    /// <param name="preset">The preset that supplies the agent identity and default tool groups.</param>
     /// <param name="chatClient">The configured chat client that serves model requests.</param>
     /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
     /// <param name="chatResponseFormat">The JSON response format to enforce, or <c>null</c> for free-form text.</param>
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="contextProviders">The context providers that enrich agent invocations.</param>
     /// <returns>A fully configured <see cref="ChatClientAgent" />.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when a role invariant such as the Manager having no tools is
-    ///     violated.
-    /// </exception>
-    private ChatClientAgent BuildChatClientAgent(AgentPreset presetKind, AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
+    /// <exception cref="InvalidOperationException">Thrown when the tool selection kind is not supported.</exception>
+    private ChatClientAgent BuildChatClientAgent(AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
     {
-        IReadOnlyList<AITool> tools = ResolveTools(presetKind, preset, toolSelection);
+        IReadOnlyList<AITool> tools = ResolveTools(preset, toolSelection);
 
 
         string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
@@ -450,7 +446,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         // ContextProbeProvider.All). Presets without a ChatProvider keep the no-provider wiring so the probe
         // cannot change framework behavior. The options type expects non-nullable provider elements,
         // so the preset's nullable provider is only wrapped when actually present (non-null here).
-        IEnumerable<AIContextProvider>? effectiveContextProviders = preset.ChatProvider is { } chatProvider ? [chatProvider] : null;
+    
 
 
 
@@ -460,7 +456,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
                 Name = preset.AgentName,
                 Description = preset.Description,
                 ChatOptions = chatOptions,
-                AIContextProviders = effectiveContextProviders,
+                AIContextProviders = null,
                 UseProvidedChatClientAsIs = false,
                 AllowConcurrentInvocation = false,
                 ClearOnChatHistoryProviderConflict = false,
@@ -525,10 +521,9 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     ///     Handles model resolution, chat client construction with logging, toolset resolution, and optional context
     ///     providers.
     /// </summary>
-    /// <param name="presetKind">The preset enum that identifies the agent's role, used for role invariants.</param>
     /// <param name="preset">
-    ///     The preset definition resolved from <paramref name="presetKind" />; name and description may
-    ///     already be overridden by the call site.
+    ///     The preset definition that determines the agent's role and default configuration; name and
+    ///     description may already be overridden by the call site.
     /// </param>
     /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
     /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
@@ -536,7 +531,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <param name="token">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
     [Experimental("MAAI001")]
-    private async Task<AIAgent> CreateAgentCoreAsync(AgentPreset presetKind, AgentPresetDefinition preset, string? taskInstructions, AgentToolSelection? toolSelection, ChatResponseFormat? forJsonSchema, CancellationToken token = default)
+    private async Task<AIAgent> CreateAgentCoreAsync(AgentPresetDefinition preset, string? taskInstructions, AgentToolSelection? toolSelection, ChatResponseFormat? forJsonSchema, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(preset);
 
@@ -560,7 +555,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         }
 
 
-        _logger.LogInformation("Creating agent '{AgentName}' from preset {PresetKind} with tool selection {ToolSelection}.", preset.AgentName, presetKind, toolSelection?.ToString() ?? "preset default");
+        _logger.LogInformation("Creating agent '{AgentName}' with tool selection {ToolSelection}.", preset.AgentName, toolSelection?.ToString() ?? "preset default");
 
         AIAgent builtAgent;
         if (_enableChatClientLogging)
@@ -568,12 +563,12 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
             // =====  USE ONLY FOR TESTING AGENT BEHAVIOR, NOT FOR PRODUCTION LOGGING =====
             IChatClient loggingClient = chatclient.AsBuilder().UseLogging(_loggerFactory).Build();
             // Build and cast to the public interface type.
-            builtAgent = BuildChatClientAgent(presetKind, preset, loggingClient, toolSelection, forJsonSchema, taskInstructions, providers);
+            builtAgent = BuildChatClientAgent(preset, loggingClient, toolSelection, forJsonSchema, taskInstructions, providers);
         }
         else
         {
             // Build and cast to the public interface type.
-            builtAgent = BuildChatClientAgent(presetKind, preset, chatclient, toolSelection, forJsonSchema, taskInstructions, providers);
+            builtAgent = BuildChatClientAgent(preset, chatclient, toolSelection, forJsonSchema, taskInstructions, providers);
         }
 
 
@@ -783,12 +778,11 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// <summary>
     ///     Resolves the tools that are bound to an agent for the supplied preset and selection.
     /// </summary>
-    /// <param name="presetKind">The preset enum that identifies the agent's role, used for role invariants.</param>
     /// <param name="preset">The preset whose default tool groups apply when no selection is supplied.</param>
     /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
     /// <returns>The tools to bind to the agent. Never <c>null</c>; possibly empty.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the selection kind is not supported.</exception>
-    private IReadOnlyList<AITool> ResolveTools(AgentPreset presetKind, AgentPresetDefinition preset, AgentToolSelection? toolSelection)
+    private IReadOnlyList<AITool> ResolveTools(AgentPresetDefinition preset, AgentToolSelection? toolSelection)
     {
         ArgumentNullException.ThrowIfNull(preset);
 

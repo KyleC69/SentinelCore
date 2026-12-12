@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PersistReport.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121200
 
 
 
@@ -35,10 +35,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Thrown when <paramref name="reporter" /> or <paramref name="caseData" /> is
 ///     <see langword="null" />.
 /// </exception>
-[YieldsOutput(typeof(ChatMessage))]
-[SendsMessage(typeof(ChatMessage))]
-public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGateway caseData)
-    : Executor<InvestigationObjective>("PersistReport")
+public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGateway caseData) : Executor("PersistReport")
 {
 
     private readonly ICaseDataGateway _caseData = caseData ?? throw new ArgumentNullException(nameof(caseData));
@@ -59,36 +56,36 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
     /// <param name="context">The workflow context used to yield notices.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public override async ValueTask HandleAsync(InvestigationObjective objective, IWorkflowContext context, CancellationToken cancellationToken)
+    [MessageHandler]
+    public async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
-        if (objective is null)
+        if (message is null)
         {
             _reporter.ReportError("Investigation objective is null.");
             await context.YieldOutputAsync(new ChatMessage(ChatRole.System, "Investigation objective is null.")).ConfigureAwait(false);
-            return;
         }
 
         try
         {
-            if (string.IsNullOrEmpty(objective.CaseReport))
+            if (string.IsNullOrEmpty(message.Text))
             {
                 _reporter.ReportError("Investigation did not produce a report. Objective has no report to persist.");
                 await context.YieldOutputAsync(new ChatMessage(ChatRole.System, "Investigation did not produce a report. Objective has no report to persist.")).ConfigureAwait(false);
-                return;
+
             }
 
-            await _caseData.UpsertCaseReportAsync(new UploadReport(int.Parse(objective.CaseID), objective.CaseReport), cancellationToken).ConfigureAwait(false);
-            _reporter.ReportDebug("Successfully upserted case report for case " + objective.CaseID);
+            await _caseData.UpsertCaseReportAsync(new UploadReport(int.Parse(message.Text), message.Text), cancellationToken).ConfigureAwait(false);
+            _reporter.ReportDebug("Successfully upserted case report for case " + message);
 
         }
         catch (Exception)
         {
 
-            _reporter.ReportError("Failed to upsert case report for case " + objective.CaseID);
+            _reporter.ReportError("Failed to upsert case report for case " + message);
         }
 
 
         _reporter.ReportInfo("Workflow terminated successfully");
-
+        return message;
     }
 }

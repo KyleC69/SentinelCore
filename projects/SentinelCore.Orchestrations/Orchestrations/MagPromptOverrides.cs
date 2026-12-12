@@ -1,8 +1,8 @@
 ﻿// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
-// File:         MagenticPromptOverrides.cs
+// File:         MagPromptOverrides.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121119
 
 
 
@@ -12,7 +12,7 @@ namespace SentinelCore.Orchestrations.Orchestrations;
 
 
 
-public static class MagenticPromptOverrides
+public static class MagPromptOverrides
 {
 
     /// <summary>The default template for synthesizing the final answer. Placeholders: <c>{task}</c>.</summary>
@@ -290,6 +290,8 @@ public static class MagenticPromptOverrides
                                                       - Low
                                                       """;
 
+
+
     /// <summary>
     ///     The default progress-ledger template. Placeholders: <c>{task}</c>, <c>{team}</c>, <c>{questions}</c>,
     ///     <c>{schema}</c>. An override must keep <c>{schema}</c> so the JSON schema the response is parsed against can
@@ -314,18 +316,15 @@ public static class MagenticPromptOverrides
                                                          {schema}
                                                          """;
 
+
     /// <summary>The default template for gathering the initial fact sheet. Placeholders: <c>{task}</c>.</summary>
     public static readonly string TaskLedgerFactsPrompt = """
-                                                          Below I will present a signal that you will be investigating. A signal is some condition or event that has been observed 
-                                                          and needs to be investigated to determine the root cause. The signal may be a system event, a user request, telemetry, 
-                                                          or any other type of observation that requires further analysis.
+                                                          Below I will present a signal to investigate.
 
                                                           Before we begin addressing the request, please answer the following pre-survey to the best of your ability.
-                                                                  Keep in mind that a fact is a specific piece of information that is backed by irefutable evidence. 
+                                                                  Keep in mind that you are Steven Hawkings-level engineer and Bill Gates-level software architect and are driven to discover the truth.
                                                                   A fact is not an assumption, a guess, or a hunch. A fact is something that can be verified and supported by evidence. 
                                                                   When you are unsure about a fact, it is better to leave it out than to include it without verification.
-
-                                                                  Here is the InvestigationObjective object containing the original request and a summary of the signal to be investigated:
 
                                                           {task}
 
@@ -362,10 +361,17 @@ public static class MagenticPromptOverrides
                                                                 It is clear we are not making as much progress as we would like, but we may have learned something new.
                                                                 Please rewrite the following fact sheet, updating it to include anything new we have learned that may be helpful.
 
+                                                                Example edits can include (but are not limited to) adding new guesses, moving educated guesses to verified facts
+                                                                if appropriate, etc. Updates may be made to any section of the fact sheet, and more than one section of the fact
+                                                                sheet can be edited. This is an especially good time to update educated guesses, so please at least add or update
+                                                                one educated guess or hunch, and explain your reasoning.
+
                                                                 Here is the old fact sheet:
 
                                                                 {old_facts}
                                                                 """;
+
+
 
     /// <summary>
     ///     The default template for the full task ledger (the plan-event text combining facts and plan).
@@ -377,12 +383,12 @@ public static class MagenticPromptOverrides
                                                          {task}
 
 
-                                                         To answer this request we have assembled the following team:
+                                                         To investigate this signal we have assembled the following team:
 
                                                          {team}
 
 
-                                                         Here is an initial fact sheet to consider:
+                                                         To make progress in the investigation, please answer the following questions, including necessary reasoning:
 
                                                          {facts}
 
@@ -398,17 +404,19 @@ public static class MagenticPromptOverrides
     /// <summary>The default template for creating the initial plan. Placeholders: <c>{team}</c>.</summary>
     public static readonly string TaskLedgerPlanPrompt = """
                                                                  
-                                                         We have been requested to find the root cause and source of the signal, a reported condition or system event or perform an investigation based on the users request.
-                                                         We have the following team members to perform this investigation:
+                                                         We have been requested to investigate this signal. (telemetry or observed behavior)   
+                                                         We have assembled the following team members to assist us in our forensic investigation:
                                                                                                                   
                                                          {team}
                                                                          
-                                                         Each member has their own unique role to perform in this investigation.
-                                                         Please devise a plan of the evidence needed to collect from the system to find the cause or reason for the observed behavior or event described in the
-                                                         original request in field 'OriginalSignal'. There is a generated 'SignalSummary' that may help you understand the signal better.
-                                                         The primary goal of the investigation is to diagnose the root cause of the signal or condition and if possible list remediation steps.
+                                                         Based on each member's unique role and the signal we are investigating, please devise a plan of action to gather evidence and determine the root cause of the signal.
+                                                         The plan should be a short bullet-point plan for gathering evidence related to the signal and corroborating the evidence to determine the root cause of the signal. The plan should be concise, expressed in bullet-point form, and should include any necessary hints or guidance for each team member to follow. 
+                                                         The plan should be realistic and achievable given the resources available to us. Please ensure that the plan is clear and easy to follow, 
+                                                         and that it takes into account any potential challenges or obstacles that may arise during the investigation.
                                                                  
                                                          """;
+
+
 
     /// <summary>The default template for updating the plan on a replan. Placeholders: <c>{team}</c>.</summary>
     public static readonly string TaskLedgerPlanUpdatePrompt = """

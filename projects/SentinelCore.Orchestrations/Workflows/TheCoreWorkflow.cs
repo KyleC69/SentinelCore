@@ -2,10 +2,13 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121021
+// Build Num:  121202
 
 
 
+#pragma warning disable MAAI001
+using MSPromptOverrides = Microsoft.Agents.AI.Workflows.MagenticPromptOverrides;
+#pragma warning restore MAAI001
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
@@ -22,6 +25,7 @@ using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Exceptions;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Models;
+using SentinelCore.Orchestrations.Orchestrations;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows.Executors;
 
@@ -58,11 +62,11 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private readonly ISentinelAgentFactory _agentFactory;
     private AIAgent _classifierAgent;
     private ICaseFlowEngine _engine;
+
+    private IWorkflowEventProcessor _eventProcessor;
     private AIAgent? _evidenceCollectorAgent;
     private readonly IExecutorFactory _executorFactory;
     private AIAgent? _finalReportWriterAgent;
-
-
     private volatile bool _initialized;
     private AIAgent? _managerAgent;
     private AIAgent? _researcherAgent;
@@ -103,6 +107,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(executorFactory);
         Throw.IfNull(engine);
         _engine = engine;
+        _eventProcessor = eventProcessor;
 
         _agentFactory = agentFactory;
         _executorFactory = executorFactory;
@@ -172,21 +177,19 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
             Workflow theCoreWorkflow = _theCoreWorkflow ?? throw new InvalidOperationException($"{nameof(TheCoreWorkflow)} is not initialized. Call {nameof(InitializeAsync)} before {nameof(ExecuteStreamingAsync)}.");
 
-            // Create a checkpoint manager to manage checkpoints
-            CheckpointManager checkpointManager = CheckpointManager.CreateInMemory();
+            run = await InProcessExecution.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(token).ConfigureAwait(false);
+            //      await run.TrySendMessageAsync(new TurnToken(true)).AsTask().WaitAsync(token);
 
 
-            run = await InProcessExecution.Lockstep.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(token).ConfigureAwait(false);
-
-            this.ProcessResults(run, token);
-
+            //       await run.RunToCompletionAsync(CallBackMethod);
+            RunStatus stats = await run.GetStatusAsync(executionCts.Token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // The caller (or app shutdown) cancelled; cancellation propagates unchanged (executor-egress
             // contract I6). Cancelling the watch token only detaches the watcher, so the run itself is
             // stopped explicitly here — otherwise agents keep working after the caller has given up.
-            await StopRunAsync(run).ConfigureAwait(false);
+            //      await StopRunAsync(run).ConfigureAwait(false);
             throw;
         }
         catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
@@ -209,7 +212,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         {
             // WatchStreamAsync ends the stream without an exception when cancellation is requested, and
             // ending the watcher does not end the execution. Stop the run and surface the cancellation.
-            await StopRunAsync(run).ConfigureAwait(false);
+            //     await StopRunAsync(run).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
         }
 
@@ -306,13 +309,24 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(_researcherAgent);
         Throw.IfNull(_finalReportWriterAgent);
 
-        //   MagenticPromptOverrides over = new() { FinalAnswerPrompt = MagenticPromptOverrides.FinalAnswerPrompt, TaskLedgerPlanPrompt = MagenticPromptOverrides.TaskLedgerPlanPrompt, TaskLedgerFactsPrompt = MagenticPromptOverrides.TaskLedgerFactsPrompt };
+
+
+        MSPromptOverrides over = new()
+        {
+                TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
+                TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
+                TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
+                TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
+                TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
+                ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
+                FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
+        };
         //-------------------  Magentic Group workflow  -------------------
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
                 .WithName("ForensicsInvestigationTeamWorkflow")
                 .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
                 .RequirePlanSignoff(false)
-                ///    .WithPromptOverrides(over)
+                .WithPromptOverrides(over)
                 .WithOutputFrom(_finalReportWriterAgent)
                 .WithMaxRounds(15)
                 .WithMaxResets(3)
@@ -363,8 +377,8 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // routing decide when the sub-run is driven, which is what left the team with an empty task.
         Workflow evidenceGatheringWorkflow = BuildEvidenceGatheringSubWorkflow();
         SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter, _eventProcessor);
+
         SignalClassifierExecutor classifierExecutor = new(_classifierAgent, _reporter, _engine);
-        Terminate terminate = new(_reporter);
 
 
         // ── Create agent executors ─────────────────────────────────────────────────────────────
@@ -378,14 +392,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // First stop: provenance gate (fail-closed), then the Safety gate. Rejected
         // messages yield a user-visible notice and end here — they never reach a model.
         WorkflowBuilder builder = new(executors.ProvenanceGateExecutor);
-
-
-        builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SafetyExecutor, ProvenanceGatePassed); // only validated messages continue
-        builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.WhiteListExecutor, SafetyApproved); // WIP: approved messages continue to the whitelist
-        builder.AddEdge<ChatMessage>(executors.WhiteListExecutor, executors.PatternCheckExecutor, WhiteListNotSurpressed); // WIP: a whitelisted signal is logged and dead-ends; only non-suppressed signals continue
-        builder.AddEdge(executors.PatternCheckExecutor, executors.SecurityGate); // Check whitelist for pattern - Operator created list to ignore
-        builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.ChatTypeRouterExecutor, ProvenanceGatePassed); // message passed the model-boundary integrity re-check; null (quarantined) dead-ends
-
+        builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SecurityGate, ProvenanceGatePassed); // only validated messages continue
         /* -- ------- Chat-type routing -------------------------
          *
          * ChatTypeRouterExecutor
@@ -393,23 +400,22 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
          * non-investigation message can never fall into case creation and an investigation request can
          * never be silently answered from memory. A null return (missing/unrecognised type) dead-ends.
          */
+        builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.ChatTypeRouterExecutor, ProvenanceGatePassed); // message passed the model-boundary integrity re-check; null (quarantined) dead-ends
         builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, directAnswerAgentExec, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Chat))); // TheCore direct answer branch
         builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, classifierExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
 
         // -- ------- Investigate Branch -------------------------
         // The edge between case creation and the investigation team is typed: only a ClassificationRequest
         // crosses it, so an operator status line can never be dispatched to the team as work.
-        builder.AddEdge(classifierExecutor, subWorkflowExecutor, null) // The adapter runs the evidence-gathering team on the case-bound signal handoff.
-                .AddEdge(subWorkflowExecutor, executors.PersistReportExecutor, null)
-                .AddEdge(executors.PersistReportExecutor, terminate, null); // The team's report crosses to persistence
-
+        builder.AddEdge(classifierExecutor, subWorkflowExecutor, null); // The adapter runs the evidence-gathering team on the case-bound signal handoff.
+        builder.AddEdge(subWorkflowExecutor, executors.PersistReportExecutor, null);
         builder.WithName("TheCoreWorkflow").WithDescription("The main investigation and case management workflow");
 
         // ── Register output sources ─────────────────────────────────────────────────────────
         // MAF only surfaces yielded values from executors registered via WithOutputFrom;
         // without this registration no executor output ever reaches the WorkflowOutputEvent stream.
         // Every executor step in the graph is registered. Only notices yielded by the executor 
-        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SafetyExecutor, executors.PatternCheckExecutor, executors.WhiteListExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
+        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
 
 
         Workflow flow = builder.Build();
@@ -419,6 +425,25 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         return flow;
 
+    }
+
+
+
+
+
+
+
+
+    private ExternalResponse? CallBackMethod(WorkflowEvent evt)
+    {
+
+
+        _eventProcessor.ProcessEvent(evt);
+
+
+
+
+        return null;
     }
 
 
@@ -596,5 +621,24 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private static bool WhiteListNotSurpressed(object? output)
     {
         return output is not null;
+    }
+
+
+
+
+
+
+
+
+    private ExternalResponse? callbackMethodExternalResponse(Func<WorkflowEvent, CancellationToken, ExternalResponse?> callback)
+    {
+        if (callback == null)
+        {
+            return null;
+        }
+
+        // Intentionally no-op: this helper is currently unused.
+
+        return null!;
     }
 }
