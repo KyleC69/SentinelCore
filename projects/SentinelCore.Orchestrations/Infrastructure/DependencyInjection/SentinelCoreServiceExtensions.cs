@@ -32,6 +32,7 @@ using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows;
+using SentinelCore.Safety.DependencyInjection;
 using SentinelCore.Security.Infrastructure.DependencyInjection;
 
 
@@ -175,6 +176,7 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<IOrchestrationFactory, OrchestrationFactory>();
 
         services.RegisterExecutors();
+        services.AddSentinelCoreSafety(options.SafetyEngine);
 
         // -- Message provenance security --
         // Signs messages stamped by approved entry points and quarantines anything that

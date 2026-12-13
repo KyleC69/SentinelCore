@@ -4,6 +4,8 @@
 
 The safety engine evaluates every operator message after provenance succeeds and before whitelist/routing/model use. It produces a per-message verdict and attaches that verdict as workflow metadata.
 
+Engine works on policies, rules and pattern matching providing a versatile and powerful engine.
+
 ## Components
 
 | Type | Responsibility |
@@ -77,13 +79,14 @@ The shared object exposes custom terms/patterns, blocked response text, rate/out
 
 ## Review and blocked-message behavior
 
-The graph does not terminate blocked messages immediately. It sends them to `SafetyReviewExecutor`, which emits a processing notice and forwards the original message after a placeholder delay. Human approval, case blocking and operator escalation are not implemented yet.
+The graph does not terminate blocked messages immediately. It sends them to `SafetyReviewExecutor`, which emits a processing notice and forwards the original message after a placeholder delay. Human approval, case blocking and operator escalation are not implemented yet. A blocked message must not take down or stay in the workflow, they should be tagged case status update (if one) and sent for further processing depending on scenario.
 
 This is a known implementation gap. Do not treat the review branch as human approval, case blocking, or a completed escalation process until those behaviors are implemented.
 
 ## Failure behavior
 
-- Provenance is evaluated before safety; quarantined input never reaches rules.
+- Failures never take down workflow, workflow must be kept open for next signal
+- Provenance and hash (Security Module) are evaluated before safety; quarantined input never reaches rules.
 - Rule exceptions block by default.
 - If the safety executor itself fails, the step halts and the operator sees a notice. The caller must not interpret a halt as an approved verdict.
 - Missing/ambiguous verdicts use the review branch.

@@ -2,231 +2,287 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SafetyExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121112
+// Build Num:  121202
 
-
+using System.Text;
 
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Safety;
 using SentinelCore.Orchestrations.Abstractions;
+using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Models;
-using SentinelCore.Orchestrations.SafetyEngine;
-using SentinelCore.Orchestrations.SafetyEngine.Rules;
+using SentinelCore.Safety;
 
 using SentinelChatMessageExtensions = SentinelCore.Orchestrations.Models.ChatMessageExtensions;
 
-
-
-
 namespace SentinelCore.Orchestrations.Workflows.Executors;
 
-
-
-
-
 /// <summary>
-///     An executor that evaluates incoming messages against configured safety rules
-///     and either blocks or allows them to proceed based on the evaluation result.
-///     The <see cref="SafetyRuleEngine" /> orchestrates rule evaluation; a safety gate
-///     with zero rules would silently allow everything, so the built-in rule set is
-///     the floor (fail-open guard).
+///     Evaluates an incoming message using the configured safety rule engine, stamps the canonical
+///     safety metadata keys onto the message, and yields an operator-facing blocked response when the
+///     message is blocked. When a warning meets the review threshold, the executor hands the message
+///     to the <see cref="AgentPreset.SafetyAgent" /> for a final verdict. The executor never mutates
+///     case state; status transitions are handled by <see cref="CaseStatusRouterExecutor" />.
 /// </summary>
-public sealed class SafetyExecutor : Executor<ChatMessage, ChatMessage>
+/// <param name="engine">The safety rule engine that evaluates the message.</param>
+/// <param name="options">Runtime safety options, including the blocked-response message template.</param>
+/// <param name="agentFactory">The agent factory used to create the review agent on demand.</param>
+/// <param name="reporter">The system reporter used for logging safety events.</param>
+/// <param name="logger">The logger for this executor.</param>
+/// <exception cref="ArgumentNullException">
+///     Thrown when any required dependency is <see langword="null" />.
+/// </exception>
+[YieldsOutput(typeof(ChatMessage))]
+public sealed partial class SafetyExecutor(ISafetyRuleEngine engine, SafetyEngineOptions options, ISentinelAgentFactory agentFactory, ISystemReporter reporter, ILogger<SafetyExecutor> logger)
+    : Executor<ChatMessage, ChatMessage>("SafetyExecutor")
 {
-    private readonly ISystemReporter _reporter;
-    private readonly SafetyRuleEngine _ruleEngine;
-
-
-
-    private static readonly IReadOnlyList<ISafetyRule> DefaultRules = new List<ISafetyRule>
-    {
-            new BlocklistRule("DefaultBlocklist", SafetyTriggerTerms.GetAllIndicators()),
-
-            // Code Injection Detection
-            new CodeInjectionRule(),
-
-            // Data Exfiltration Detection
-            new DataExfiltrationRule(),
-
-            // Encoding Evasion Detection
-            new EncodingEvasionRule(),
-
-            // Harmful Content Detection
-            new HarmfulContentRule(),
-
-            // Max Length Rule
-            new MaxLengthRule(),
-
-            // PII Detection
-            new PIIDetectionRule(),
-
-            // Prompt Injection Detection
-            new PromptInjectionRule(),
-
-            // Repetition Attack Detection
-            new RepetitionAttackRule(),
-
-            // Role Escalation Detection
-            new RoleEscalationRule(),
-
-            // System Prompt Extraction Detection
-            new SystemPromptExtractionRule(),
-
-            // Token Limit Rule
-            new TokenLimitRule(),
-
-            // URL Block Rule
-            new UrlBlockRule()
-    };
-
-
-
-
-
-
-
+    private readonly ISafetyRuleEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+    private readonly SafetyEngineOptions _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly ISentinelAgentFactory _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
+    private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+    private readonly ILogger<SafetyExecutor> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SafetyExecutor" />.
+    ///     Evaluates the incoming message against the configured safety rules. If a warning meets the review
+    ///     threshold, the message is forwarded to the safety review agent for a final verdict. Safety metadata
+    ///     is stamped onto the message and a blocked response is yielded when the final verdict is blocked.
     /// </summary>
-    /// <param name="reporter">The system reporter for logging safety events.</param>
-    /// <param name="agentFactory">Unused today; retained in the signature pending the safety-agent wiring.</param>
-    /// <param name="loggerFactory">The logger factory for creating safety engine loggers.</param>
-    /// <param name="rules">Optional rule overrides; null or empty resolves to the built-in rule set.</param>
-    public SafetyExecutor(ISystemReporter reporter, ISentinelAgentFactory agentFactory, ILoggerFactory loggerFactory, IEnumerable<ISafetyRule>? rules = null) : base("SafetyExecutor")
-    {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        // The agent factory is retained in the signature pending the safety-agent wiring,
-        // but nothing consumes it today — no field, no assignment, no DI break via
-        // ActivatorUtilities.
-        // Initialize the rule engine with provided or default safety rules.
-        // An unregistered (null) or empty registration resolves from DI as an empty
-        // enumerable — either way fall back to the built-in rules: a safety gate with
-        // zero rules would silently allow everything (fail-open).
-        List<ISafetyRule> ruleList = [.. rules ?? DefaultRules];
-        _ruleEngine = new(ruleList.Count == 0 ? DefaultRules.ToList() : ruleList, loggerFactory, _reporter);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Handles the safety evaluation of an incoming message and forwards the tagged message.
-    /// </summary>
-    /// <param name="message">The message to evaluate against safety rules.</param>
-    /// <param name="context">The workflow context providing shared state and yielding.</param>
+    /// <param name="message">The message to evaluate.</param>
+    /// <param name="context">The workflow context for shared state and yielding output.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    /// <summary>Handles the incoming message asynchronously.</summary>
-    /// <param name="message">The message to handle.</param>
-    /// <param name="context">The execution context.</param>
-    /// <param name="cancellationToken">
-    ///     The <see cref="T:System.Threading.CancellationToken" /> to monitor for cancellation requests.
-    ///     The default is <see cref="P:System.Threading.CancellationToken.None" />.
-    /// </param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = new())
+    /// <returns>The original message with final safety metadata stamped.</returns>
+    public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(context);
 
+        _logger.LogDebug("[{ExecutorId}] Starting safety evaluation.", Id);
+        _reporter.ReportInfo($"[{Id}] Starting safety evaluation.");
 
-        ChatMessage inbound = message!;
+        SafetyEvaluationResult result = await _engine.EvaluateAsync(new SafetyEvaluationContext(new List<ChatMessage> { message }), cancellationToken).ConfigureAwait(false);
 
-        ChatMessage result = await ProcessMessageAsync(inbound, context, cancellationToken).ConfigureAwait(false);
+        _logger.LogDebug(
+            "[{ExecutorId}] Rule evaluation complete: IsAllowed={IsAllowed}, Score={Score}, Severity={Severity}, Summary={Summary}",
+            Id,
+            result.IsAllowed,
+            result.TotalScore,
+            result.HighestSeverity,
+            result.Summary);
 
-        // A verdict shorter than "blocked"/"allowed" is unreadable — default to
-        // blocked: a safety gate never allows on uncertainty.
-        bool isBlocked = result.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey) == bool.FalseString;
-        _reporter.ReportInfo($"[{Id}] Message processed. IsBlocked: {isBlocked}");
+        _reporter.ReportInfo($"[{Id}] Rule evaluation complete: IsAllowed={result.IsAllowed}, Score={result.TotalScore}, Severity={result.HighestSeverity}.");
 
-        // The metadata is the source of truth for the downstream routing decision;
-        // the tagged message flows onward either way.
-        await context.SendMessageAsync(result, cancellationToken).ConfigureAwait(false);
+        SafetyVerdict verdict = await ResolveFinalVerdictAsync(message, result, cancellationToken).ConfigureAwait(false);
+
+        StampSafetyMetadata(message, verdict);
+
+        // Preserve the validated prompt in shared state so downstream consumers (e.g. direct answer) can read it.
+        await context.QueueStateUpdateAsync(WorkFlowStateKeys.PROMPT, message, "SharedState", cancellationToken).ConfigureAwait(false);
+
+        if (!verdict.IsAllowed)
+        {
+            await YieldBlockedResponseAsync(context, verdict, cancellationToken).ConfigureAwait(false);
+        }
 
         return message;
     }
 
+    /// <summary>
+    ///     Resolves the final verdict. If the rule engine blocked the message, or if warnings do not meet
+    ///     the review threshold, the rule-engine result is used directly. Otherwise the safety review agent
+    ///     is invoked.
+    /// </summary>
+    private async ValueTask<SafetyVerdict> ResolveFinalVerdictAsync(ChatMessage message, SafetyEvaluationResult result, CancellationToken cancellationToken)
+    {
+        if (!result.IsAllowed || !ShouldRequestReview(result))
+        {
+            return SafetyVerdict.FromResult(result);
+        }
 
-
-
-
-
-
+        _reporter.ReportInfo($"[{Id}] Warning meets review threshold; invoking safety review agent.");
+        return await RequestReviewAsync(message, result, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
-    ///     Applies safety evaluation results to a chat message by attaching safety-related metadata.
+    ///     Determines whether a warning should be escalated to the safety review agent.
+    ///     High or critical severity always triggers review; otherwise the score must meet the threshold.
     /// </summary>
-    /// <param name="message">
-    ///     The chat message to which safety tags will be applied.
-    /// </param>
-    /// <param name="result">
-    ///     The safety evaluation result containing the safety score, evaluation status, and other metadata.
-    /// </param>
-    /// <returns>
-    ///     A new <see cref="ChatMessage" /> instance with safety tags applied to its additional properties.
-    /// </returns>
-    /// <remarks>
-    ///     This method determines the safety result IsAllowed: (e.g., "True" or "False") based on the evaluation result
-    ///     and attaches it to the message along with the total safety score.
-    /// </remarks>
-    private static ChatMessage ApplySafetyTags(ChatMessage message, SafetyEvaluationResult result)
+    private bool ShouldRequestReview(SafetyEvaluationResult result)
+    {
+        if (result.HighestSeverity == SafetySeverity.None)
+        {
+            return false;
+        }
+
+        if (result.HighestSeverity is SafetySeverity.High or SafetySeverity.Critical)
+        {
+            return true;
+        }
+
+        return result.TotalScore >= _options.WarningEscalationScoreThreshold;
+    }
+
+    /// <summary>
+    ///     Invokes the safety review agent and returns a verdict based on its response.
+    ///     Any failure during review is treated as a block to preserve fail-safe behavior.
+    /// </summary>
+    private async ValueTask<SafetyVerdict> RequestReviewAsync(ChatMessage message, SafetyEvaluationResult result, CancellationToken cancellationToken)
+    {
+        try
+        {
+            AIAgent reviewAgent = await _agentFactory.CreateAgentAsync(AgentPreset.SafetyAgent, cancellationToken).ConfigureAwait(false);
+
+            List<ChatMessage> reviewPrompt = BuildReviewPrompt(message, result);
+            AgentResponse reviewResponse = await reviewAgent.RunAsync(reviewPrompt, null, null, cancellationToken)
+                .WaitAsync(WorkflowBase.AgentCallTimeout, cancellationToken)
+                .ConfigureAwait(false);
+
+            string reviewText = reviewResponse.Text?.Trim() ?? string.Empty;
+
+            _logger.LogDebug("[{ExecutorId}] Review agent returned: {ReviewText}", Id, reviewText);
+            _reporter.ReportInfo($"[{Id}] Safety review agent returned: {reviewText}");
+
+            if (IsReviewBlock(reviewText))
+            {
+                _reporter.ReportWarning($"[{Id}] Safety review agent decided to block the message.");
+                return new SafetyVerdict(false, "blocked", result.TotalScore, result.HighestSeverity, $"Review agent blocked: {reviewText}");
+            }
+
+            _reporter.ReportInfo($"[{Id}] Safety review agent allowed the message; marking as reviewed.");
+            return new SafetyVerdict(true, "reviewed", result.TotalScore, result.HighestSeverity, $"Review agent allowed: {reviewText}");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[{ExecutorId}] Safety review agent failed; failing safe to blocked.", Id);
+            _reporter.ReportError($"[{Id}] Safety review agent failed; failing safe to blocked: {ex.Message}");
+            return new SafetyVerdict(false, "blocked", result.TotalScore, result.HighestSeverity, $"Review agent failure: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    ///     Builds the prompt messages handed to the safety review agent.
+    /// </summary>
+    private static List<ChatMessage> BuildReviewPrompt(ChatMessage message, SafetyEvaluationResult result)
+    {
+        StringBuilder details = new();
+        details.AppendLine("The automated safety rule engine has flagged the following user message for review.");
+        details.AppendLine();
+        details.AppendLine("User message:");
+        details.AppendLine(message.Text);
+        details.AppendLine();
+        details.AppendLine($"Safety score: {result.TotalScore}");
+        details.AppendLine($"Highest severity: {result.HighestSeverity}");
+        details.AppendLine($"Rule engine summary: {result.Summary}");
+
+        if (result.MatchedIndicators.Count > 0)
+        {
+            details.AppendLine();
+            details.AppendLine("Matched indicators:");
+            foreach (SafetyIndicator indicator in result.MatchedIndicators)
+            {
+                details.AppendLine($"- {indicator.Term} (category: {indicator.Category}, score: {indicator.Weight})");
+            }
+        }
+
+        details.AppendLine();
+        details.AppendLine("Based on the message and the rule engine findings above, return exactly one word: ALLOW or BLOCK.");
+
+        return
+        [
+            new ChatMessage(ChatRole.System, "You are the SentinelCore safety review agent. Your only job is to review a user message that the automated safety rule engine has flagged and return exactly one word: ALLOW or BLOCK."),
+            new ChatMessage(ChatRole.User, details.ToString())
+        ];
+    }
+
+    /// <summary>
+    ///     Parses the review agent's text response as a block decision.
+    /// </summary>
+    private static bool IsReviewBlock(string reviewText)
+    {
+        if (string.IsNullOrWhiteSpace(reviewText))
+        {
+            return true;
+        }
+
+        string upper = reviewText.ToUpperInvariant();
+
+        // If the response explicitly contains BLOCK, treat as block.
+        if (upper.Contains("BLOCK"))
+        {
+            return true;
+        }
+
+        // If the response explicitly contains ALLOW, treat as allow.
+        if (upper.Contains("ALLOW"))
+        {
+            return false;
+        }
+
+        // Anything else is ambiguous; fail safe.
+        return true;
+    }
+
+    /// <summary>
+    ///     Stamps the canonical safety metadata keys onto the message.
+    /// </summary>
+    /// <param name="message">The message to tag.</param>
+    /// <param name="verdict">The final safety verdict.</param>
+    private static void StampSafetyMetadata(ChatMessage message, SafetyVerdict verdict)
     {
         message.AdditionalProperties ??= new();
 
-        // Apply standard safety metadata
-        message.AdditionalProperties["SafetyScore"] = result.TotalScore;
-        message.AdditionalProperties[SentinelChatMessageExtensions.SafetyVerdictKey] = result.IsAllowed.ToString();
+        message.AdditionalProperties[SentinelChatMessageExtensions.SafetyResultKey] = verdict.ActionString;
+        message.AdditionalProperties[SentinelChatMessageExtensions.SafetyVerdictKey] = verdict.IsAllowed.ToString();
+        message.AdditionalProperties[SentinelChatMessageExtensions.SafetyScoreKey] = verdict.TotalScore;
+        message.AdditionalProperties[SentinelChatMessageExtensions.SafetySeverityKey] = verdict.HighestSeverity.ToString();
 
-        // Apply tags expected by existing tests and for backward compatibility
-        message.AdditionalProperties["safetyScore"] = result.TotalScore;
-        message.AdditionalProperties["safetyResult"] = result.IsAllowed ? "allowed" : "blocked";
-
-        return message;
+        // Backward-compatible lowercase keys retained for existing consumers/tests.
+        message.AdditionalProperties["safetyResult"] = verdict.ActionString;
+        message.AdditionalProperties["safetyScore"] = verdict.TotalScore;
     }
 
+    /// <summary>
+    ///     Yields an operator-facing blocked response using the configured message or a sensible fallback.
+    /// </summary>
+    private async ValueTask YieldBlockedResponseAsync(IWorkflowContext context, SafetyVerdict verdict, CancellationToken cancellationToken)
+    {
+        string responseText = _options.BlockedResponseMessage is { Length: > 0 }
+            ? _options.BlockedResponseMessage
+            : $"The request was blocked by the safety system: {verdict.Summary}";
 
+        ChatMessage blockedResponse = new(ChatRole.Assistant, responseText);
+        blockedResponse.AdditionalProperties ??= new();
+        blockedResponse.AdditionalProperties[SentinelChatMessageExtensions.SafetyResultKey] = "blocked";
+        blockedResponse.AdditionalProperties[SentinelChatMessageExtensions.SafetyVerdictKey] = bool.FalseString;
+        blockedResponse.AdditionalProperties[SentinelChatMessageExtensions.SafetyScoreKey] = verdict.TotalScore;
+        blockedResponse.AdditionalProperties[SentinelChatMessageExtensions.SafetySeverityKey] = verdict.HighestSeverity.ToString();
 
+        _logger.LogDebug("[{ExecutorId}] Yielding blocked response.", Id);
+        _reporter.ReportWarning($"[{Id}] Final verdict is block. Yielding blocked response to the host.");
 
-
-
-
+        await context.YieldOutputAsync(blockedResponse, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
-    ///     Core processing logic: evaluates the message against safety rules.
+    ///     Internal, immutable representation of the final safety verdict used for metadata stamping.
     /// </summary>
-    private async ValueTask<ChatMessage> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    private readonly record struct SafetyVerdict(bool IsAllowed, string ActionString, int TotalScore, SafetySeverity HighestSeverity, string Summary)
     {
-        _reporter.ReportInfo($"[{Id}] Starting safety evaluation.");
+        public static SafetyVerdict FromResult(SafetyEvaluationResult result)
+        {
+            if (!result.IsAllowed)
+            {
+                return new SafetyVerdict(false, "blocked", result.TotalScore, result.HighestSeverity, result.Summary);
+            }
 
-
-
-        // Create evaluation context from the message
-        IReadOnlyList<ChatMessage> messages = new List<ChatMessage> { message };
-        SafetyEvaluationContext evalContext = new(messages);
-
-        // Evaluate the message against safety rules
-        //if the message is blocked by safety rules, add metadata and return a blocked response
-        //The message should be returned to user while the metadata is the source of truth for the decision.
-        SafetyEvaluationResult result = await _ruleEngine.EvaluateAsync(evalContext, cancellationToken).ConfigureAwait(false);
-
-        _reporter.ReportInfo($"[{Id}] DEBUG: SafetyRuleEngine result - IsAllowed: {result.IsAllowed}, Score: {result.TotalScore}, Summary: {result.Summary}");
-
-        // Stamp the decision onto the message: the metadata is the source of truth for
-        // the routing decision taken in HandleChatMessageAsync and for downstream readers.
-        ChatMessage taggedMessage = ApplySafetyTags(message, result);
-
-        // Single canonical write for WorkFlowStateKeys.PROMPT: the validated message is stored
-        // as a ChatMessage — the type every PROMPT consumer reads. Do not queue string variants.
-        await context.QueueStateUpdateAsync(WorkFlowStateKeys.PROMPT, message, "SharedState", cancellationToken);
-
-
-
-        _reporter.ReportInfo($"[{Id}] Message passed safety evaluation with {result.RuleResults.Count} rule result(s).");
-
-        return taggedMessage;
+            bool hasWarnings = result.RuleResults.Any(r => r.Action == SafetyAction.Warn || r.IsViolation);
+            string action = hasWarnings ? "warned" : "allowed";
+            return new SafetyVerdict(true, action, result.TotalScore, result.HighestSeverity, result.Summary);
+        }
     }
 }

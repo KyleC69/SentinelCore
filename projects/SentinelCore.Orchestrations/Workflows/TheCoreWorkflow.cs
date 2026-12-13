@@ -313,13 +313,13 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         MSPromptOverrides over = new()
         {
-                TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
-                TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
-                TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
-                TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
-                TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
-                ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
-                FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
+            TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
+            TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
+            TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
+            TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
+            TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
+            ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
+            FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
         };
         //-------------------  Magentic Group workflow  -------------------
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
@@ -405,9 +405,13 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, classifierExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
 
         // -- ------- Investigate Branch -------------------------
-        // The edge between case creation and the investigation team is typed: only a ClassificationRequest
-        // crosses it, so an operator status line can never be dispatched to the team as work.
-        builder.AddEdge(classifierExecutor, subWorkflowExecutor, null); // The adapter runs the evidence-gathering team on the case-bound signal handoff.
+        // Case creation runs first so the case exists before the safety gate evaluates the signal.
+        // The safety gate stamps safety metadata on the message; the status router then maps that
+        // metadata to a case status via the case flow engine. Only after routing does the evidence-
+        // gathering team receive the case-bound objective.
+        builder.AddEdge(classifierExecutor, executors.SafetyExecutor, null); // case-backed safety evaluation
+        builder.AddEdge(executors.SafetyExecutor, executors.CaseStatusRouterExecutor, null); // map safety metadata to case status
+        builder.AddEdge(executors.CaseStatusRouterExecutor, subWorkflowExecutor, null); // The adapter runs the evidence-gathering team on the case-bound signal handoff.
         builder.AddEdge(subWorkflowExecutor, executors.PersistReportExecutor, null);
         builder.WithName("TheCoreWorkflow").WithDescription("The main investigation and case management workflow");
 
@@ -415,7 +419,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // MAF only surfaces yielded values from executors registered via WithOutputFrom;
         // without this registration no executor output ever reaches the WorkflowOutputEvent stream.
         // Every executor step in the graph is registered. Only notices yielded by the executor 
-        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
+        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, classifierExecutor, executors.SafetyExecutor, executors.CaseStatusRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
 
 
         Workflow flow = builder.Build();

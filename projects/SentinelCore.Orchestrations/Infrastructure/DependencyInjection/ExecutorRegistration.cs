@@ -43,6 +43,7 @@ public static class ExecutorRegistrations
         services.AddTransient<SecurityGate>();
         services.AddTransient<ChatTypeRouterExecutor>();
         services.AddTransient<PersistReport>();
+        services.AddTransient<CaseStatusRouterExecutor>();
         return services;
     }
 }

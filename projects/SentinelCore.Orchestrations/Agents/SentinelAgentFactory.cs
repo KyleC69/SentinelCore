@@ -432,21 +432,25 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
                 MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
                 TopP = preset.ModelProfile?.TopP ?? .10f,
                 TopK = preset.ModelProfile?.TopK ?? 30,
+                FrequencyPenalty = null,
+                PresencePenalty = null,
                 Seed = 69,
                 ModelId = preset.ModelProfile?.ModelId,
+                StopSequences = null,
                 AllowMultipleToolCalls = true,
                 ToolMode = ChatToolMode.Auto,
-                Tools = [.. tools],
+                Tools =
+                [
+                        .. tools
+                ],
+                AllowBackgroundResponses = null,
+                ContinuationToken = null,
+                RawRepresentationFactory = null,
+                AdditionalProperties = null,
                 ResponseFormat = chatResponseFormat,
                 Reasoning = options
         };
 
-
-        // Preset-declared diagnostic provider (e.g. the inert Magentic sub-workflow context probe, see
-        // ContextProbeProvider.All). Presets without a ChatProvider keep the no-provider wiring so the probe
-        // cannot change framework behavior. The options type expects non-nullable provider elements,
-        // so the preset's nullable provider is only wrapped when actually present (non-null here).
-    
 
 
 

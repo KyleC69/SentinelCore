@@ -25,6 +25,7 @@
 		<ProjectReference Include="..\SentinelCore.Security\SentinelCore.Security.csproj" />
 		<ProjectReference Include="..\SentinelCore.CaseFlowEngine\SentinelCore.CaseFlowEngine.csproj" />
 		<ProjectReference Include="..\SentinelCore.Contracts\SentinelCore.Contracts.csproj" />
+		<ProjectReference Include="..\SentinelCore.Safety\SentinelCore.Safety.csproj" />
 		<PackageReference Include="Microsoft.Agents.AI" />
 		<PackageReference Include="Microsoft.Agents.AI.Abstractions" />
 		<PackageReference Include="ModelContextProtocol" />

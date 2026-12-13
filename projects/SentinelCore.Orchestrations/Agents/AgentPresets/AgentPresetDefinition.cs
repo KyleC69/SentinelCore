@@ -170,7 +170,6 @@ public sealed record AgentPresetDefinition
                 UseRagSearch = false,
                 UseContextEnrichers = false,
                 UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -250,7 +249,7 @@ public sealed record AgentPresetDefinition
                 UsePatternMemory = false,
                 UseRagSearch = false,
                 UseContextEnrichers = false,
-                UseChatHistory = true,
+                UseChatHistory = false,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -307,7 +306,6 @@ public sealed record AgentPresetDefinition
                 UseRagSearch = true,
                 UseContextEnrichers = false,
                 UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
                 RoleInstructions = AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -342,7 +340,7 @@ public sealed record AgentPresetDefinition
                 UsePatternMemory = false,
                 UseRagSearch = false,
                 UseContextEnrichers = false,
-                UseChatHistory = true,
+                UseChatHistory = false,
                 RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -424,8 +422,7 @@ public sealed record AgentPresetDefinition
                 UsePatternMemory = false,
                 UseRagSearch = false,
                 UseContextEnrichers = false,
-                UseChatHistory = true,
-                ChatProvider = new ContextProbeProvider(),
+                UseChatHistory = false,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }

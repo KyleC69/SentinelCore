@@ -113,27 +113,7 @@ public sealed class SafetyEngineSettings
     public IReadOnlyList<string> CustomBlocklistTerms { get; set; } = Array.Empty<string>();
 
     /// <summary>
-    ///     Whether to enable output sanitization.
-    /// </summary>
-    public bool EnableOutputSanitization { get; set; } = true;
-
-    /// <summary>
-    ///     Whether to enable rate limiting.
-    /// </summary>
-    public bool EnableRateLimiting { get; set; } = true;
-
-    /// <summary>
-    ///     Whether the safety engine is enabled.
-    /// </summary>
-    public bool IsEnabled { get; set; } = true;
-
-    /// <summary>
-    ///     Maximum requests per agent per minute (when rate limiting is enabled).
-    /// </summary>
-    public int MaxRequestsPerMinute { get; set; } = 100;
-
-    /// <summary>
-    ///     Whether to stop evaluating rules as soon as one returns High severity or higher.
+    ///     Whether to stop evaluating rules as soon as one returns a block action.
     /// </summary>
     public bool StopOnFirstBlock { get; set; } = true;
 
@@ -141,6 +121,12 @@ public sealed class SafetyEngineSettings
     ///     Whether to treat rule evaluation errors as blocks (fail-safe).
     /// </summary>
     public bool TreatRuleErrorsAsBlocks { get; set; } = true;
+
+    /// <summary>
+    ///     Score threshold above which a warning is escalated to human review.
+    ///     Warnings with High or Critical severity are escalated regardless of score.
+    /// </summary>
+    public int WarningEscalationScoreThreshold { get; set; } = 10;
 }
 
 

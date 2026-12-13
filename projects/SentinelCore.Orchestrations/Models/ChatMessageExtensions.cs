@@ -50,6 +50,18 @@ public static class ChatMessageExtensions
     /// </summary>
     public const string SafetyVerdictKey = "IsAllowed";
 
+    /// <summary>
+    ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the cumulative safety score produced
+    ///     by the safety gate. Downstream executors such as the case-status router use this value to decide escalation.
+    /// </summary>
+    public const string SafetyScoreKey = "SafetyScore";
+
+    /// <summary>
+    ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the highest severity reported by
+    ///     the safety gate. Stored as the enum name so readers can parse it back into <see cref="Contracts.Safety.SafetySeverity" />.
+    /// </summary>
+    public const string SafetySeverityKey = "SafetySeverity";
+
 
 
 

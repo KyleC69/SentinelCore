@@ -16,6 +16,7 @@
     <ProjectReference Include="..\SentinelCore.CaseFlowEngine\SentinelCore.CaseFlowEngine.csproj" />
     <ProjectReference Include="..\SentinelCore.Orchestrations\SentinelCore.Orchestrations.csproj" />
     <ProjectReference Include="..\SentinelCore.RemoteKb\SentinelCore.RemoteKb.csproj" />
+    <ProjectReference Include="..\SentinelCore.Safety\SentinelCore.Safety.csproj" />
     <ProjectReference Include="..\SentinelCore.UI\SentinelCore.UI.csproj" />
   </ItemGroup>
 

@@ -29,9 +29,12 @@ Default label vocabulary — the five canonical roles, label strings as-is (`nee
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (created lazily), design docs indexed by `docs/Documentation-Manifest.md`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (sole entry ADR-0001 is REJECTED-REVOKED — history only, not citable as active authority), design docs indexed by `docs/Documentation-Manifest.md`. See `docs/agents/domain.md`.
 
 ## Related constraint documentation
 
 - `.github/copilot-instructions.md` — core conventions, design principles, and MAF platform notes that apply to every change in this repo
 - `GLOSSARY.md` — canonical domain vocabulary
+
+
+## Repo Root see `docs/repository-layout.md`

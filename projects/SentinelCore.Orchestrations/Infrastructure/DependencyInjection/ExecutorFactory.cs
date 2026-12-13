@@ -55,13 +55,14 @@ internal sealed class ExecutorFactory : IExecutorFactory
     {
         return new()
         {
-                ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
-                SafetyExecutor = Create<SafetyExecutor>(),
-                PatternCheckExecutor = Create<PatternCheckExecutor>(),
-                PersistReportExecutor = Create<PersistReport>(),
-                WhiteListExecutor = Create<WhiteListExecutor>(),
-                ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
-                SecurityGate = Create<SecurityGate>()
+            ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
+            SafetyExecutor = Create<SafetyExecutor>(),
+            PatternCheckExecutor = Create<PatternCheckExecutor>(),
+            PersistReportExecutor = Create<PersistReport>(),
+            WhiteListExecutor = Create<WhiteListExecutor>(),
+            ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
+            SecurityGate = Create<SecurityGate>(),
+            CaseStatusRouterExecutor = Create<CaseStatusRouterExecutor>()
         };
     }
 
@@ -101,4 +102,5 @@ public sealed class ExecutorCollection
     public required SafetyExecutor SafetyExecutor { get; init; }
     public required SecurityGate SecurityGate { get; init; }
     public required WhiteListExecutor WhiteListExecutor { get; init; }
+    public required CaseStatusRouterExecutor CaseStatusRouterExecutor { get; init; }
 }

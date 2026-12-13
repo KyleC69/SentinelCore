@@ -12,6 +12,7 @@ using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Orchestrations.Contracts;
+using SentinelCore.Orchestrations.Workflows;
 
 
 
@@ -71,8 +72,8 @@ public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemRepor
 
         _reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
 
-
-
+        // Make the case id available to downstream executors through shared workflow state.
+        await context.QueueStateUpdateAsync(WorkFlowStateKeys.CASE_ID, caseId, "SharedState", cancellationToken).ConfigureAwait(false);
 
         AgentRunOptions options = new() { AllowBackgroundResponses = null, AdditionalProperties = null, ResponseFormat = ChatResponseFormatJson.ForJsonSchema<InvestigationObjective>(null, "InvestigationObjective") };
 
