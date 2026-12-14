@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelAgentFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  121200
+// Build Num:  121307
 
 
 
@@ -48,12 +48,13 @@ namespace SentinelCore.Orchestrations.Agents;
 /// </summary>
 public sealed class SentinelAgentFactory : ISentinelAgentFactory
 {
+
+    private bool EnableChatClientLogging = true;
+    private bool EnableOpenTelemetryTracing = false;
     private readonly Dictionary<string, string> _builtAgents = new(StringComparer.Ordinal);
     private readonly Lock _builtAgentsLock = new();
     private IReadOnlyList<AITool> _builtToolCache;
     private readonly IChatClientFactory _chatClientFactory;
-    private readonly bool _enableChatClientLogging = true;
-    private readonly bool _enableOpenTelemetryTracing = true;
     private readonly IReadOnlyList<AITool> _localTools;
     private readonly ILogger<SentinelAgentFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -71,7 +72,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     ///     (<c>sc_internal_case_create</c>, <c>sc_internal_case_insert_report</c> and
     ///     <c>sc_internal_case_insert_pattern_summaries</c>).
     /// </summary>
-    private const string CaseToolNamePrefix = "sc_internal_case_";
+    private const string CaseToolNamePrefix = "sc_internal_";
 
 
 
@@ -106,8 +107,8 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         _localTools = [.. localTools];
 
         SentinelCoreSettings runtimeSettings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _enableChatClientLogging = runtimeSettings.ChatClientLoggingEnabled;
-        _enableOpenTelemetryTracing = runtimeSettings.OpenTelemetryTracingEnabled;
+        EnableChatClientLogging = runtimeSettings.ChatClientLoggingEnabled;
+        EnableOpenTelemetryTracing = runtimeSettings.OpenTelemetryTracingEnabled;
 
         _builtToolCache = _registry.GetToolsFromCache();
         _registry.ToolCacheChanged += OnToolCacheChanged;
@@ -420,12 +421,13 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
 
-        ReasoningOptions options = new() { Effort = ReasoningEffort.None, Output = ReasoningOutput.None };
+        ReasoningOptions options = new() { Effort = ReasoningEffort.Medium, Output = ReasoningOutput.Summary };
 
 
 
         ChatOptions chatOptions = new()
         {
+                //is the conversationID arbitrary? Is it use internally at all?
                 ConversationId = Guid.NewGuid().ToString("N"),
                 Instructions = instructions,
                 Temperature = preset.ModelProfile?.Temperature,
@@ -460,6 +462,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
                 Name = preset.AgentName,
                 Description = preset.Description,
                 ChatOptions = chatOptions,
+                ChatHistoryProvider = null,
                 AIContextProviders = null,
                 UseProvidedChatClientAsIs = false,
                 AllowConcurrentInvocation = false,
@@ -562,7 +565,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         _logger.LogInformation("Creating agent '{AgentName}' with tool selection {ToolSelection}.", preset.AgentName, toolSelection?.ToString() ?? "preset default");
 
         AIAgent builtAgent;
-        if (_enableChatClientLogging)
+        if (EnableChatClientLogging)
         {
             // =====  USE ONLY FOR TESTING AGENT BEHAVIOR, NOT FOR PRODUCTION LOGGING =====
             IChatClient loggingClient = chatclient.AsBuilder().UseLogging(_loggerFactory).Build();
@@ -577,7 +580,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
 
-        if (_enableOpenTelemetryTracing)
+        if (EnableOpenTelemetryTracing)
         {
             builtAgent = builtAgent.AsBuilder().UseOpenTelemetry().Build();
 

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121202
+// Build Num:  121315
 
 
 
@@ -12,7 +12,6 @@ using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Orchestrations.Contracts;
-using SentinelCore.Orchestrations.Workflows;
 
 
 
@@ -35,7 +34,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     <see langword="null" />.
 /// </exception>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine) : Executor<ChatMessage, ChatMessage>("SignalClassifierExecutor")
+public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemReporter reporter, ICaseFlowEngine engine) : Executor<ChatMessage, ChatMessage>("ObjectiveGenExec")
 {
     private readonly AIAgent _classifier = agent ?? throw new ArgumentNullException(nameof(agent));
     private readonly ICaseFlowEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -88,10 +87,9 @@ public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemRepor
         InvestigationObjective xfer = result.Result;
         xfer.CaseID = caseId.ToString();
         //Wrap the InvestigationObjective in a ChatMessage for output
-        ChatMessage msg = new(ChatRole.User, JsonSerializer.Serialize(xfer));
-        // Yield the output message to the workflow context
-        await context.YieldOutputAsync(msg, cancellationToken).AsTask().ConfigureAwait(false);
 
+
+        ChatMessage msg = new(ChatRole.User, JsonSerializer.Serialize(xfer));
         return msg;
     }
 }

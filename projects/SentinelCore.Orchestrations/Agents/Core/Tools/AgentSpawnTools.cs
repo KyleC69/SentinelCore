@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         AgentSpawnTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121306
 
 
 
@@ -10,6 +10,7 @@ using System.ComponentModel;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 
@@ -46,6 +47,7 @@ namespace SentinelCore.Orchestrations.Agents.Core.Tools;
 /// </remarks>
 public sealed class AgentSpawnTools
 {
+    private readonly ISystemReporter _reporter;
 
     private readonly IServiceProvider _services;
 
@@ -65,8 +67,9 @@ public sealed class AgentSpawnTools
     ///     Initializes a new instance of the <see cref="AgentSpawnTools" /> class.
     /// </summary>
     /// <param name="services">The service provider used to resolve the agent factory lazily at invocation time.</param>
-    public AgentSpawnTools(IServiceProvider services)
+    public AgentSpawnTools(IServiceProvider services, ISystemReporter reporter)
     {
+        _reporter = reporter;
         _services = services;
     }
 
@@ -108,13 +111,15 @@ public sealed class AgentSpawnTools
 
         try
         {
+            _reporter.ReportDebug("Spawning utility agent");
             ISentinelAgentFactory factory = _services.GetRequiredService<ISentinelAgentFactory>();
             string agentName = $"UtilityAgent-{Guid.NewGuid().ToString("N")[..8]}";
 
             AIAgent worker = await factory.CreateAgentAsync(AgentPreset.UtilityAgent, agentName, "Transient utility agent spawned for a single ad-hoc task; not retained after the task completes.", CurationInstructions, AgentToolSelection.FromGroups(groups)).ConfigureAwait(false);
-
+            _reporter.ReportDebug("Beginning task for TheCore...");
             AgentResponse response = await worker.RunAsync(task, cancellationToken: cancellationToken).ConfigureAwait(false);
 
+            _reporter.ReportDebug("Task complete..TheCore is finished..");
             return ToolResult.Ok(response.Text ?? string.Empty);
         }
         catch (OperationCanceledException)

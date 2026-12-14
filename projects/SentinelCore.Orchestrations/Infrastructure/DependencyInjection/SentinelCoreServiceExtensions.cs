@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelCoreServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121015
+// Build Num:  121307
 
 
 
@@ -251,7 +251,7 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<AITool>(sp =>
         {
             CaseEngineTools caseEngineTools = sp.GetRequiredService<CaseEngineTools>();
-            return AIFunctionFactory.Create(caseEngineTools.CreateCase, "sc_internal_case_create", "Creates a new investigative case for the Sentinel Core platform from a natural-language signal description.");
+            return AIFunctionFactory.Create(caseEngineTools.CreateCaseAsync, "sc_internal_case_create", "Creates a new investigative case for the Sentinel Core platform from a natural-language signal description.");
         });
 
         services.AddSingleton<AITool>(sp =>

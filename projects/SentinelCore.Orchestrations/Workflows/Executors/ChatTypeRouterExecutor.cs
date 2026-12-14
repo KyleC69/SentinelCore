@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatTypeRouterExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121403
 
 
 
@@ -37,11 +37,13 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </remarks>
 /// <param name="reporter">The system reporter for logging and event publishing.</param>
 /// <param name="provenance">The provenance service consulted at the routing boundary.</param>
-/// <exception cref="ArgumentNullException">Thrown when <paramref name="reporter" /> or <paramref name="provenance" /> is <see langword="null" />.</exception>
+/// <exception cref="ArgumentNullException">
+///     Thrown when <paramref name="reporter" /> or <paramref name="provenance" /> is
+///     <see langword="null" />.
+/// </exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance)
-    : Executor<ChatMessage, ChatMessage>("ChatTypeRouterExecutor")
+public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : Executor<ChatMessage, ChatMessage>("ChatTypeRouterExecutor")
 {
     private readonly ISentinelSecurityService _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
@@ -60,7 +62,10 @@ public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISe
     /// <param name="message">The input message carrying the host-stamped chat type.</param>
     /// <param name="context">The workflow context for output yielding.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The routed message, or <see langword="null" /> when the chat type is unrecognised and nothing may be dispatched.</returns>
+    /// <returns>
+    ///     The routed message, or <see langword="null" /> when the chat type is unrecognised and nothing may be
+    ///     dispatched.
+    /// </returns>
     /// <exception cref="ArgumentNullException"></exception>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="InvalidOperationException"></exception>
@@ -68,10 +73,6 @@ public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISe
     {
         ChatMessage inbound = message;
 
-        // Validate/VerifyIntegrity consume nonces at the entry boundary; the results are
-        // intentionally unused — the deterministic chat-type decision is taken below.
-        _ = _provenance.Validate(inbound).IsValid;
-        _ = _provenance.VerifyIntegrity(inbound).IsValid;
 
         string chatType = inbound.GetChatType();
 
@@ -81,7 +82,7 @@ public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISe
             _reporter.ReportWarning($"[{Id}] Message carries no recognised chat type. Supported chat types [{supportedTypes}]. Routing rejected.");
 
             //Terminate the workflow execution to prevent further processing of the message
-            await context.RequestHaltAsync().ConfigureAwait(false);
+            //    await context.RequestHaltAsync().ConfigureAwait(false);
             await context.YieldOutputAsync(new ChatMessage(ChatRole.Assistant, "⚠️ The message does not declare a recognised chat type, so no processing route was selected."), cancellationToken).ConfigureAwait(false);
             return null!;
         }

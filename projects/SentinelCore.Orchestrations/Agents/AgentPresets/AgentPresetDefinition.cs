@@ -2,12 +2,11 @@
 // Project:   SentinelCore.Orchestrations
 // File:         AgentPresetDefinition.cs
 // Author: Kyle L. Crowder
-// Build Num:  121016
+// Build Num:  121305
 
 
 
 using SentinelCore.Contracts.Contracts;
-using SentinelCore.Orchestrations.Providers;
 
 
 
@@ -217,7 +216,7 @@ public sealed record AgentPresetDefinition
                 AgentName = name ?? "TheCore",
                 AgentId = id ?? "TheCore",
                 Description = "Core reasoning agent responsible for advanced analytical tasks and operator support.",
-                ToolGroups = ["Internal", "WebResearch", "Knowledge"],
+                ToolGroups = ["Internal", "WebResearch", "Knowledge", "CaseWork"],
                 Tier = ModelTier.Core,
                 UsePatternMemory = true,
                 UseLogging = true,

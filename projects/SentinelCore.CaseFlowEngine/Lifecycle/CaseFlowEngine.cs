@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         CaseFlowEngine.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121307
 
 
 
@@ -19,111 +19,6 @@ using SentinelCore.Contracts.Cfe;
 
 
 namespace SentinelCore.CaseFlowEngine.Lifecycle;
-
-
-
-
-
-public interface ICaseFlowEngine
-{
-    /// <summary>
-    ///     Advances a case to the specified state.
-    /// </summary>
-    /// <param name="caseId">The case identifier.</param>
-    /// <param name="status">The target status.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    Task AdvanceCaseAsync(int caseId, CaseStatus status, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an open case for the supplied signal contract object.
-    /// </summary>
-    /// <param name="signal">The signal that triggered the case.</param>
-    /// <param name="cancellationToken">A token intended to cancel the operation; it is not observed.</param>
-    /// <returns>The identifier of the created case.</returns>
-    int CreateCase(Signal signal, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates a new case from a user request.
-    /// </summary>
-    /// <param name="signal">The signal that triggered the case.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The created case identifier.</returns>
-    Task<int> CreateCaseAsync(Signal signal, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Returns the statuses a case in the given status may legally transition to.
-    /// </summary>
-    /// <param name="status">The current status of the case.</param>
-    /// <returns>A read-only list of the statuses reachable from <paramref name="status" />.</returns>
-    IReadOnlyList<CaseStatus> GetAllowedTransitions(int status);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Retrieves a case by its unique identifier.
-    /// </summary>
-    /// <param name="caseId">The case identifier.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The matching case contract object, or <c>null</c> if not found.</returns>
-    Task<Case?> GetCaseByIdAsync(int caseId, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Returns the number of cases currently in the specified <paramref name="status" />.
-    /// </summary>
-    /// <param name="status">The case status to count.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The count of cases matching the given status.</returns>
-    Task<int> GetCaseCountByStatusAsync(CaseStatus status, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Returns the count of cases in every status in a single grouped query.
-    ///     Statuses with no cases are included with a count of zero.
-    /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A read-only dictionary mapping each case status to its case count.</returns>
-    Task<IReadOnlyDictionary<CaseStatus, int>> GetCaseStatusCountsAsync(CancellationToken cancellationToken = default);
-}
 
 
 
@@ -148,9 +43,9 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
     /// </summary>
     private static readonly Dictionary<int, HashSet<int>> AllowedTransitions = new()
     {
-        [(int)CaseStatus.Open] = new() { (int)CaseStatus.Analysis, (int)CaseStatus.Cancelled },
-        [(int)CaseStatus.Analysis] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.AwaitingInput, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
-        [(int)CaseStatus.Investigation] = new()
+            [(int)CaseStatus.Open] = new() { (int)CaseStatus.Analysis, (int)CaseStatus.Cancelled },
+            [(int)CaseStatus.Analysis] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.AwaitingInput, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
+            [(int)CaseStatus.Investigation] = new()
             {
                     (int)CaseStatus.Review,
                     (int)CaseStatus.AwaitingInput,
@@ -159,7 +54,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Alerted,
                     (int)CaseStatus.Cancelled
             },
-        [(int)CaseStatus.Review] = new()
+            [(int)CaseStatus.Review] = new()
             {
                     (int)CaseStatus.Complete,
                     (int)CaseStatus.Investigation,
@@ -167,8 +62,8 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Escalated,
                     (int)CaseStatus.Cancelled
             },
-        [(int)CaseStatus.AwaitingInput] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.Escalated, (int)CaseStatus.Cancelled },
-        [(int)CaseStatus.Escalated] = new()
+            [(int)CaseStatus.AwaitingInput] = new() { (int)CaseStatus.Investigation, (int)CaseStatus.Escalated, (int)CaseStatus.Cancelled },
+            [(int)CaseStatus.Escalated] = new()
             {
                     (int)CaseStatus.Investigation,
                     (int)CaseStatus.AwaitingInput,
@@ -176,11 +71,11 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
                     (int)CaseStatus.Alerted,
                     (int)CaseStatus.Cancelled
             },
-        [(int)CaseStatus.Alerted] = new() { (int)CaseStatus.Escalated, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
-        [(int)CaseStatus.Blocked] = new() { (int)CaseStatus.AwaitingInput, (int)CaseStatus.Escalated, (int)CaseStatus.Alerted, (int)CaseStatus.Cancelled },
-        [(int)CaseStatus.Complete] = new() { (int)CaseStatus.Closed },
-        [(int)CaseStatus.Cancelled] = new() { (int)CaseStatus.Closed },
-        [(int)CaseStatus.Closed] = new()
+            [(int)CaseStatus.Alerted] = new() { (int)CaseStatus.Escalated, (int)CaseStatus.Blocked, (int)CaseStatus.Cancelled },
+            [(int)CaseStatus.Blocked] = new() { (int)CaseStatus.AwaitingInput, (int)CaseStatus.Escalated, (int)CaseStatus.Alerted, (int)CaseStatus.Cancelled },
+            [(int)CaseStatus.Complete] = new() { (int)CaseStatus.Closed },
+            [(int)CaseStatus.Cancelled] = new() { (int)CaseStatus.Closed },
+            [(int)CaseStatus.Closed] = new()
     };
 
 
@@ -257,51 +152,6 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
             // In a real scenario, we would use IErrorReporter here.
             // For now, we wrap in a domain-specific exception if it's not already one.
             throw new CaseFlowException($"Failed to advance case {caseId} to {status}.", ex);
-        }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an open case for the specified signal and returns the case identifier.
-    /// </summary>
-    /// <param name="signal">The signal contract object to associate with the new case.</param>
-    /// <param name="cancellationToken">A token intended to cancel the operation; it is not observed.</param>
-    /// <returns>The identifier of the created case.</returns>
-    /// <exception cref="CaseFlowException">The case could not be created.</exception>
-    public int CreateCase(Signal signal, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(signal);
-
-        try
-        {
-            // Boundary conversion: the contract DTO is mapped to its EF entity here so no
-            // persistence type ever crosses the module boundary.
-            SignalEntity signalEntity = signal.ToEntity();
-
-            using SentinelCoreDBContext db = _dbContextFactory.CreateDbContext();
-            using IDbContextTransaction transaction = db.Database.BeginTransaction();
-
-            //Save the signal first so we can grab this records identifier and use it in the case.
-            db.SignalEntities!.Add(signalEntity);
-            db.SaveChanges();
-
-            //Now the case.
-            CaseEntity caseent = new() { SignalEntity = signalEntity, CaseStatus = (int)CaseStatus.Open };
-            db.CaseEntities!.Add(caseent);
-            db.SaveChanges();
-
-            transaction.Commit();
-            return caseent.Id;
-        }
-        catch (Exception ex)
-        {
-            throw new CaseFlowException("Failed to create case synchronously.", ex);
         }
     }
 
@@ -449,7 +299,10 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
 
             List<StatusCount> grouped = await db.CaseEntities.GroupBy(c => c.CaseStatus).Select(g => new StatusCount((int)g.Key, g.Count())).ToListAsync(cancellationToken).ConfigureAwait(false);
 
-            foreach (StatusCount group in grouped) counts[(CaseStatus)group.Status] = group.Count;
+            foreach (StatusCount group in grouped)
+            {
+                counts[(CaseStatus)group.Status] = group.Count;
+            }
 
             return counts;
         }

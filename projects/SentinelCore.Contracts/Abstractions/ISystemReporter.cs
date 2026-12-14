@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         ISystemReporter.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121219
 
 
 
@@ -68,4 +68,13 @@ public interface ISystemReporter
     /// <param name="message">The warning message.</param>
     /// <param name="ex">An optional exception associated with the warning.</param>
     void ReportWarning(string message, Exception? ex = null, [CallerMemberName] string memberName = "", [CallerFilePath] string filePath = "", [CallerLineNumber] int lineNumber = 0);
+
+
+
+
+
+
+
+
+    void StatusUpdate(string message);
 }

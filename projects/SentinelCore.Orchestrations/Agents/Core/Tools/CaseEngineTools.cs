@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         CaseEngineTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121307
 
 
 
@@ -60,16 +60,16 @@ public class CaseEngineTools
     /// <param name="signal">The description of the signal in natural language.</param>
     /// <returns>A result whose message is the new case id, or a failure result.</returns>
     [Description("This is an AITool for creating new investigative cases for the Sentinel Core platform.")]
-    [AIFunctionName("sc_casetool_create_case")]
+    [AIFunctionName("sc_internal_create_case")]
     [Experimental("MEAI001")]
-    public ToolResult CreateCase([Description("The description of the signal in natural language.")] string signal)
+    public async Task<ToolResult> CreateCaseAsync([Description("The description of the signal in natural language.")] string signal)
     {
         //Define the signal and tag the source of the case creation as 'Agent Tool'.
         Signal rawSignal = new(signal, "AgentTool");
 
         try
         {
-            int caseId = _engine.CreateCase(rawSignal);
+            int caseId = await _engine.CreateCaseAsync(rawSignal);
 
 
             return ToolResult.Ok(caseId.ToString());
@@ -90,34 +90,6 @@ public class CaseEngineTools
 
 
     /// <summary>
-    ///     Inserts the summaries extracted from the final report into the database.
-    /// </summary>
-    /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCase" />.</param>
-    /// <param name="finalReport">The extracted report information.</param>
-    /// <returns>A result describing the outcome of the insert.</returns>
-    [Description("Inserts the summaries extracted from the final report")]
-    [AIFunctionName("sc_casetool_insert_pattern_summaries")]
-    [Experimental("MEAI001")]
-    public Task<ToolResult> InsertPatternSummaries([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("Extracted report info wrapped in ReportInfoDto")] ReportInfoDto finalReport)
-    {
-        if (!TryValidateCaseId(caseID, out string failureDetails))
-        {
-            return Task.FromResult(ToolResult.Fail(failureDetails));
-        }
-
-        // Persistence for extracted summaries is not implemented yet; the tool reports the same
-        // no-op result as InsertReport so that an agent can call it without failing.
-        return Task.FromResult(ToolResult.Ok("No results"));
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
     ///     Inserts the final investigation report for a case into the database.
     /// </summary>
     /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCase" />.</param>
@@ -128,7 +100,7 @@ public class CaseEngineTools
     {
         if (!TryValidateCaseId(caseID, out string failureDetails))
         {
-            return Task.FromResult(ToolResult.Fail(failureDetails));
+
         }
 
         // Persistence for the final report is not implemented yet; the tool reports a no-op result

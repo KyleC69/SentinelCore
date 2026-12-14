@@ -1,0 +1,15 @@
+
+
+=====COMMENT by KyleC69 at 12/14/2026 07:18:44=====
+Implementation note for the **key-identity** slice (commit `f4efd36` on `master`).
+
+Delivered:
+- `MessageSignature` carries an optional key identifier inside a self-describing v2 payload; legacy (v1) stamps keep verifying under the default key.
+- `ISentinelKeyRegistry` + `EnvironmentSentinelKeyRegistry` (`SENTINEL_KEYS`, `SENTINEL_SIGNING_KEY_ID`, `SENTINEL_REVOKED_KEY_IDS`), validated at startup.
+- New `UnknownKey` and `KeyRevoked` rejection classes; replay detection scoped by `(SourceId, nonce)`; quarantine records the presented key identifier.
+- Design docs: Security Component updated, ADR-0002, Fan-In Inlet, Operator Attention, Retry and Freeze, glossary terms, manifest and ADR index.
+
+Verified: Security project builds with 0 warnings; a throwaway harness exercised 15 behaviors (keyed/legacy/rotated/revoked/unknown/tampering/replay/config faults) — all passed. Tests are a standalone task per repo policy; the suite could not run because `PersistReport.cs` line 40 has an unrelated in-progress working-tree edit (`[YieldsOutput(typeof())]`).
+
+Still outstanding from the spec: shared replay store, source registry as data, inlet admission/correlation/quota, blocked-recording behavior, freeze-and-succeed + audit + work queue, and the attention surface implementation.
+

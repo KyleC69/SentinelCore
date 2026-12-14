@@ -17,8 +17,8 @@ public sealed class OutputWindowLoggerTests
         logger.Log(LogLevel.Information, default, "Signal classified successfully", exception: null, (state, ex) => state);
 
         var output = seam.ToString();
-        StringAssert.Contains(output, "[Test.Category]");
-        StringAssert.Contains(output, "Information:");
+        StringAssert.Contains(output, "[Category]");
+        StringAssert.Contains(output, "INFO:");
         StringAssert.Contains(output, "Signal classified successfully");
         StringAssert.Matches(output, new System.Text.RegularExpressions.Regex(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}"));
     }

@@ -63,15 +63,14 @@ sequenceDiagram
     participant C as OrchestrationControl
     participant W as TheCoreWorkflow<br/>(MAF streaming run)
     participant P as ProvenanceGateExecutor
-    participant S as SafetyExecutor
-    participant X as "SafetyReview → EscalatedExecutor"
-    participant F as "WhiteList → PatternCheck → SecurityGate"
+    participant SG as SecurityGate
     participant R as ChatTypeRouterExecutor
     participant A as DirectAnswerExecutor
-    participant N as NewCaseExecutor
-    participant K as SignalClassifierExecutor
+    participant SC as SignalClassifierExecutor
+    participant S as SafetyExecutor
+    participant CSR as CaseStatusRouterExecutor
     participant T as "SubWorkflowExecutor (Magentic team)"
-    participant V as "PersistEvidenceExecutor (stub)"
+    participant PR as PersistReport
 
     O->>O: stamp source and chat type, sign the nonce
     O->>C: ExecuteStreamingAsync(message, token)
@@ -79,22 +78,22 @@ sequenceDiagram
     W->>P: ChatMessage
     Note over W: run bounded by ExecutionTimeout,<br/>each agent call by AgentCallTimeout
 
-    P->>S: validated message<br/>(null = quarantined, graph dead-ends)
-    alt safety verdict is not approved
-        S->>X: SafetyReviewRequired
-        X-->>W: no output — branch ends silently<br/>(escalation notice not yet implemented)
-    else SafetyApproved
-        S->>F: approved message
-        F->>R: whitelist may dead-end (null),<br/>pattern check and integrity gate always pass a message
-        alt ChatType.Chat
-            R->>A: RoutesTo("Chat")
-            A-->>W: yielded answer
-        else ChatType.Investigation
-            R->>N: RoutesTo("Investigation")
-            N->>K: case id published to shared state
-            K->>T: investigation objective
-            T->>V: evidence report
-            V-->>W: yielded report (pass-through)
+    P->>SG: validated message<br/>(null = quarantined, graph dead-ends)
+    SG->>R: integrity re-check passed
+    alt ChatType.Chat
+        R->>A: RoutesTo("Chat")
+        A-->>W: yielded answer
+    else ChatType.Investigation
+        R->>SC: RoutesTo("Investigation")
+        SC->>S: case id published to shared state
+        alt safety verdict is allowed
+            S->>CSR: safety metadata stamped
+            CSR->>T: advance case status, dispatch objective
+            T->>PR: final report
+            PR-->>W: persisted report
+        else safety verdict is blocked
+            S-->>W: yielded blocked response
+            CSR->>CSR: advance case to Blocked
         end
     end
 
@@ -108,8 +107,8 @@ Reading the diagram:
 - **Every exit is a rejection, not an error.** A gate that rejects sends nothing: the rejection notice is yielded to the operator and the run completes rather than faults. An unhandled handler exception surfaces as an `ExecutorFailedEvent`.
 - **Only executor egress reaches the UI or the next step.** Each handler sends its accepted message once with `SendMessageAsync` and yields operator-facing notices with `YieldOutputAsync`; a rejected message is never sent. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
 - **Deterministic routing.** `ChatTypeRouterExecutor` reads the host stamp only; a missing or unknown chat type yields a notice and halts, so no model can choose a branch.
-- **A flagged message ends in a review notice.** `SafetyReviewExecutor` forwards the prompt behind a review notice; escalation is a known implementation gap, so a flagged message currently produces the review notice and no case-level escalation.
-- **Only the whitelist and the two provenance gates can halt on rejection.** `WhiteListExecutor`, `ProvenanceGateExecutor`, and `SecurityGate` halt when they reject. `PatternCheckExecutor` cannot: it always continues with the message it received.
+- **A flagged message is handled inline.** `SafetyExecutor` now evaluates safety after case creation. Blocked messages yield a blocked response and advance the case to `Blocked` on the investigation branch. Borderline warnings meeting the review threshold are sent to `AgentPreset.SafetyAgent`; any failure during review is treated as a block.
+- **Only the provenance gates can halt on rejection.** `ProvenanceGateExecutor` and `SecurityGate` halt when they reject. `WhiteListExecutor` may dead-end an investigation signal; `PatternCheckExecutor` cannot: it always continues with the message it received.
 - **The stream is produced by the run, consumed by the host.** `WatchWorkflowStreamAsync` yields events and `CoreChatViewModel` converts them to chat text; the workflow itself never writes to the UI.
 
 ### Trust path

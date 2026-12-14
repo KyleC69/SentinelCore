@@ -2,9 +2,11 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PersistReport.cs
 // Author: Kyle L. Crowder
-// Build Num:  121200
+// Build Num:  121401
 
 
+
+using Newtonsoft.Json;
 
 using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.Contracts.Abstractions;
@@ -35,7 +37,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     Thrown when <paramref name="reporter" /> or <paramref name="caseData" /> is
 ///     <see langword="null" />.
 /// </exception>
-public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGateway caseData) : Executor("PersistReport")
+[YieldsOutput(typeof(ChatMessage))]
+public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGateway caseData) : Executor<ChatMessage>("PersistReport")
 {
 
     private readonly ICaseDataGateway _caseData = caseData ?? throw new ArgumentNullException(nameof(caseData));
@@ -56,8 +59,7 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
     /// <param name="context">The workflow context used to yield notices.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    [MessageHandler]
-    public async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    public override async ValueTask HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
         if (message is null)
         {
@@ -67,6 +69,8 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
         try
         {
+            InvestigationObjective? obj = JsonConvert.DeserializeObject<InvestigationObjective>(message.Text);
+
             if (string.IsNullOrEmpty(message.Text))
             {
                 _reporter.ReportError("Investigation did not produce a report. Objective has no report to persist.");
@@ -74,7 +78,7 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
             }
 
-            await _caseData.UpsertCaseReportAsync(new UploadReport(int.Parse(message.Text), message.Text), cancellationToken).ConfigureAwait(false);
+            await _caseData.UpsertCaseReportAsync(new UploadReport(int.Parse(obj.CaseID), obj.CaseReport), cancellationToken).ConfigureAwait(false);
             _reporter.ReportDebug("Successfully upserted case report for case " + message);
 
         }
@@ -86,6 +90,6 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
 
         _reporter.ReportInfo("Workflow terminated successfully");
-        return message;
+        return;
     }
 }

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         MsLearnMcpTools.cs
 // Author: Kyle L. Crowder
-// Build Num:  121017
+// Build Num:  121305
 
 
 
@@ -56,9 +56,9 @@ public sealed class MsLearnMcpTools
     ///     <see cref="EndpointEnvironmentVariable" /> environment variable is used when it is set to a non-empty
     ///     value, and <see cref="DefaultEndpoint" /> is used otherwise.
     /// </param>
-    public MsLearnMcpTools(string? endpoint = null)
+    public MsLearnMcpTools()
     {
-        _endpoint = ResolveEndpoint(endpoint);
+        _endpoint = ResolveEndpoint(DefaultEndpoint);
     }
 
 

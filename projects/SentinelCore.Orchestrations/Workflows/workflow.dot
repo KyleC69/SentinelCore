@@ -5,15 +5,19 @@ digraph Workflow {
 
   "ProvenanceGateExecutor" [fillcolor=lightgreen, label="ProvenanceGateExecutor\n(Start)"];
   "SecurityGate" [label="SecurityGate"];
+  "SafetyExecutor" [label="SafetyExecutor"];
   "ChatTypeRouterExecutor" [label="ChatTypeRouterExecutor"];
   "DirectAnswer" [label="DirectAnswer"];
-  "SignalClassifierExecutor" [label="SignalClassifierExecutor"];
+  "CreateNewCase" [label="CreateNewCase"];
+  "ObjectiveGenExec" [label="ObjectiveGenExec"];
   "SubWorkflowExecutor" [label="SubWorkflowExecutor"];
   "PersistReport" [label="PersistReport"];
   "ProvenanceGateExecutor" -> "SecurityGate" [style=dashed, label="conditional"];
-  "SecurityGate" -> "ChatTypeRouterExecutor" [style=dashed, label="conditional"];
+  "SecurityGate" -> "SafetyExecutor";
+  "SafetyExecutor" -> "ChatTypeRouterExecutor";
   "ChatTypeRouterExecutor" -> "DirectAnswer" [style=dashed, label="conditional"];
-  "ChatTypeRouterExecutor" -> "SignalClassifierExecutor" [style=dashed, label="conditional"];
-  "SignalClassifierExecutor" -> "SubWorkflowExecutor";
+  "ChatTypeRouterExecutor" -> "CreateNewCase" [style=dashed, label="conditional"];
+  "CreateNewCase" -> "ObjectiveGenExec";
+  "ObjectiveGenExec" -> "SubWorkflowExecutor";
   "SubWorkflowExecutor" -> "PersistReport";
 }

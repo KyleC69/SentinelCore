@@ -1,4 +1,4 @@
-# Orchestration Component Design ---- INVALID UNDER REVIEW ----
+# Orchestration Component Design
 
 ## Scope
 
@@ -49,20 +49,27 @@ Missing model profiles fail agent construction rather than silently using anothe
 
 ```mermaid
 flowchart LR
-    P["Provenance gate"] --> S["Safety"]
-    S -->|approved| W["Whitelist"]
-    S -->|review / no verdict| SR["Safety review"] --> E["Escalated"]
-    W -->|not suppressed| PM["Pattern check"]
-    PM --> SG["Model-boundary integrity"]
-    SG --> R["Chat-type router"]
-    R -->|Chat| D["Direct answer"]
-    R -->|Investigation| C["Create case"]
-    C --> X["Generate investigation objective"]
-    X --> T["Magentic investigation team"]
-    T --> PE["Persist evidence pass-through"]
+    PG["ProvenanceGateExecutor"] --> SG["SecurityGate"]
+    SG --> CTR["ChatTypeRouterExecutor"]
+    CTR -->|Chat| DA["DirectAnswerExecutor"]
+    CTR -->|Investigation| SC["SignalClassifierExecutor"]
+    SC --> SE["SafetyExecutor"]
+    SE -->|allowed| CSR["CaseStatusRouterExecutor"]
+    SE -->|blocked| BY["Yield blocked response"]
+    SE -->|reviewed / blocked| BY
+    CSR --> SW["SubWorkflowExecutor"]
+    SW --> PR["PersistReportExecutor"]
 ```
 
-Only `ChatMessage` values that satisfy a conditional edge proceed. A provenance failure, whitelist match, unknown chat type, or null route result dead-ends.
+Key differences from the previous graph:
+
+- `SafetyExecutor` now runs **after** case creation so the case exists before safety metadata is produced.
+- `SignalClassifierExecutor` creates the case and writes `WorkFlowStateKeys.CASE_ID` to shared state.
+- `SafetyExecutor` stamps the canonical safety metadata keys (`SafetyResult`, `IsAllowed`, `SafetyScore`, `SafetySeverity`).
+- `CaseStatusRouterExecutor` reads those keys and advances the case to the appropriate `CaseStatus` (`Blocked`, `Escalated`, `AwaitingInput`, or no-op when no case is present).
+- The chat branch goes directly from `ChatTypeRouterExecutor` to `DirectAnswerExecutor`; it never creates a case.
+
+Only `ChatMessage` values that satisfy a conditional edge proceed. A provenance failure, whitelist match, unknown chat type, or null route result dead-ends. A blocked safety result yields a blocked-response notice and, on the investigation branch, advances the case to `Blocked`.
 
 ### Investigation team
 
@@ -85,15 +92,15 @@ Executor responsibilities include:
 | Executor | Responsibility |
 | --- | --- |
 | `ProvenanceGateExecutor` | Entry validation and quarantine |
-| `SafetyExecutor` | Evaluate rules and stamp verdict metadata |
-| `SafetyReviewExecutor` | Review branch for flagged messages; the notice is the branch's output |
+| `SecurityGate` | Non-consuming provenance re-check before routing |
+| `ChatTypeRouterExecutor` | Deterministic Chat/Investigation routing from the host-stamped chat type |
+| `SignalClassifierExecutor` | Create the case, classify the signal, and produce the `InvestigationObjective` |
+| `SafetyExecutor` | Evaluate rules, stamp canonical safety metadata, hand borderline warnings to `AgentPreset.SafetyAgent`, and yield blocked responses |
+| `CaseStatusRouterExecutor` | Map stamped safety metadata to a case status and advance the case via `ICaseFlowEngine` |
 | `WhiteListExecutor` | Suppress benign investigation signals and audit hits |
 | `PatternCheckExecutor` | Pattern-memory extension point; currently pass-through |
-| `SecurityGate` | Non-consuming provenance re-check |
-| `ChatTypeRouterExecutor` | Deterministic Chat/Investigation routing |
-| `SignalClassifierExecutor` | Delegate to `IObjectiveClassificationService` and send the `InvestigationObjective` |
 | `SubWorkflowExecutor` | Run the bounded Magentic investigation team |
-| `PersistEvidence` | Intended evidence persistence seam; currently pass-through |
+| `PersistReport` | Persist the final case report |
 | `DirectAnswerExecutor` | Invoke the Core agent for Chat mode |
 
 
@@ -158,10 +165,17 @@ The workflow builder is connected to `SentinelCoreDiagnostics.SharedActivitySour
 
 ## Known gaps
 
-- `SafetyReviewExecutor` does not yet perform review; it forwards the message behind a review notice.
-- `PersistEvidence` does not invoke `IEvidenceStore`.
+- `PersistReport` does not yet invoke `IEvidenceStore`; it is currently a pass-through.
 - `PatternCheckExecutor` does not search pattern memory.
 - `CustomGroupWorkflow` is a registration/factory seam; the current UI selects `TheCore`.
+
+## Removed / renamed executors
+
+The following were removed or renamed during the safety rewrite:
+
+- `SafetyReviewExecutor` — removed. Borderline warnings are now reviewed inline by `SafetyExecutor` using `AgentPreset.SafetyAgent`; blocked responses and status routing replace the old review notice.
+- `PersistEvidence` — renamed to `PersistReport`.
+- `NewCaseExecutor` — removed. Case creation is now performed by `SignalClassifierExecutor` so the case exists before safety evaluation runs.
 
 When wiring a new executor, declare the payload type with `[SendsMessage]` and each yielded type with
 `[YieldsOutput]`, send accepted input once from the handler with `SendMessageAsync`, yield

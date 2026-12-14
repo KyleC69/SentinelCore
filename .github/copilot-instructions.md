@@ -6,7 +6,11 @@
 
 Instructions for AI coding agents working in the Sentinel Core Platform Repository
 
-## Sentinel Core is rooted in MAF (Microsoft Agent Framework) and the types contained in
+## Sentinel Core is rooted in MAF (Microsoft Agent Framework) and the types contained there in. Do not substitued or create ad-hoc versions of these types without first checking MAF's source code. MAF is still under development and subject to change.
+
+## **Develoment Status**: Sentinel Core is in it's initial stages of development. There is no concept of breaking changes until it's first stable release. All code is subject to change and refactoring. Agents should not be concerned with breaking changes unless the user explicitly states that they are working on a stable release. Prefere high quality production grade code over following existing code patterns. If an agent discovers a more efficient pattern or design, or an alternate design that increases the value of the system, it should alert the user and seek approval before implementing the change. The user may choose to reject the change, or approve it and update the design documentation accordingly. An agents value increases exponentially when it can identify and propose improvements to the system that the user may not have considered.
+
+
 
 ### Core types
 

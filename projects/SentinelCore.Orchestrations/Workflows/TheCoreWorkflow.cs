@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121202
+// Build Num:  121403
 
 
 
@@ -24,7 +24,6 @@ using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Exceptions;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
-using SentinelCore.Orchestrations.Models;
 using SentinelCore.Orchestrations.Orchestrations;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows.Executors;
@@ -313,13 +312,13 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         MSPromptOverrides over = new()
         {
-            TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
-            TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
-            TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
-            TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
-            TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
-            ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
-            FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
+                TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
+                TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
+                TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
+                TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
+                TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
+                ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
+                FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
         };
         //-------------------  Magentic Group workflow  -------------------
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
@@ -377,14 +376,12 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // routing decide when the sub-run is driven, which is what left the team with an empty task.
         Workflow evidenceGatheringWorkflow = BuildEvidenceGatheringSubWorkflow();
         SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter, _eventProcessor);
-
         SignalClassifierExecutor classifierExecutor = new(_classifierAgent, _reporter, _engine);
-
-
-        // ── Create agent executors ─────────────────────────────────────────────────────────────
-        // The Core agent with a persistent session serves the direct-answer branch only. The
-        // session's Chat-mode transcript is the only durable conversation in the graph.
         DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, _reporter);
+        ExecutorPlaceholder intakeOne = new("intake1");
+        ExecutorPlaceholder intaketwo = new("intake2");
+        ExecutorPlaceholder automationIntake = new("automationIntake");
+        CaseStatusRouterExecutor caseRouter = new(_engine, null, _reporter);
 
 
 
@@ -392,34 +389,32 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // First stop: provenance gate (fail-closed), then the Safety gate. Rejected
         // messages yield a user-visible notice and end here — they never reach a model.
         WorkflowBuilder builder = new(executors.ProvenanceGateExecutor);
+        //  builder.AddFanInBarrierEdge([intakeOne, intaketwo, automationIntake], executors.ProvenanceGateExecutor);
         builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SecurityGate, ProvenanceGatePassed); // only validated messages continue
-        /* -- ------- Chat-type routing -------------------------
-         *
-         * ChatTypeRouterExecutor
-         * selects the branch deterministically from the host-stamped chat type (no model contact), so a
-         * non-investigation message can never fall into case creation and an investigation request can
-         * never be silently answered from memory. A null return (missing/unrecognised type) dead-ends.
-         */
-        builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.ChatTypeRouterExecutor, ProvenanceGatePassed); // message passed the model-boundary integrity re-check; null (quarantined) dead-ends
+        builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.SafetyExecutor, null);
+        builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.ChatTypeRouterExecutor, null);
+
         builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, directAnswerAgentExec, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Chat))); // TheCore direct answer branch
-        builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, classifierExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
+        builder.AddEdge<ChatMessage>(executors.ChatTypeRouterExecutor, executors.NewCaseExecutor, ChatTypeRouterExecutor.RoutesTo(nameof(ChatType.Investigation))); // Investigation branch
+        builder.AddEdge<ChatMessage>(executors.NewCaseExecutor, classifierExecutor, null);
+        builder.AddEdge<ChatMessage>(classifierExecutor, subWorkflowExecutor, null);
+
+        builder.AddEdge(subWorkflowExecutor, executors.PersistReportExecutor, null);
+        builder.AddEdge(executors.PersistReportExecutor, caseRouter, null);
 
         // -- ------- Investigate Branch -------------------------
         // Case creation runs first so the case exists before the safety gate evaluates the signal.
         // The safety gate stamps safety metadata on the message; the status router then maps that
         // metadata to a case status via the case flow engine. Only after routing does the evidence-
         // gathering team receive the case-bound objective.
-        builder.AddEdge(classifierExecutor, executors.SafetyExecutor, null); // case-backed safety evaluation
-        builder.AddEdge(executors.SafetyExecutor, executors.CaseStatusRouterExecutor, null); // map safety metadata to case status
-        builder.AddEdge(executors.CaseStatusRouterExecutor, subWorkflowExecutor, null); // The adapter runs the evidence-gathering team on the case-bound signal handoff.
-        builder.AddEdge(subWorkflowExecutor, executors.PersistReportExecutor, null);
+
         builder.WithName("TheCoreWorkflow").WithDescription("The main investigation and case management workflow");
 
         // ── Register output sources ─────────────────────────────────────────────────────────
         // MAF only surfaces yielded values from executors registered via WithOutputFrom;
         // without this registration no executor output ever reaches the WorkflowOutputEvent stream.
         // Every executor step in the graph is registered. Only notices yielded by the executor 
-        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, classifierExecutor, executors.SafetyExecutor, executors.CaseStatusRouterExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
+        builder.WithOutputFrom(executors.ProvenanceGateExecutor, executors.SecurityGate, executors.ChatTypeRouterExecutor, classifierExecutor, executors.SafetyExecutor, subWorkflowExecutor, executors.PersistReportExecutor, directAnswerAgentExec);
 
 
         Workflow flow = builder.Build();
@@ -477,7 +472,10 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         _researcherAgent = await _agentFactory.CreateAgentAsync(AgentPreset.WorkerAgent, "Researcher", "Conducts research related to the investigation and fact checker.", AgentInstructionConstants.TEAM_RESEARCHER);
         _finalReportWriterAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AggregatorAgent, "CaseReportAuthor", "Aggregates the results from all workers and generates the final case report.", AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS);
 
-        //Participants must be verified and created before the sub-workflow is built. The sub-workflow is built here, but it is not executed directly. Instead, it is added to the parent workflow as a sub-workflow executor. This allows the parent workflow to manage the execution of the sub-workflow and handle its outputs appropriately.
+        //Participants must be verified and created before the sub-workflow is built.
+        //The sub-workflow is built here, but it is not executed directly.
+        //Instead, it is added to the parent workflow as a sub-workflow executor.
+        //This allows the parent workflow to manage the execution of the sub-workflow and handle its outputs appropriately.
         Throw.IfNull(_managerAgent);
         Throw.IfNull(_evidenceCollectorAgent);
         Throw.IfNull(_adversarialAgent);
@@ -512,43 +510,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private static bool ProvenanceGatePassed(object? output)
     {
         return output is not null;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Condition for the safety gate's approval edge. The gate stamps every message it evaluates with its verdict,
-    ///     so only a message explicitly marked as allowed may continue down the processing branch.
-    /// </summary>
-    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
-    /// <returns><see langword="true" /> when the safety gate approved the message.</returns>
-    private static bool SafetyApproved(object? output)
-    {
-        return output is ChatMessage message && string.Equals(message.GetMetaTagByKey(SentinelChatMessageExtensions.SafetyVerdictKey), bool.TrueString, StringComparison.OrdinalIgnoreCase);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Condition for the safety gate's review edge. Any message the gate did not explicitly approve — including one
-    ///     that never received a verdict — is routed to review, so the gate fails closed instead of dead-ending the run
-    ///     and dropping the user's request without a response.
-    /// </summary>
-    /// <param name="output">The output produced by <see cref="SafetyExecutor" />.</param>
-    /// <returns><see langword="true" /> when the message must be held for review.</returns>
-    private static bool SafetyReviewRequired(object? output)
-    {
-        return output is ChatMessage && !SafetyApproved(output);
     }
 
 
@@ -613,36 +574,5 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         {
             Debug.WriteLine($"Failed to write workflow.dot: {ex.Message}");
         }
-    }
-
-
-
-
-
-
-
-
-    private static bool WhiteListNotSurpressed(object? output)
-    {
-        return output is not null;
-    }
-
-
-
-
-
-
-
-
-    private ExternalResponse? callbackMethodExternalResponse(Func<WorkflowEvent, CancellationToken, ExternalResponse?> callback)
-    {
-        if (callback == null)
-        {
-            return null;
-        }
-
-        // Intentionally no-op: this helper is currently unused.
-
-        return null!;
     }
 }

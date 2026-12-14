@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelChatClientFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121307
 
 
 
@@ -44,10 +44,7 @@ namespace SentinelCore.Orchestrations.Agents;
 /// </summary>
 public sealed class SentinelChatClientFactory : IChatClientFactory
 {
-    // HttpClient properties (BaseAddress, Timeout, ...) may only be set before the first request;
-    // changing them afterwards throws "This instance has already started one or more requests".
-    // One client is therefore created per endpoint with its final BaseAddress and reused from
-    // then on, so every agent's requests stay on their own model's endpoint.
+
     private readonly ConcurrentDictionary<string, HttpClient> _httpClientsByEndpoint = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILoggerFactory _loggerFactory;
 
@@ -72,6 +69,19 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an instance of <see cref="IChatClient" /> based on the provided <see cref="ModelProfile" />.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing the configuration and provider information
+    ///     required to create the appropriate <see cref="IChatClient" />.
+    /// </param>
+    /// <returns>
+    ///     An instance of <see cref="IChatClient" /> configured according to the specified <see cref="ModelProfile" />.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    ///     Thrown when the <see cref="ModelProfile.Provider" /> is not supported by the factory.
+    /// </exception>
     public IChatClient CreateChatClient(ModelProfile model)
     {
         IChatClient baseClient = model.Provider switch
@@ -97,6 +107,14 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// Creates an IChatClient configured for the specified Anthropic model profile.
+    /// <remarks>
+    ///     Honors a custom (gateway) endpoint by rewriting the client's URL format from the profile's
+    ///     endpoint. Model parameters such as temperature and token limits are supplied per request via
+    ///     ChatOptions.
+    /// </remarks>
+    /// The model profile containing the endpoint, API key, and model identifier.An IChatClient backed by the Anthropic
+    /// messages endpoint for the given profile.
     private IChatClient CreateAnthropicClient(ModelProfile model)
     {
         ArgumentNullException.ThrowIfNull(model.Endpoint, nameof(model.Endpoint));
@@ -123,6 +141,30 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an instance of <see cref="IChatClient" /> configured for Azure AI model inference.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing configuration details for the Azure AI model,
+    ///     including the endpoint, API key, and model ID.
+    /// </param>
+    /// <returns>
+    ///     An <see cref="IChatClient" /> instance configured for the specified Azure AI model.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when any of the required parameters in <paramref name="model" /> are null or invalid:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <description>Endpoint is null or empty.</description>
+    ///         </item>
+    ///         <item>
+    ///             <description>API key is null or empty.</description>
+    ///         </item>
+    ///         <item>
+    ///             <description>Model ID is null or empty.</description>
+    ///         </item>
+    ///     </list>
+    /// </exception>
     private static IChatClient CreateAzureClient(ModelProfile model)
     {
         // Azure AI Foundry Model Inference API (https://<resource>.services.ai.azure.com/models).
@@ -140,6 +182,21 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an instance of <see cref="IChatClient" /> configured for Azure OpenAI.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing configuration details for the Azure OpenAI client,
+    ///     including endpoint, API key, and model ID.
+    /// </param>
+    /// <returns>
+    ///     An <see cref="IChatClient" /> instance configured for the specified Azure OpenAI model.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the <paramref name="model" /> is missing required properties such as
+    ///     <see cref="ModelProfile.Endpoint" />, <see cref="ModelProfile.ApiKey" />, or
+    ///     <see cref="ModelProfile.ModelId" />.
+    /// </exception>
     private static IChatClient CreateAzureOpenAIClient(ModelProfile model)
     {
         AzureOpenAIClient azureClient = new(new Uri(model.Endpoint ?? throw new ArgumentException("Azure OpenAI endpoint required")), new AzureKeyCredential(model.ApiKey ?? throw new ArgumentException("Azure OpenAI API key required")));
@@ -154,6 +211,30 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an <see cref="IChatClient" /> instance configured for the Foundry model provider.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing configuration details for the Foundry model,
+    ///     including the API key, endpoint, and model ID.
+    /// </param>
+    /// <returns>
+    ///     An <see cref="IChatClient" /> instance configured to interact with the Foundry model provider.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the <paramref name="model" /> is missing required properties:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <description><c>ApiKey</c> is <c>null</c>.</description>
+    ///         </item>
+    ///         <item>
+    ///             <description><c>Endpoint</c> is <c>null</c>.</description>
+    ///         </item>
+    ///         <item>
+    ///             <description><c>ModelId</c> is <c>null</c>.</description>
+    ///         </item>
+    ///     </list>
+    /// </exception>
     private static IChatClient CreateFoundryClient(ModelProfile model)
     {
         // Azure AI Foundry exposes an OpenAI-compatible v1 endpoint
@@ -172,6 +253,18 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an instance of <see cref="IChatClient" /> configured for GitHub Models.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing configuration details for the GitHub Models client.
+    /// </param>
+    /// <returns>
+    ///     An instance of <see cref="IChatClient" /> configured for GitHub Models.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the <paramref name="model" /> does not contain a valid API key or model ID.
+    /// </exception>
     private static IChatClient CreateGitHubModelsClient(ModelProfile model)
     {
         OpenAIClient client = new(new ApiKeyCredential(model.ApiKey ?? throw new ArgumentException("GitHub token required")), new OpenAIClientOptions { Endpoint = new Uri(model.Endpoint ?? "https://models.inference.ai.azure.com") });
@@ -186,6 +279,22 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
+    /// <summary>
+    ///     Creates an instance of <see cref="OllamaApiClient" /> configured with the specified <see cref="ModelProfile" />.
+    /// </summary>
+    /// <param name="model">
+    ///     The <see cref="ModelProfile" /> containing configuration details such as endpoint, model ID, and other parameters
+    ///     required to initialize the <see cref="OllamaApiClient" />.
+    /// </param>
+    /// <returns>
+    ///     An instance of <see cref="OllamaApiClient" /> configured to interact with the specified model endpoint.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown if the <paramref name="model" /> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    ///     Thrown if the endpoint or model ID specified in the <paramref name="model" /> is invalid or unsupported.
+    /// </exception>
     private OllamaApiClient CreateOllamaClient(ModelProfile model)
     {
         string endpoint = model.Endpoint ?? "http://127.0.0.1:11434";
@@ -321,14 +430,33 @@ public sealed class SentinelChatClientFactory : IChatClientFactory
 
 
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => _inner.GetResponseAsync(messages, options, cancellationToken);
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            return _inner.GetResponseAsync(messages, options, cancellationToken);
+        }
 
 
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => _inner.GetService(serviceType, serviceKey);
 
 
 
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => _inner.GetStreamingResponseAsync(messages, options, cancellationToken);
+
+
+        public object? GetService(Type serviceType, object? serviceKey = null)
+        {
+            return _inner.GetService(serviceType, serviceKey);
+        }
+
+
+
+
+
+
+
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            return _inner.GetStreamingResponseAsync(messages, options, cancellationToken);
+        }
     }
 }

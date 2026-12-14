@@ -491,6 +491,7 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
 
     private void OnStatusUpdate(SentinelOutputEventArgs args)
     {
+        StatusMessage = $"Agent: {args.AgentName} Msg: {args.Message}";
     }
 
 

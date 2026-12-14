@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ExecutorFactory.cs
 // Author: Kyle L. Crowder
-// Build Num:  121021
+// Build Num:  121311
 
 
 
@@ -55,14 +55,15 @@ internal sealed class ExecutorFactory : IExecutorFactory
     {
         return new()
         {
-            ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
-            SafetyExecutor = Create<SafetyExecutor>(),
-            PatternCheckExecutor = Create<PatternCheckExecutor>(),
-            PersistReportExecutor = Create<PersistReport>(),
-            WhiteListExecutor = Create<WhiteListExecutor>(),
-            ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
-            SecurityGate = Create<SecurityGate>(),
-            CaseStatusRouterExecutor = Create<CaseStatusRouterExecutor>()
+                ProvenanceGateExecutor = Create<ProvenanceGateExecutor>(),
+                SafetyExecutor = Create<SafetyExecutor>(),
+                PatternCheckExecutor = Create<PatternCheckExecutor>(),
+                PersistReportExecutor = Create<PersistReport>(),
+                WhiteListExecutor = Create<WhiteListExecutor>(),
+                ChatTypeRouterExecutor = Create<ChatTypeRouterExecutor>(),
+                SecurityGate = Create<SecurityGate>(),
+                CaseStatusRouterExecutor = Create<CaseStatusRouterExecutor>(),
+                NewCaseExecutor = Create<NewCaseExecutor>()
         };
     }
 
@@ -95,12 +96,13 @@ internal sealed class ExecutorFactory : IExecutorFactory
 /// </summary>
 public sealed class ExecutorCollection
 {
+    public required CaseStatusRouterExecutor CaseStatusRouterExecutor { get; init; }
     public required ChatTypeRouterExecutor ChatTypeRouterExecutor { get; init; }
+    public required NewCaseExecutor NewCaseExecutor { get; set; }
     public required PatternCheckExecutor PatternCheckExecutor { get; init; }
     public required PersistReport PersistReportExecutor { get; init; }
     public required ProvenanceGateExecutor ProvenanceGateExecutor { get; init; }
     public required SafetyExecutor SafetyExecutor { get; init; }
     public required SecurityGate SecurityGate { get; init; }
     public required WhiteListExecutor WhiteListExecutor { get; init; }
-    public required CaseStatusRouterExecutor CaseStatusRouterExecutor { get; init; }
 }

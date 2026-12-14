@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         CaseFlowEngineBuilderExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121306
 
 
 
@@ -74,7 +74,7 @@ public static class CaseFlowEngineBuilderExtensions
         // The gateway is what the workflow's evidence executor resolves; it follows the same
         // short-lived-context convention as the stores rather than capturing a context.
         services.RemoveAll<ICaseDataGateway>();
-        services.AddScoped<ICaseDataGateway, EfCaseDataGateway>();
+        services.AddScoped<ICaseDataGateway, CaseDataGateway>();
 
         // The schema is script-owned, not migration-owned: the host runs this before any store touches
         // the database, so the shape is repaired in place on startup.

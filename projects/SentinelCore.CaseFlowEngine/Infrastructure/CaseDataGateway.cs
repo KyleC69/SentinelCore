@@ -1,3 +1,11 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.CaseFlowEngine
+// File:         CaseDataGateway.cs
+// Author: Kyle L. Crowder
+// Build Num:  121306
+
+
+
 using Microsoft.EntityFrameworkCore;
 
 using SentinelCore.CaseFlowEngine.Contracts;
@@ -10,6 +18,10 @@ using SentinelCore.Contracts.CaseFlow;
 
 namespace SentinelCore.CaseFlowEngine.Infrastructure;
 
+
+
+
+
 /// <summary>
 ///     Entity Framework Core implementation of <see cref="ICaseDataGateway" />.
 /// </summary>
@@ -17,7 +29,7 @@ namespace SentinelCore.CaseFlowEngine.Infrastructure;
 ///     Follows the CFE persistence convention: one short-lived <see cref="SentinelCoreDBContext" />
 ///     per operation taken from the injected factory, never a stored context.
 /// </remarks>
-public sealed class EfCaseDataGateway : ICaseDataGateway
+public sealed class CaseDataGateway : ICaseDataGateway
 {
     private readonly IDbContextFactory<SentinelCoreDBContext> _dbContextFactory;
 
@@ -29,13 +41,13 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCaseDataGateway" /> class.
+    ///     Initializes a new instance of the <see cref="CaseDataGateway" /> class.
     /// </summary>
     /// <param name="dbContextFactory">
     ///     Factory that creates a short-lived <see cref="SentinelCoreDBContext" /> per operation.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
-    public EfCaseDataGateway(IDbContextFactory<SentinelCoreDBContext> dbContextFactory)
+    public CaseDataGateway(IDbContextFactory<SentinelCoreDBContext> dbContextFactory)
     {
         _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
     }
@@ -48,59 +60,31 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
 
 
     /// <summary>
-    ///     Gets the current input snapshot for the specified case.
+    ///     **Append** the operator-facing notes recorded on the specified case.
+    ///     Never replaces existing notes; the new content is appended to the end of the existing notes with a timestamp.
     /// </summary>
     /// <param name="caseId">The case identifier.</param>
+    /// <param name="notes">The new notes content; <see langword="null" /> is stored as empty.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The case input, or <see langword="null" /> when the case does not exist.</returns>
-    public async Task<CaseInput?> GetInputAsync(
-            int caseId,
-            CancellationToken cancellationToken = default)
-    {
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        return await db.CaseEntities
-                .AsNoTracking()
-                .Where(c => c.Id == caseId)
-                .Select(c => new CaseInput(c.Id, c.CaseStatus, c.Notes))
-                .SingleOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Persists the investigation report for the specified case, overwriting any report
-    ///     previously stored on the case.
-    /// </summary>
-    /// <param name="command">The report to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the report has been written.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="command" /> is <see langword="null" />.</exception>
+    /// <returns>A task that completes when the notes have been written.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="caseId" /> is not positive.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the case does not exist.</exception>
-    public async Task UpsertCaseReportAsync(
-            UploadReport command,
-            CancellationToken cancellationToken = default)
+    public async Task UpdateCaseNotesAsync(int caseId, string? notes, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(command);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(command.CaseId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
 
         await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        CaseEntity? caseRecord = await GetCaseRecordAsync(db, command.CaseId, cancellationToken).ConfigureAwait(false);
+        CaseEntity? caseRecord = await GetCaseRecordAsync(db, caseId, cancellationToken).ConfigureAwait(false);
 
-        caseRecord.RawReport = command.Report;
+        caseRecord.Notes += $"{DateTime.Now}: {notes ?? string.Empty}\n";
         caseRecord.UpdatedAt = DateTime.Now;
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+
+
 
 
 
@@ -124,10 +108,7 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the case does not exist or when the referenced evidence belongs to another case.
     /// </exception>
-    public async Task<int> UpsertCaseEvidenceAsync(
-            int caseId,
-            Evidence support,
-            CancellationToken cancellationToken = default)
+    public async Task<int> UpsertCaseEvidenceAsync(int caseId, Evidence support, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
         ArgumentNullException.ThrowIfNull(support);
@@ -144,9 +125,7 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
         // parameter, and a mapped navigation would graft a phantom case into the change graph.
         entity.CaseEntity = null!;
 
-        EvidenceEntity? existing = support.Id > 0
-                ? await db.EvidenceEntities!.SingleOrDefaultAsync(e => e.Id == support.Id, cancellationToken).ConfigureAwait(false)
-                : null;
+        EvidenceEntity? existing = support.Id > 0 ? await db.EvidenceEntities!.SingleOrDefaultAsync(e => e.Id == support.Id, cancellationToken).ConfigureAwait(false) : null;
 
         if (existing is not null)
         {
@@ -179,6 +158,9 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
 
 
 
+
+
+
     /// <summary>
     ///     Attaches the remediation item to the case, or updates the remediation record already on
     ///     the case when the item carries the record identifier of that existing remediation.
@@ -198,10 +180,7 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the case does not exist or when the referenced remediation belongs to another case.
     /// </exception>
-    public async Task<int> UpsertCaseRemediationAsync(
-            int caseId,
-            Remediation support,
-            CancellationToken cancellationToken = default)
+    public async Task<int> UpsertCaseRemediationAsync(int caseId, Remediation support, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
         ArgumentNullException.ThrowIfNull(support);
@@ -215,9 +194,7 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
         RemediationEntity entity = support.ToEntity();
         entity.CaseId = caseId;
 
-        RemediationEntity? existing = support.Id > 0
-                ? await db.RemediationEntities!.SingleOrDefaultAsync(r => r.Id == support.Id, cancellationToken).ConfigureAwait(false)
-                : null;
+        RemediationEntity? existing = support.Id > 0 ? await db.RemediationEntities!.SingleOrDefaultAsync(r => r.Id == support.Id, cancellationToken).ConfigureAwait(false) : null;
 
         if (existing is not null)
         {
@@ -251,31 +228,35 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
 
 
 
+
+
+
     /// <summary>
-    ///     Replaces the operator-facing notes recorded on the specified case.
+    ///     Persists the investigation report for the specified case, overwriting any report
+    ///     previously stored on the case.
     /// </summary>
-    /// <param name="caseId">The case identifier.</param>
-    /// <param name="notes">The new notes content; <see langword="null" /> is stored as empty.</param>
+    /// <param name="command">The report to persist.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the notes have been written.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="caseId" /> is not positive.</exception>
+    /// <returns>A task that completes when the report has been written.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="command" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the case does not exist.</exception>
-    public async Task UpdateCaseNotesAsync(
-            int caseId,
-            string? notes,
-            CancellationToken cancellationToken = default)
+    public async Task UpsertCaseReportAsync(UploadReport command, CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(command.CaseId);
 
         await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        CaseEntity? caseRecord = await GetCaseRecordAsync(db, caseId, cancellationToken).ConfigureAwait(false);
+        CaseEntity? caseRecord = await GetCaseRecordAsync(db, command.CaseId, cancellationToken).ConfigureAwait(false);
 
-        caseRecord.Notes = notes ?? string.Empty;
+        caseRecord.RawReport = command.Report;
         caseRecord.UpdatedAt = DateTime.Now;
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+
+
 
 
 
@@ -289,16 +270,10 @@ public sealed class EfCaseDataGateway : ICaseDataGateway
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The tracked case entity.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the case does not exist.</exception>
-    private static async Task<CaseEntity> GetCaseRecordAsync(
-            SentinelCoreDBContext db,
-            int caseId,
-            CancellationToken cancellationToken)
+    private static async Task<CaseEntity> GetCaseRecordAsync(SentinelCoreDBContext db, int caseId, CancellationToken cancellationToken)
     {
-        CaseEntity? caseRecord = await db.CaseEntities!
-                .FirstOrDefaultAsync(c => c.Id == caseId, cancellationToken)
-                .ConfigureAwait(false);
+        CaseEntity? caseRecord = await db.CaseEntities!.FirstOrDefaultAsync(c => c.Id == caseId, cancellationToken).ConfigureAwait(false);
 
         return caseRecord ?? throw new InvalidOperationException($"Case '{caseId}' not found.");
     }
 }
-
