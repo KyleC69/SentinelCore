@@ -1,8 +1,9 @@
-# MCP Server Registry Design
+# MCP Server Registry Component
 
-## Purpose
+**Class:** Reference
+**Status:** Current behavior
 
-The MCP registry manages external tool providers independently from agent assignment. A server definition says how to connect and how to identify a server. It never says which agent receives its tools.
+This document describes how the MCP server registry is implemented today. It is not authority for intent (see [MCP Server Registry Design](McpServerRegistryComponent-Design.md)) or for invariants (see [MCP Server Registry Protocol](McpServerRegistry-Protocol.md)).
 
 ## Components
 
@@ -53,14 +54,14 @@ Registry mutations are transactional at the in-memory boundary:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Stopped: loaded / registered
-    Stopped --> Starting
-    Error --> Starting
-    Starting --> Connected: initialize + list tools
-    Starting --> Error: start/list timeout or failure
-    Starting --> Stopped: caller cancellation
-    Connected --> Stopped: StopAsync
-    Connected --> [*]: registry disposal
+	[*] --> Stopped: loaded / registered
+	Stopped --> Starting
+	Error --> Starting
+	Starting --> Connected: initialize + list tools
+	Starting --> Error: start/list timeout or failure
+	Starting --> Stopped: caller cancellation
+	Connected --> Stopped: StopAsync
+	Connected --> [*]: registry disposal
 ```
 
 Start performs the MCP initialization handshake and lists tools within bounded time:
@@ -86,7 +87,7 @@ The WPF host:
 
 Only connected servers contribute tools. `SentinelAgentFactory` combines those live tools with local in-process tools, validates the naming scheme, and binds the resulting selection to an agent at construction time.
 
-The registry does not push tools into already-built agents. Rebuilding/refresing the agent after a server or tool change is required.
+The registry does not push tools into already-built agents. Rebuilding/refreshing the agent after a server or tool change is required.
 
 ## Failure policy
 
@@ -107,4 +108,3 @@ The registry does not push tools into already-built agents. Rebuilding/refresing
 - refresh after registry events.
 
 The server page is a lifecycle/configuration view, not a per-agent authorization view. Tool authorization is implemented through presets and call-site `AgentToolSelection`.
-

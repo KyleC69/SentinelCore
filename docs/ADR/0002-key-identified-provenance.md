@@ -1,51 +1,33 @@
 # ADR-0002: Key-identified provenance
 
-- **Status:** Accepted
+- **Status:** WITHDRAWN
 - **Date:** 2026-12-13
-- **Refactor:** fan-in inlet and per-source key custody
+- **Withdrawn:** 2026-12-14
+- **Area:** provenance and the signing key
 
 ## Context
 
-Provenance signs every inbound message with one host-held HMAC key (`SENTINEL_KEY`). That is sufficient while the operator UI is the only entry point. It stops being sufficient the moment an **Inlet** admits authorized automated systems:
-
-1. **Key custody becomes shared.** Every sender holding the one key can stamp any registered `SourceId`, so the signature proves "someone with the key" rather than "this source". Mutual impersonation is possible by construction.
-2. **Rotation is a redeploy.** There is no way to introduce or retire a key without invalidating every message in flight, and no way to revoke a single compromised sender.
-3. **`MessageProvenance` is `(SourceId, SourceType)` only.** Nothing identifies the key that signed, so a rejection cannot be attributed to a caller.
-4. **Replay detection is keyed by nonce alone.** With several key holders, one source's nonce can collide with — and thereby reject — another source's legitimate message.
-5. **The source registry is compile-time.** Adding an automated source is a build, not an operation.
+While designing a fan-in Inlet for authorized automated systems, the question was raised whether a single shared signing key is sufficient once more than one system can submit signals. A proposal followed to add a key identifier to the signature stamp, a second payload shape carrying that identifier, and a key registry supporting rotation and revocation.
 
 ## Decision
 
-**The signature stamp carries an optional key identifier, and the identifier is inside the signed payload.**
+None. The proposal was withdrawn before it became the intended design.
 
-- `MessageSignature` gains a trailing optional `KeyId`. Stamps without it are legacy (v1) stamps; stamps with it are keyed (v2) stamps.
-- The payload shape is derivable from the stamp: no identifier means the v1 payload; an identifier means the v2 payload, which begins with a `v2` marker followed by the identifier and then the existing fields. A later field can therefore be added without ambiguity.
-- Because the identifier is signed, an attacker cannot select which key validates a message.
-- `ISentinelKeyRegistry` extends the existing key provider: it supplies the default key for legacy stamps, resolves key material by identifier, names the active signing identifier, and reports revocation. `EnvironmentSentinelKeyRegistry` reads `SENTINEL_KEY` (unchanged default), `SENTINEL_KEYS` (JSON identifier-to-secret map), `SENTINEL_SIGNING_KEY_ID` (active signing identifier), and `SENTINEL_REVOKED_KEY_IDS` (revocation list).
-- Configuration is validated at construction, so a malformed map fails when the module is resolved rather than degrading validation.
-- Rotation: move the signing identifier to the new key while the previous identifier remains for verification; drop the previous identifier once its stamps have aged past the tolerance. Revocation: remove or list the identifier, and every message signed with it fails closed. Both apply at the next process start, because key configuration is read once at construction — the posture the module already takes for the default key.
-- Replay detection is scoped by `(SourceId, nonce)`.
-- New rejection classes: `UnknownKey` and `KeyRevoked`. Both quarantine, and a quarantined record carries the presented identifier.
-- The key identifier selects key material **only**. It never confers a trust tier, a source, a verdict, or a policy bypass.
+## Withdrawal rationale
+
+1. **The signing key is created at install and is not code.** It is an install-time artifact held by the host. Treating it as a registry entry inverted where it comes from.
+2. **The trust decision is already a composition**, and a key registry is not part of it. A message is accepted when the claimed source is registered *for this host*, the claimed source matches the registry entry, and the message verifies against the host key. Adding a fourth concept did not strengthen that; it obscured it.
+3. **Rotation and revocation were the only genuine benefits**, and neither is a current requirement. Introducing a second payload shape to obtain them put a frozen security contract at risk for no present gain.
+4. **The payload is a frozen contract.** Every queued, retried, and quarantined message re-verifies against it. A proposal that alters it must be justified by a requirement, not by an anticipated one.
 
 ## Consequences
 
-**Positive**
-
-- Provenance can distinguish sources under separate secrets, which is the precondition for admitting automated systems.
-- Rotation and revocation are operations rather than deployments: they need no code change and no rebuild, though they take effect at the next process start.
-- A rejection names the key that presented it, which makes quarantine records attributable.
-- Legacy stamps keep verifying, so migration loses no queued or quarantined work — provided the default key stays configured until no legacy stamp can still arrive.
-
-**Negative / accepted**
-
-- Two payload shapes must be maintained for the migration window. The v1 shape is frozen; only the v2 shape may grow.
-- An unsupported future version surfaces as `InvalidSignature` rather than its own failure class, because the version is derived from the stamp and there is nothing to report separately today. A distinct failure becomes meaningful only when the stamp itself carries a version field.
-- Replay detection remains process-local. Scoping by source removes accidental cross-source collisions but does not make the cache span processes; that remains a separate requirement.
-- Revocation is not hot: a running process keeps the configuration it read at construction until it restarts. The default-key model already had this property, and hot reload would add a new attack surface.
-- **A key is not yet bound to a source.** Any registered identifier verifies any registered source pair, so separate secrets distinguish *who signed* but do not yet prevent one key holder from claiming another source. Binding keys to sources arrives with the source-registry change; until then the separation is accountability, not isolation.
-- A key map in an environment variable is a deployment secret surface. Key material must never be logged, and the process environment is trusted at the same level as the host key is today.
+- The signing key remains a single install-created environment value, read once per process.
+- The signature stamp carries timestamp, nonce, and signature, and nothing else.
+- There is one canonical payload and one payload shape.
+- The **Source Registry** remains the only registry, and it registers **Signal Sources**, not keys.
+- If per-source keys, key rotation, or key revocation become real requirements, this record is the place that requirement starts from — together with the migration plan a payload change would demand.
 
 ## Verification
 
-The behavior is expressed through the security contract: a keyed stamp verifies only under its own identifier, tampering with the identifier invalidates the signature, a legacy stamp still verifies during migration, an unknown identifier and a revoked identifier are distinct quarantine reasons, and a nonce consumed for one source does not reject another source's message.
+Not applicable. No implementation of this decision was retained.

@@ -232,16 +232,12 @@ _Avoid_: policy, control
 None / low / medium / high / critical — the weight of a **Safety Rule** violation; high and critical block. Distinct from **Signal Severity**.
 
 **Provenance**:
-The cryptographic identity attached to every inbound message: a registered source, an optional key identifier, signature, timestamp, and nonce, verified fail-closed at entry and re-checked at the model boundary. Stamps detect tampering and replay.
+The cryptographic identity attached to every inbound message: a registered source, signature, timestamp, and nonce, verified fail-closed at entry and re-checked at the model boundary. Stamps detect tampering and replay.
 _Avoid_: watermark, metadata
 
 **Source Registry**:
-The fixed set of sources a **Provenance** stamp may claim; anything outside it is unknown and fails closed. The **Inlet** design proposes replacing this fixed set with a registry that has an operational lifecycle.
-_Avoid_: allowlist (that is the **Signal Whitelist**)
-
-**Key Registry**:
-The configuration that supplies the default host signing key and resolves key material by identifier. It exists so a sender can be given its own key, rotated, and revoked without a code change; the identifier selects key material only, never a trust tier or a verdict.
-_Avoid_: keystore, secret store
+The registered set of **Signal Sources** a **Provenance** stamp may claim — the sources permitted to feed signals to a particular host. Anything outside it is unknown and fails closed. It is the only registry in the platform; the install-time signing key is not registered, resolved, or looked up through one.
+_Avoid_: allowlist (that is the **Signal Whitelist**), key registry
 
 **Replay Detection**:
 Recognising a message re-presented with an already-consumed nonce for the same source; a replayed message is treated as tampered and **Quarantined**.

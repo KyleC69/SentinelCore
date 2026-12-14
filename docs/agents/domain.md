@@ -42,7 +42,7 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 
 This repo is **single-context**: a root `GLOSSARY.md` defines the canonical domain language (Signals, Cases, the Investigation Team, safety vocabulary). There is no `GLOSSARY-MAP.md` and no per-context glossary.
 
-ADRs live in **`docs/ADR/`** (uppercase, to match the PascalCase naming used by every other file in `docs/`). Each record is read on its own status: `0001-explicit-executor-egress.md` is **REJECTED-REVOKED** (2026-12-05), so read it as history only and never cite it as active architectural authority, while `0002-key-identified-provenance.md` is **Accepted**. Accepted decisions get recorded here by `/domain-modeling` when they are actually made; do not invent decision records to fill the directory.
+ADRs live in **`docs/ADR/`** (uppercase, to match the PascalCase naming used by every other file in `docs/`). Each record is read by its own status: a rejected or withdrawn record is history only and is never cited as active architectural authority, while an accepted record is. Accepted decisions get recorded here by `/domain-modeling` when they are actually made; do not invent decision records to fill the directory.
 
 The detailed design references are the component documents under `docs/` (for example `SolutionArchitecture.md`, `SafetyEngineComponent.md`). **`docs/Documentation-Manifest.md`** is the index and authority register for them: it lists every design document, its scope, and the evidence convention (implementation is the authority for current behavior; a TODO or pass-through executor is not a completed feature). Read it before citing a component document as authoritative.
 

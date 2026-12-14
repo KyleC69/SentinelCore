@@ -219,7 +219,7 @@ Full setup, dependency-injection wiring, model tier configuration, MCP server re
 | [docs/SolutionArchitecture.md](docs/SolutionArchitecture.md) | Full architecture overview |
 | [docs/OrchestrationComponent.md](docs/OrchestrationComponent.md) | Orchestration layer details |
 | [docs/CaseFlowEngineComponent.md](docs/CaseFlowEngineComponent.md) | Case lifecycle and state machine |
-| [docs/SafetyEngineComponent.md](docs/SafetyEngineComponent.md) | Safety engine details |
+| [docs/SafetyEngineComponent-Design.md](docs/SafetyEngineComponent-Design.md) | Safety engine details |
 | [docs/SecurityComponent.md](docs/SecurityComponent.md) | Provenance and quarantine |
 | [docs/McpServerRegistryComponent.md](docs/McpServerRegistryComponent.md) | MCP server registry |
 | [docs/MemoryLayerComponent.md](docs/MemoryLayerComponent.md) | Pattern memory |

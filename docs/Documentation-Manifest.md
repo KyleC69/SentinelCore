@@ -1,45 +1,99 @@
 # SentinelCore Design Documentation
 
-These documents describe the application that is present in this repository. They distinguish implemented behavior from extension seams and known stubs.
+This manifest is the **index and authority register** for the repository's documentation. It states the authority order, the naming that makes each document's authority identifiable, and the evidence convention that decides which source wins when two disagree.
 
-This manifest is the **index and authority register** for the design documentation: it lists every design document, states its scope, and carries the evidence convention that decides which source wins when documents and code disagree.
+## Authority order
+
+```
+Design (Intent)
+		|
+	  ADRs
+		|
+	  Code
+		|
+	  Tests
+```
+
+| Level | Answers | Authoritative for | Not authoritative for |
+| --- | --- | --- | --- |
+| Design | Why does this exist? | Purpose, objectives, philosophy, success criteria, non-functional requirements, constraints, long-term direction | Current behaviour, execution detail, protocol semantics, verified behaviour |
+| ADR | How was that intent realized structurally? | Ownership boundaries, responsibility, patterns, technology choices, approved approaches | Runtime behaviour, implementation correctness |
+| Protocol | What must always be true? | Message flow, ownership transfer, lifecycle rules, state transitions, integration contracts, safety guarantees | How the invariant is achieved |
+| Code | What does the system do? | Runtime behaviour and current functionality | Whether that behaviour is correct or intended |
+| Tests | What is verified? | Behaviour that is actually protected against regression | Intent, architecture, or anything above it |
+| Notes | What was observed? | Historical context, investigation findings, reasoning | Any of the above |
+
+Authority flows downward. Verification flows upward. When code conflicts with design, ADR, or protocol, that is drift to be reported, not a change to be made.
+
+## Naming identifies authority
+
+| Suffix | Class | Contains |
+| --- | --- | --- |
+| `-Design.md` | Design | Intent only. No type names, schemas, settings, code, or file paths. |
+| `-Protocol.md` | Protocol | Invariants only. No type names, schemas, settings, code, or file paths. |
+| `-Notes.md` | Notes | Lowest authority. Observations and captured reasoning. |
+| `NNNN-title.md` under `ADR/` | ADR | The decision record, with its status. |
+| `*Component.md`, `GettingStarted.md`, and other operational documents | Reference | Permitted to describe current behaviour and implementation. Lower authority than Design and Protocol. |
+
+A document whose name carries no authority suffix makes no authority claim. Renaming a document changes its authority, so names are not changed casually.
 
 ## Start here
 
-- [Solution Architecture](SolutionArchitecture.md) - system boundaries, dependency direction, runtime topology, and principal data flows.
-- [Getting Started](GettingStarted.md) - host prerequisites, required environment variables, persistence, model configuration, and MCP startup.
-- [Project Terminology](ProjectTerminology.md) - the compact design vocabulary; the canonical glossary is [`GLOSSARY.md`](../GLOSSARY.md).
+- [Solution Architecture](SolutionArchitecture.md) — system boundaries, dependency direction, runtime topology, and principal data flows.
+- [Getting Started](GettingStarted.md) — host prerequisites, required environment variables, persistence, model configuration, and MCP startup.
+- [Project Terminology](ProjectTerminology.md) — the compact design vocabulary; the canonical glossary is [`GLOSSARY.md`](../GLOSSARY.md).
 
-## Component designs
+## Design
 
 | Document | Scope |
 | --- | --- |
+| [Case Flow Engine](CaseFlowEngineComponent-Design.md) | Case lifecycle ownership, state transitions, persistence, and evidence ownership |
+| [Safety Engine](SafetyEngineComponent-Design.md) | Why the platform screens inbound input, and what it refuses to trade away to do it |
+| [Fan-In Inlet](FanInInlet-Design.md) | Admitting authorized automated systems without becoming a second pipeline — design only |
+| [Operator Attention](OperatorAttention-Design.md) | Making a case that needs a human reach that human, accountably — design only |
+| [Retry and Freeze](RetryAndFreeze-Design.md) | Retrying a cleared signal without losing the evidence it replaced — design only |
+| [MCP Server Registry](McpServerRegistryComponent-Design.md) | MCP definitions, transports, lifecycle, and persistence ownership |
+
+## Protocol
+
+| Document | Scope |
+| --- | --- |
+| [Safety Engine](SafetyEngine-Protocol.md) | Screening, verdict, routing, failure, and recording invariants |
+| [Case Flow Engine](CaseFlowEngine-Protocol.md) | Ownership, transition, integrity, persistence, and UI invariants |
+| [MCP Server Registry](McpServerRegistry-Protocol.md) | Separation, lifecycle, failure, persistence, and agent-binding invariants |
+| [Fan-In Inlet](FanInInlet-Protocol.md) | Admission, pipeline, authority, capacity, and operational invariants — design only |
+| [Operator Attention](OperatorAttention-Protocol.md) | Urgency, acknowledgement, snooze, discovery, and presentation invariants — design only |
+| [Retry and Freeze](RetryAndFreeze-Protocol.md) | Re-entry, lifecycle, preservation, record, and dispatch invariants — design only |
+
+## Reference
+
+| Document | Scope |
+| --- | --- |
+| [Security](SecurityComponent.md) | Message stamps, signing key, canonical payload, validation sequence, replay protection, and quarantine |
+| [Case Flow Engine](CaseFlowEngineComponent.md) | Namespaces, databases, aggregate, lifecycle implementation, persistence model, and current limits |
+| [MCP Server Registry](McpServerRegistryComponent.md) | Components, transports, definition persistence, lifecycle implementation, startup, and failure policy |
 | [Orchestration](OrchestrationComponent.md) | MAF workflows, agents, routing graph, sessions, events, and timeouts |
-| [Case Flow Engine](CaseFlowEngineComponent.md) | Case aggregate, state transitions, persistence, evidence, and whitelist storage |
-| [Safety Engine](SafetyEngineComponent.md) | Rule evaluation, routing verdicts, and current review-path behavior |
-| [Security](SecurityComponent.md) | Message stamps, key-identified provenance, HMAC validation, replay protection, and quarantine |
-| [Fan-In Inlet](FanInInletComponent.md) | Admission boundary for authorized automated systems: identity, source policy, correlation, quota, and headless operation |
-| [Operator Attention](OperatorAttentionComponent.md) | Attention Items, disposition, snooze budgets, the Hot Sheet, reconciliation, and presentation policy |
-| [Retry and Freeze](RetryAndFreezeComponent.md) | Re-entry at the pipeline head, new Case per retry, freeze-and-succeed lineage, audit record, and work queue |
-| [MCP Server Registry](McpServerRegistryComponent.md) | MCP definitions, transports, lifecycle, persistence, and tool cache |
 | [Memory Layer](MemoryLayerComponent.md) | In-memory RAG, pattern memory, and whitelist embeddings |
-| [Tooling](ToolingComponent.md) | Local/MCP tool catalog, groups, selection, and agent presets |
+| [Tooling](ToolingComponent.md) | Local and MCP tool catalog, groups, selection, and agent presets |
+| [Repository Layout](repository-layout.md) | Where things live, and what is outside version control |
 
-## Design records
+## Notes
+
+Lowest authority. Captured reasoning and observations, not decisions. Only committed notes are indexed; uncommitted working files are outside the register.
 
 | Document | Scope |
 | --- | --- |
-| [Executor egress contract](design/executor-egress-contract.md) | Frozen executor egress protocol, classification contracts, and verification requirements |
-
-## Evidence convention
-
-Each component document identifies the source types that establish the design. When implementation and product wording differ, the implementation is the authority for current behavior. A TODO or pass-through executor is not treated as a completed feature.
+| [Input Guard Rail](InputGuardRail.md) | Working notes and diagram fragments for input screening |
 
 ## ADRs
 
-Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`.
+Architecture decision records live in `docs/ADR/`, numbered `NNNN-title.md`, and are read individually by status.
 
-| Record | Decision |
-| --- | --- |
-| [0001](ADR/0001-explicit-executor-egress.md) | Explicit executor egress (REJECTED-REVOKED; history only) |
-| [0002](ADR/0002-key-identified-provenance.md) | Key identifier in the signed payload, key registry, rotation, revocation, and Source-scoped replay |
+| Record | Status | Decision |
+| --- | --- | --- |
+| [0001](ADR/0001-explicit-executor-egress.md) | REJECTED-REVOKED | Explicit executor egress — history only |
+| [0002](ADR/0002-key-identified-provenance.md) | WITHDRAWN | Key-identified provenance — withdrawn before acceptance |
+
+## Evidence convention
+
+Design and Protocol documents are authoritative for intent and invariants respectively; they are not evidence of current behaviour. Code is the authority for what the system does today, and tests are the authority for what is protected. A TODO, a pass-through executor, or an unimplemented design is never treated as a completed feature.
