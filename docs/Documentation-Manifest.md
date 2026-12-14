@@ -17,7 +17,10 @@ This manifest is the **index and authority register** for the design documentati
 | [Orchestration](OrchestrationComponent.md) | MAF workflows, agents, routing graph, sessions, events, and timeouts |
 | [Case Flow Engine](CaseFlowEngineComponent.md) | Case aggregate, state transitions, persistence, evidence, and whitelist storage |
 | [Safety Engine](SafetyEngineComponent.md) | Rule evaluation, routing verdicts, and current review-path behavior |
-| [Security](SecurityComponent.md) | Message stamps, HMAC validation, replay protection, and quarantine |
+| [Security](SecurityComponent.md) | Message stamps, key-identified provenance, HMAC validation, replay protection, and quarantine |
+| [Fan-In Inlet](FanInInletComponent.md) | Admission boundary for authorized automated systems: identity, source policy, correlation, quota, and headless operation |
+| [Operator Attention](OperatorAttentionComponent.md) | Attention Items, disposition, snooze budgets, the Hot Sheet, reconciliation, and presentation policy |
+| [Retry and Freeze](RetryAndFreezeComponent.md) | Re-entry at the pipeline head, new Case per retry, freeze-and-succeed lineage, audit record, and work queue |
 | [MCP Server Registry](McpServerRegistryComponent.md) | MCP definitions, transports, lifecycle, persistence, and tool cache |
 | [Memory Layer](MemoryLayerComponent.md) | In-memory RAG, pattern memory, and whitelist embeddings |
 | [Tooling](ToolingComponent.md) | Local/MCP tool catalog, groups, selection, and agent presets |
@@ -35,3 +38,8 @@ Each component document identifies the source types that establish the design. W
 ## ADRs
 
 Architecture decision records live in `docs/ADR/` (uppercase), numbered `NNNN-title.md`.
+
+| Record | Decision |
+| --- | --- |
+| [0001](ADR/0001-explicit-executor-egress.md) | Explicit executor egress (REJECTED-REVOKED; history only) |
+| [0002](ADR/0002-key-identified-provenance.md) | Key identifier in the signed payload, key registry, rotation, revocation, and Source-scoped replay |

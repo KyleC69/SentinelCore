@@ -77,7 +77,21 @@ public enum ProvenanceFailure
     KeyUnavailable,
 
     /// <summary>Validation itself threw; the message is quarantined as a precaution.</summary>
-    InternalError
+    InternalError,
+
+    /// <summary>
+    ///     The signature stamp names a key identifier that is not present in the key registry,
+    ///     so the message cannot be verified. Appended after <see cref="InternalError" /> so
+    ///     existing persisted quarantine records keep their numeric reason values.
+    /// </summary>
+    UnknownKey,
+
+    /// <summary>
+    ///     The signature stamp names a key identifier that has been revoked, so the message
+    ///     cannot be verified. Appended after <see cref="InternalError" /> so existing
+    ///     persisted quarantine records keep their numeric reason values.
+    /// </summary>
+    KeyRevoked
 
 }
 

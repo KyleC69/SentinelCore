@@ -29,11 +29,17 @@ namespace SentinelCore.Security;
 ///     HMAC-SHA256 based message security service. The provenance stamp defines only
 ///     the source of the message (a SourceId/SourceType pair, verified against the
 ///     fixed <see cref="SentinelSources" /> registry); the signature is a separate
-///     stamp on the message. The canonical payload signed for every message is: source
-///     id, source type, RFC 3339 timestamp, nonce, chat role, and message text, joined
-///     with newline separators. Signatures are compared using
+///     stamp on the message. Signatures are compared using
 ///     <see cref="CryptographicOperations.FixedTimeEquals" />.
 /// </summary>
+/// <remarks>
+///     Two payload shapes are accepted and produced. A legacy (v1) stamp carries no key
+///     identifier and signs source id, source type, RFC 3339 timestamp, nonce, chat role,
+///     and message text. A keyed (v2) stamp prepends a version marker and the key
+///     identifier to the same fields, so the identifier that selects the verification key
+///     is itself signed and cannot be chosen by an attacker. Both shapes are joined with
+///     newline separators.
+/// </remarks>
 /// <remarks>
 ///     Validation is fail-closed at every step: missing or malformed stamps, source
 ///     pairs not present in the fixed registry, unavailable keys, expired timestamps,
@@ -43,12 +49,13 @@ namespace SentinelCore.Security;
 public sealed class SentinelSecurityService : ISentinelSecurityService
 {
 
-    // Consumed nonces mapped to the stamp timestamp of first validation. Entries are
-    // pruned once the cache exceeds MaxReplayCacheSize and fall outside twice the
+    // Consumed (source, nonce) pairs mapped to the stamp timestamp of first validation.
+    // Scoping by source keeps one source's nonce from invalidating another source's message.
+    // Entries are pruned once the cache exceeds MaxReplayCacheSize and fall outside twice the
     // timestamp tolerance window.
     private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedNonces = new(StringComparer.Ordinal);
 
-    private readonly ISentinelKeyProvider _keyProvider;
+    private readonly ISentinelKeyRegistry _keyRegistry;
     private readonly SentinelSecurityOptions _options;
     private readonly TimeProvider _timeProvider;
 
@@ -65,17 +72,20 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     ///     Initializes the service and validates configuration invariants so
     ///     misconfiguration fails at startup rather than degrading validation at runtime.
     /// </summary>
-    /// <param name="keyProvider">The process boundary that supplies the shared signing key.</param>
+    /// <param name="keyRegistry">
+    ///     The process boundary that supplies the default host key and resolves key material by
+    ///     identifier.
+    /// </param>
     /// <param name="options">Optional configuration; defaults are used when <c>null</c>.</param>
     /// <param name="timeProvider">Optional clock; the system clock is used when <c>null</c>. Injected for testability.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="keyProvider" /> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="keyRegistry" /> is <c>null</c>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when the options violate the module invariants (non-positive
     ///     timestamp tolerance, replay cache size below one).
     /// </exception>
-    public SentinelSecurityService(ISentinelKeyProvider keyProvider, SentinelSecurityOptions? options = null, TimeProvider? timeProvider = null)
+    public SentinelSecurityService(ISentinelKeyRegistry keyRegistry, SentinelSecurityOptions? options = null, TimeProvider? timeProvider = null)
     {
-        _keyProvider = keyProvider ?? throw new ArgumentNullException(nameof(keyProvider));
+        _keyRegistry = keyRegistry ?? throw new ArgumentNullException(nameof(keyRegistry));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _options = options ?? new SentinelSecurityOptions();
         ValidateOptions(_options);
@@ -136,16 +146,16 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
             return integrity;
         }
 
-        // Fail-closed: a signature stamp removed between the integrity check and
-        // this read is a malformed message, not an internal error.
-        if (message.GetSignature() is not MessageSignature signature)
+        // Fail-closed: a stamp removed between the integrity check and this read is a
+        // malformed message, not an internal error.
+        if (message.GetProvenance() is not MessageProvenance provenance || message.GetSignature() is not MessageSignature signature)
         {
-            return ProvenanceValidationResult.Failed(ProvenanceFailure.MalformedProvenance, "The signature stamp was removed between integrity checks.");
+            return ProvenanceValidationResult.Failed(ProvenanceFailure.MalformedProvenance, "A security stamp was removed between integrity checks.");
         }
 
-        if (!_consumedNonces.TryAdd(signature.Nonce, signature.TimestampUtc))
+        if (!_consumedNonces.TryAdd(BuildReplayKey(provenance.SourceId, signature.Nonce), signature.TimestampUtc))
         {
-            return ProvenanceValidationResult.Failed(ProvenanceFailure.ReplayDetected, "The message nonce was already consumed by an earlier validation.");
+            return ProvenanceValidationResult.Failed(ProvenanceFailure.ReplayDetected, $"The message nonce for source '{provenance.SourceId}' was already consumed by an earlier validation.");
         }
 
         PruneConsumedNonces();
@@ -175,9 +185,21 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
 
 
     /// <summary>
-    ///     Builds the canonical payload: the provenance source pair, RFC 3339 timestamp,
-    ///     nonce, chat role, and message text joined with newline separators. Exposed
-    ///     internally so tests can verify the signed payload contract.
+    ///     The version marker carried by a keyed payload. Its presence makes the payload
+    ///     self-describing, so a future field can be added without ambiguity.
+    /// </summary>
+    private const string KeyedPayloadVersion = "v2";
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Builds the legacy (v1) canonical payload: the provenance source pair, RFC 3339
+    ///     timestamp, nonce, chat role, and message text joined with newline separators.
+    ///     Exposed internally so tests can verify the signed payload contract.
     /// </summary>
     /// <param name="sourceId">The registered source identifier.</param>
     /// <param name="sourceType">The registered source type.</param>
@@ -188,6 +210,28 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     /// <returns>The canonical payload string.</returns>
     internal static string BuildCanonicalPayload(Guid sourceId, SourceType sourceType, DateTimeOffset timestampUtc, string nonce, string role, string text) =>
             string.Join("\n", sourceId.ToString("D"), sourceType.ToString(), timestampUtc.ToString("O", CultureInfo.InvariantCulture), nonce, role, text);
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Builds the keyed (v2) canonical payload. The version marker and the key identifier
+    ///     are signed with the message, so the identifier that selects key material cannot be
+    ///     altered without invalidating the signature.
+    /// </summary>
+    /// <param name="keyId">The registered key identifier that signs the message.</param>
+    /// <param name="sourceId">The registered source identifier.</param>
+    /// <param name="sourceType">The registered source type.</param>
+    /// <param name="timestampUtc">The stamp timestamp.</param>
+    /// <param name="nonce">The per-message nonce.</param>
+    /// <param name="role">The chat role of the message.</param>
+    /// <param name="text">The message text.</param>
+    /// <returns>The canonical payload string.</returns>
+    internal static string BuildKeyedCanonicalPayload(string keyId, Guid sourceId, SourceType sourceType, DateTimeOffset timestampUtc, string nonce, string role, string text) =>
+            string.Join("\n", KeyedPayloadVersion, keyId, sourceId.ToString("D"), sourceType.ToString(), timestampUtc.ToString("O", CultureInfo.InvariantCulture), nonce, role, text);
 
 
 
@@ -223,10 +267,13 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
             return ProvenanceValidationResult.Failed(ProvenanceFailure.MalformedProvenance, "The security stamps are missing required fields.");
         }
 
-        if (!_keyProvider.TryGetKey(out string key) || string.IsNullOrWhiteSpace(key))
+        KeyResolution resolution = ResolveVerificationKey(signature);
+        if (resolution.Failure is not null)
         {
-            return ProvenanceValidationResult.Failed(ProvenanceFailure.KeyUnavailable, "The signing key is unavailable; validation fails closed.");
+            return resolution.Failure;
         }
+
+        string key = resolution.Key;
 
         if (ResolveRegisteredSource(provenance) is null)
         {
@@ -239,7 +286,10 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
             return ProvenanceValidationResult.Failed(ProvenanceFailure.ExpiredTimestamp, $"The stamp age ({age}) falls outside the tolerated window ({_options.TimestampTolerance}).");
         }
 
-        string expected = ComputeSignature(provenance.SourceId, provenance.SourceType, signature.TimestampUtc, signature.Nonce, GetRole(message), GetText(message), key);
+        string expected = signature.KeyId is null
+                ? ComputeSignature(provenance.SourceId, provenance.SourceType, signature.TimestampUtc, signature.Nonce, GetRole(message), GetText(message), key)
+                : ComputeKeyedSignature(signature.KeyId, provenance.SourceId, provenance.SourceType, signature.TimestampUtc, signature.Nonce, GetRole(message), GetText(message), key);
+
         return !FixedTimeEqualsBase64(signature.Signature, expected) ? ProvenanceValidationResult.Failed(ProvenanceFailure.InvalidSignature, "The HMAC signature does not match the message contents.") : ProvenanceValidationResult.Success();
 
     }
@@ -260,11 +310,36 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     /// <param name="nonce">The per-message nonce.</param>
     /// <param name="role">The chat role of the message.</param>
     /// <param name="text">The message text.</param>
-    /// <param name="key">The shared signing key.</param>
+    /// <param name="key">The signing key.</param>
     /// <returns>The Base64-encoded signature.</returns>
     private static string ComputeSignature(Guid sourceId, SourceType sourceType, DateTimeOffset timestampUtc, string nonce, string role, string text, string key)
     {
         string canonical = BuildCanonicalPayload(sourceId, sourceType, timestampUtc, nonce, role, text);
+
+        return Convert.ToBase64String(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(canonical)));
+    }
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Computes the HMAC-SHA256 signature over the keyed (v2) canonical payload.
+    /// </summary>
+    /// <param name="keyId">The registered key identifier that signs the message.</param>
+    /// <param name="sourceId">The registered source identifier.</param>
+    /// <param name="sourceType">The registered source type.</param>
+    /// <param name="timestampUtc">The stamp timestamp.</param>
+    /// <param name="nonce">The per-message nonce.</param>
+    /// <param name="role">The chat role of the message.</param>
+    /// <param name="text">The message text.</param>
+    /// <param name="key">The signing key.</param>
+    /// <returns>The Base64-encoded signature.</returns>
+    private static string ComputeKeyedSignature(string keyId, Guid sourceId, SourceType sourceType, DateTimeOffset timestampUtc, string nonce, string role, string text, string key)
+    {
+        string canonical = BuildKeyedCanonicalPayload(keyId, sourceId, sourceType, timestampUtc, nonce, role, text);
 
         return Convert.ToBase64String(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(canonical)));
     }
@@ -289,8 +364,16 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
     internal (MessageProvenance Provenance, MessageSignature Signature) CreateStamps(ChatMessage message, Guid sourceId, SourceType sourceType, DateTimeOffset timestampUtc)
     {
         string nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(NonceByteCount));
-        string signature = ComputeSignature(sourceId, sourceType, timestampUtc, nonce, GetRole(message), GetText(message), GetKeyOrThrow());
-        return (new(sourceId, sourceType), new(timestampUtc, nonce, signature));
+        string? keyId = _keyRegistry.ActiveSigningKeyId;
+
+        if (keyId is null)
+        {
+            string legacySignature = ComputeSignature(sourceId, sourceType, timestampUtc, nonce, GetRole(message), GetText(message), GetDefaultKeyOrThrow());
+            return (new(sourceId, sourceType), new(timestampUtc, nonce, legacySignature));
+        }
+
+        string keyedSignature = ComputeKeyedSignature(keyId, sourceId, sourceType, timestampUtc, nonce, GetRole(message), GetText(message), GetKeyOrThrow(keyId));
+        return (new(sourceId, sourceType), new(timestampUtc, nonce, keyedSignature, keyId));
     }
 
 
@@ -332,15 +415,97 @@ public sealed class SentinelSecurityService : ISentinelSecurityService
 
 
     /// <summary>
-    ///     Gets the signing key or throws when unavailable. Stamping cannot proceed
+    ///     The outcome of resolving the key material for a stamp.
+    /// </summary>
+    /// <param name="Key">The resolved key material, or an empty string when resolution failed.</param>
+    /// <param name="Failure">The failure to return, or <c>null</c> when resolution succeeded.</param>
+    private readonly record struct KeyResolution(string Key, ProvenanceValidationResult? Failure);
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Resolves the key material that must verify a stamp. A keyed stamp must name a
+    ///     known, unrevoked identifier; a legacy stamp uses the default host key. Every
+    ///     failure is fail-closed and carries its own reason so quarantine records the truth.
+    /// </summary>
+    /// <param name="signature">The signature stamp being verified.</param>
+    /// <returns>The resolved key, or the failure that must be returned instead.</returns>
+    private KeyResolution ResolveVerificationKey(MessageSignature signature)
+    {
+        if (signature.KeyId is null)
+        {
+            return !_keyRegistry.TryGetKey(out string defaultKey) || string.IsNullOrWhiteSpace(defaultKey)
+                    ? new(string.Empty, ProvenanceValidationResult.Failed(ProvenanceFailure.KeyUnavailable, "The default signing key is unavailable; validation fails closed."))
+                    : new(defaultKey, null);
+        }
+
+        if (_keyRegistry.IsRevoked(signature.KeyId))
+        {
+            return new(string.Empty, ProvenanceValidationResult.Failed(ProvenanceFailure.KeyRevoked, $"The signing key identifier '{signature.KeyId}' has been revoked."));
+        }
+
+        if (!_keyRegistry.TryGetKeyById(signature.KeyId, out string keyedMaterial) || string.IsNullOrWhiteSpace(keyedMaterial))
+        {
+            return new(string.Empty, ProvenanceValidationResult.Failed(ProvenanceFailure.UnknownKey, $"The signing key identifier '{signature.KeyId}' is not present in the key registry."));
+        }
+
+        return new(keyedMaterial, null);
+    }
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Builds the replay-detection key: a consumed nonce is scoped to the source that
+    ///     presented it, so one source cannot invalidate another source's message.
+    /// </summary>
+    /// <param name="sourceId">The verified provenance source identifier.</param>
+    /// <param name="nonce">The per-message nonce.</param>
+    /// <returns>The replay-cache key.</returns>
+    private static string BuildReplayKey(Guid sourceId, string nonce) =>
+            $"{sourceId:D}\n{nonce}";
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Gets the key registered for the active signing identifier, or throws when it is
+    ///     unavailable. Signing fails loudly rather than producing an unverifiable stamp.
+    /// </summary>
+    /// <param name="keyId">The active signing key identifier.</param>
+    /// <returns>The signing key material.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the key is unavailable.</exception>
+    private string GetKeyOrThrow(string keyId)
+    {
+        return !_keyRegistry.TryGetKeyById(keyId, out string key) || string.IsNullOrWhiteSpace(key) ? throw new InvalidOperationException($"The signing key identifier '{keyId}' is unavailable; messages cannot be stamped for provenance.") : key;
+    }
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Gets the default host key or throws when unavailable. Signing cannot proceed
     ///     without a key — signing fails loudly rather than silently producing an
     ///     unverifiable stamp.
     /// </summary>
-    /// <returns>The shared signing key.</returns>
+    /// <returns>The default signing key.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the signing key is unavailable.</exception>
-    private string GetKeyOrThrow()
+    private string GetDefaultKeyOrThrow()
     {
-        return !_keyProvider.TryGetKey(out string key) || string.IsNullOrWhiteSpace(key) ? throw new InvalidOperationException("The signing key is unavailable; messages cannot be stamped for provenance.") : key;
+        return !_keyRegistry.TryGetKey(out string key) || string.IsNullOrWhiteSpace(key) ? throw new InvalidOperationException("The signing key is unavailable; messages cannot be stamped for provenance.") : key;
 
     }
 

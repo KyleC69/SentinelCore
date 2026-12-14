@@ -16,6 +16,10 @@ _Avoid_: prompt, signal
 A valid source of information for the current domain it cannot be fabricated.-  origin of a **Signal** — event log, security alert, application log, file log, anomaly detector, or the operator console.
 _Avoid_: origin, feed
 
+**Inlet**:
+The admission boundary for authorized automated systems: it terminates transport, authenticates the caller, maps identity to a **Signal Source**, applies source policy, stamps **Provenance**, and hands the message to the one pipeline at its first gate. An inlet is an entry point, never a second pipeline.
+_Avoid_: endpoint, API, ingestion service
+
 **Signal Severity**:
 The low / medium / high / critical weight a signal carries into its **Investigation Objective**. Distinct from **Safety Severity**.
 
@@ -52,6 +56,10 @@ _Avoid_: incident, ticket, issue
 **Case Flow Engine**:
 The deterministic owner of case lifecycle state. No agent, workflow, or host may change a **Case**'s status except through it — it validates transitions and persists; it never reasons.
 _Avoid_: orchestrator, workflow
+
+**Case Status**:
+The lifecycle stage a **Case** occupies, from `Open` to `Closed`. The **Case Flow Engine** is its only writer; no agent, workflow, or host changes it. Urgency is derived from it, never added to it.
+_Avoid_: state, phase, stage
 
 **Investigation**:
 The process a **Case** goes through — evidence gathering, research, hypothesis testing, **Adversarial Review**, and reporting. Also the **Case Status** naming the stage where the **Investigation Team** is actively working the case.
@@ -109,6 +117,30 @@ _Avoid_: failure, unresolved
 **Case Transcript**:
 The running record of everything said and done on a **Case**; the basis for auditing how a conclusion was reached.
 _Avoid_: log, history
+
+## Attention and Record
+
+The terms in this section describe the current design. The components that implement them are marked design-only in their component documents and in `docs/Documentation-Manifest.md`; they are vocabulary, not shipped behaviour.
+
+**Attention Item**:
+Durable state recording that a **Case** needs an **Operator**, why, and with what disposition history. It carries an urgency tier derived from **Case Status**, a reason and evidence reference, acknowledgement, and a **Snooze** budget. It is not a notification and it never changes **Case Status**.
+_Avoid_: alert, notification, toast
+
+**Snooze**:
+A bounded, recorded deferral of an **Attention Item** with a reason and an expiry. Each use is shorter than the last, the budget is persisted, and exhaustion leaves acknowledgement as the only action; expiry re-raises the item at the next higher urgency without resetting its age.
+_Avoid_: mute, dismiss, silence
+
+**Hot Sheet**:
+The ordered list of open **Attention Items** — urgency first, then age — with the evidence that justifies each row and the disposition history behind it.
+_Avoid_: queue, inbox, alert list
+
+**Audit Record**:
+The append-only, tamper-evident fact log of every action in the system, including actions on frozen entities. It is the sole authority for what happened; the **Case Transcript** is a projection over it.
+_Avoid_: log file, event history
+
+**Lineage Root**:
+The stable identity shared by every **Case** in a chain of successors. A **retry** opens a new **Case**; the previous one is frozen and linked forward to the retry's output, so lineage keeps the evidence one thread without mutating or removing anything.
+_Avoid_: parent case, clone, copy
 
 ## Evidence and Findings
 
@@ -200,15 +232,19 @@ _Avoid_: policy, control
 None / low / medium / high / critical — the weight of a **Safety Rule** violation; high and critical block. Distinct from **Signal Severity**.
 
 **Provenance**:
-The cryptographic identity attached to every inbound message: a registered source, signature, timestamp, and nonce, verified fail-closed at entry and re-checked at the model boundary. Stamps detect tampering and replay.
+The cryptographic identity attached to every inbound message: a registered source, an optional key identifier, signature, timestamp, and nonce, verified fail-closed at entry and re-checked at the model boundary. Stamps detect tampering and replay.
 _Avoid_: watermark, metadata
 
 **Source Registry**:
-The fixed set of sources a **Provenance** stamp may claim; anything outside it is unknown and fails closed.
+The fixed set of sources a **Provenance** stamp may claim; anything outside it is unknown and fails closed. The **Inlet** design proposes replacing this fixed set with a registry that has an operational lifecycle.
 _Avoid_: allowlist (that is the **Signal Whitelist**)
 
+**Key Registry**:
+The configuration that supplies the default host signing key and resolves key material by identifier. It exists so a sender can be given its own key, rotated, and revoked without a code change; the identifier selects key material only, never a trust tier or a verdict.
+_Avoid_: keystore, secret store
+
 **Replay Detection**:
-Recognising a message re-presented with an already-consumed nonce; a replayed message is treated as tampered and **Quarantined**.
+Recognising a message re-presented with an already-consumed nonce for the same source; a replayed message is treated as tampered and **Quarantined**.
 _Avoid_: duplicate detection
 
 **Quarantine**:

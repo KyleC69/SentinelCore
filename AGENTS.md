@@ -29,7 +29,7 @@ Default label vocabulary — the five canonical roles, label strings as-is (`nee
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (sole entry ADR-0001 is REJECTED-REVOKED — history only, not citable as active authority), design docs indexed by `docs/Documentation-Manifest.md`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (ADR-0001 is REJECTED-REVOKED — history only, not citable as active authority; ADR-0002 is accepted and indexed), design docs indexed by `docs/Documentation-Manifest.md`. See `docs/agents/domain.md`.
 
 ## Related constraint documentation
 
