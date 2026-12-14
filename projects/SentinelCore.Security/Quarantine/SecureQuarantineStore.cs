@@ -184,7 +184,7 @@ public sealed class SecureQuarantineStore : IQuarantineStore
         MessageProvenance? provenance = message.GetProvenance();
         MessageSignature? signature = message.GetSignature();
 
-        return new QuarantineRecord(quarantinedAtUtc, reason, detail ?? string.Empty, message.Role.Value ?? string.Empty, message.Text ?? string.Empty, provenance?.SourceId, provenance?.SourceType.ToString(), signature?.TimestampUtc, signature?.Nonce, signature?.Signature, signature?.KeyId);
+        return new QuarantineRecord(quarantinedAtUtc, reason, detail ?? string.Empty, message.Role.Value ?? string.Empty, message.Text ?? string.Empty, provenance?.SourceId, provenance?.SourceType.ToString(), signature?.TimestampUtc, signature?.Nonce, signature?.Signature);
     }
 
 

@@ -28,9 +28,4 @@ namespace SentinelCore.Security.Quarantine;
 /// <param name="StampTimestampUtc">The signature stamp timestamp, when present.</param>
 /// <param name="Nonce">The signature stamp nonce, when present.</param>
 /// <param name="Signature">The signature stamp signature, when present.</param>
-/// <param name="KeyId">
-///     The key identifier presented on the signature stamp, when present. A rejection must be
-///     attributable to the key that presented it, so a revoked or unknown identifier is
-///     recorded exactly as it arrived.
-/// </param>
-public sealed record QuarantineRecord(DateTimeOffset QuarantinedAtUtc, ProvenanceFailure Reason, string Detail, string Role, string Text, Guid? SourceId, string? SourceType, DateTimeOffset? StampTimestampUtc, string? Nonce, string? Signature, string? KeyId = null);
+public sealed record QuarantineRecord(DateTimeOffset QuarantinedAtUtc, ProvenanceFailure Reason, string Detail, string Role, string Text, Guid? SourceId, string? SourceType, DateTimeOffset? StampTimestampUtc, string? Nonce, string? Signature);

@@ -28,9 +28,7 @@ namespace SentinelCore.Security.Infrastructure.DependencyInjection;
 /// <remarks>
 ///     The quarantine store resolves
 ///     <see cref="Microsoft.Extensions.Logging.ILogger{TCategoryName}" /> for
-///     structured quarantine logging. Key configuration is read from the environment when
-///     the registry is constructed, so a malformed key map fails as soon as the module is
-///     resolved rather than degrading validation later.
+///     structured quarantine logging.
 /// </remarks>
 public static class SentinelSecurityServiceExtensions
 {
@@ -50,12 +48,7 @@ public static class SentinelSecurityServiceExtensions
         configure?.Invoke(options);
 
         services.AddSingleton(options);
-
-        // One registry instance serves both interfaces: the default-key provider used by
-        // legacy callers, and the key-identified registry used by the security service.
-        services.AddSingleton<EnvironmentSentinelKeyRegistry>();
-        services.AddSingleton<ISentinelKeyRegistry>(provider => provider.GetRequiredService<EnvironmentSentinelKeyRegistry>());
-        services.AddSingleton<ISentinelKeyProvider>(provider => provider.GetRequiredService<ISentinelKeyRegistry>());
+        services.AddSingleton<ISentinelKeyProvider, EnvironmentSentinelKeyProvider>();
         services.AddSingleton<ISentinelSecurityService, SentinelSecurityService>();
         services.AddSingleton<IQuarantineStore, SecureQuarantineStore>();
 
