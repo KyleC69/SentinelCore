@@ -15,7 +15,11 @@ the documented design — including documented "deliberately absent" decisions i
 alert the user that proceeding as requested would cause drift, present the conflict, and let the
 user decide: proceed as documented, amend the doc via explicit instruction, or re-scope the work.
 Silently adjusting the documentation to fit a refactor is prohibited: the user must see the drift
-before it is recorded as accepted design (see ADR-0001 precedent: pure DTOs, deliberate omissions).
+before it is recorded as accepted design.
+- Use of git commands are strictly forbidden unless explicitly requested by the user. Agents must never make changes to the repository without explicit user instruction.
+
+
+
 
 ## Agent skills
 
@@ -27,7 +31,9 @@ GitHub issues on `KyleC69/SentinelCore`, via the `gh` CLI. See `docs/agents/issu
 
 Default label vocabulary — the five canonical roles, label strings as-is (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
-### Domain docs
+### Governing Document conflicts
+**A document that allows behavior that another document prohibits is a critical alignement issue. The reverse is also true. A document that prohibits behavior that another document allows is also a critical alignment issue.** These are extemely important to the integrity of the system and must be treated with the highest priority and the user must be alerted immediately.
+
 
 Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (each record is read by its own status; rejected or withdrawn records are history only and are never cited as active authority), design docs indexed by `docs/Documentation-Manifest.md`, which is also the authority register and naming convention. See `docs/agents/domain.md`.
 
@@ -35,6 +41,7 @@ Single-context: root `GLOSSARY.md`, ADRs at `docs/ADR/` (each record is read by 
 
 - `.github/copilot-instructions.md` — core conventions, design principles, and MAF platform notes that apply to every change in this repo
 - `GLOSSARY.md` — canonical domain vocabulary
+
 
 
 ## Repo Root see `docs/repository-layout.md`

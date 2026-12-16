@@ -2,9 +2,11 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PersistReport.cs
 // Author: Kyle L. Crowder
-// Build Num:  121401
+// Build Num:  121508
 
 
+
+using System.Globalization;
 
 using Newtonsoft.Json;
 
@@ -23,13 +25,15 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 /// <summary>
 ///     Terminal evidence sink. Consumes the synthesized evidence report produced by the investigation team
-///     and saves it to the database.
+///     and saves it to the case record.
 /// </summary>
 /// <remarks>
-///     The executor accepts <see cref="InvestigationObjective" /> because that is what
-///     <see cref="SubWorkflowExecutor" /> emits; MAF silently drops a message whose type no handler accepts.
-///     Egress is the envelope's job, so the report is sent once by the continue outcome and is never also
-///     yielded by the body — the double emission this executor previously produced.
+///     The executor accepts a <see cref="ChatMessage" /> carrying the serialized <see cref="InvestigationObjective" />
+///     because that is what <see cref="SubWorkflowExecutor" /> emits; MAF silently drops a message whose type no
+///     handler accepts. The case identity is read from the run's shared state
+///     (<see cref="WorkFlowStateKeys.CASE_ID" />) rather than trusted from the model-authored field, so a report is
+///     never persisted against a case the run is not bound to. The report is persisted once and is never also
+///     yielded; the body yields failure notices only, so a case cannot end up with no report and no explanation.
 /// </remarks>
 /// <param name="reporter">The system reporter for logging.</param>
 /// <param name="caseData">The case data gateway for accessing case data.</param>
@@ -52,44 +56,133 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
 
     /// <summary>
-    ///     Persists the investigation report carried by the objective; a missing objective or report is yielded to the
-    ///     operator as a notice.
+    ///     Persists the investigation report carried by the objective.
     /// </summary>
-    /// <param name="objective">The investigation objective produced by the team.</param>
-    /// <param name="context">The workflow context used to yield notices.</param>
+    /// <param name="message">The chat message carrying the serialized <see cref="InvestigationObjective" />.</param>
+    /// <param name="context">The workflow context used to read the run's case id and to yield failure notices.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    public override async ValueTask HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <remarks>
+    ///     Anything that prevents persistence - a missing payload, unreadable JSON, no case id, an empty report, or a
+    ///     failed write - is reported and yielded as an operator-visible notice, so a case never ends without either a
+    ///     stored report or an explanation. Cancellation is the only failure that leaves this handler.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown when <paramref name="cancellationToken" /> is cancelled.
+    /// </exception>
+    public override async ValueTask HandleAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
+
         if (message is null)
         {
-            _reporter.ReportError("Investigation objective is null.");
-            await context.YieldOutputAsync(new ChatMessage(ChatRole.System, "Investigation objective is null.")).ConfigureAwait(false);
+            await ReportFailureAsync(context, "The investigation objective is missing, so there is no case report to persist.", null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(message.Text))
+        {
+            await ReportFailureAsync(context, "The investigation objective carries no payload, so there is no case report to persist.", null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        InvestigationObjective? objective;
+        try
+        {
+            objective = JsonConvert.DeserializeObject<InvestigationObjective>(message.Text);
+        }
+        catch (JsonException ex)
+        {
+            await ReportFailureAsync(context, "The investigation objective could not be read, so the case report was not persisted.", ex, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (objective is null)
+        {
+            await ReportFailureAsync(context, "The investigation objective was empty, so the case report was not persisted.", null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        int? caseId = await ResolveCaseIdAsync(objective, context, cancellationToken).ConfigureAwait(false);
+        if (caseId is null)
+        {
+            await ReportFailureAsync(context, "The investigation objective carries no usable case id, so the case report was not persisted.", null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(objective.CaseReport))
+        {
+            await ReportFailureAsync(context, $"The investigation produced no report for case {caseId.Value}, so nothing was persisted.", null, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         try
         {
-            InvestigationObjective? obj = JsonConvert.DeserializeObject<InvestigationObjective>(message.Text);
+            await _caseData.UpsertCaseReportAsync(new UploadReport(caseId.Value, objective.CaseReport), cancellationToken).ConfigureAwait(false);
+            _reporter.ReportInfo($"[{Id}] Persisted the case report for case {caseId.Value} ({objective.CaseReport.Length:N0} characters).");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await ReportFailureAsync(context, $"The case report for case {caseId.Value} could not be persisted.", ex, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
-            if (string.IsNullOrEmpty(message.Text))
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Resolves the case id the report belongs to, preferring the id the classifier published to shared state.
+    /// </summary>
+    /// <param name="objective">The objective whose reported case id is the fallback.</param>
+    /// <param name="context">The workflow context holding the run's shared state.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The case id, or <see langword="null" /> when neither source carries a usable one.</returns>
+    /// <remarks>
+    ///     The run's shared state is authoritative because the classifier created the case and bound the run to it;
+    ///     the objective's field is model-authored, so a mismatch is reported instead of being trusted.
+    /// </remarks>
+    private async ValueTask<int?> ResolveCaseIdAsync(InvestigationObjective objective, IWorkflowContext context, CancellationToken cancellationToken)
+    {
+        int runCaseId = await context.ReadStateAsync<int>(WorkFlowStateKeys.CASE_ID, "SharedState", cancellationToken).ConfigureAwait(false);
+
+        bool declaresCaseId = int.TryParse(objective.CaseID, NumberStyles.Integer, CultureInfo.InvariantCulture, out int declaredCaseId) && declaredCaseId > 0;
+
+        if (runCaseId > 0)
+        {
+            if (declaresCaseId && declaredCaseId != runCaseId)
             {
-                _reporter.ReportError("Investigation did not produce a report. Objective has no report to persist.");
-                await context.YieldOutputAsync(new ChatMessage(ChatRole.System, "Investigation did not produce a report. Objective has no report to persist.")).ConfigureAwait(false);
-
+                _reporter.ReportWarning($"[{Id}] The investigation objective names case {declaredCaseId} but the run is bound to case {runCaseId}; persisting against the run's case.");
             }
 
-            await _caseData.UpsertCaseReportAsync(new UploadReport(int.Parse(obj.CaseID), obj.CaseReport), cancellationToken).ConfigureAwait(false);
-            _reporter.ReportDebug("Successfully upserted case report for case " + message);
-
-        }
-        catch (Exception)
-        {
-
-            _reporter.ReportError("Failed to upsert case report for case " + message);
+            return runCaseId;
         }
 
+        return declaresCaseId ? declaredCaseId : null;
+    }
 
-        _reporter.ReportInfo("Workflow terminated successfully");
-        return;
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Reports a report that was not persisted and yields the same text to the operator.
+    /// </summary>
+    /// <param name="context">The workflow context used for yielding the notice.</param>
+    /// <param name="text">The operator-facing explanation of why nothing was persisted.</param>
+    /// <param name="exception">The failure to log alongside the notice, when one caused it.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    private async ValueTask ReportFailureAsync(IWorkflowContext context, string text, Exception? exception, CancellationToken cancellationToken)
+    {
+        _reporter.ReportError(text, exception);
+
+        await context.YieldOutputAsync(new ChatMessage(ChatRole.System, text), cancellationToken).ConfigureAwait(false);
     }
 }

@@ -103,12 +103,14 @@ public sealed partial class AgentModelCard : ObservableObject
 
 
     /// <summary>
-    ///     Creates a card pre-populated from an existing model profile.
+    ///     Creates a card pre-populated from an existing tier profile.
     /// </summary>
-    /// <param name="agentName">The logical agent name from the catalog.</param>
+    /// <param name="tier">The model tier this card configures.</param>
     /// <param name="profile">The configured model profile, or <c>null</c> for an unconfigured card.</param>
     public AgentModelCard(ModelTier tier, ModelProfile? profile)
     {
+        Tier = tier;
+
         if (profile is null)
         {
             return;

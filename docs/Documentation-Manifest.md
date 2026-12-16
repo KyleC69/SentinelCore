@@ -53,6 +53,7 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 | [Operator Attention](OperatorAttention-Design.md) | Making a case that needs a human reach that human, accountably — design only |
 | [Retry and Freeze](RetryAndFreeze-Design.md) | Retrying a cleared signal without losing the evidence it replaced — design only |
 | [MCP Server Registry](McpServerRegistryComponent-Design.md) | MCP definitions, transports, lifecycle, and persistence ownership |
+| [Runtime Settings](RuntimeSettings-Design.md) | One authority for runtime options, organized around the facilities that own each surface — design only |
 
 ## Protocol
 
@@ -93,6 +94,7 @@ Architecture decision records live in `docs/ADR/`, numbered `NNNN-title.md`, and
 | --- | --- | --- |
 | [0001](ADR/0001-explicit-executor-egress.md) | REJECTED-REVOKED | Explicit executor egress — history only |
 | [0002](ADR/0002-key-identified-provenance.md) | WITHDRAWN | Key-identified provenance — withdrawn before acceptance |
+| [0003](ADR/0003-runtime-settings-consolidation.md) | ACCEPTED | Runtime settings consolidated onto the configuration pipeline: one document, one writer, one authority |
 
 ## Evidence convention
 

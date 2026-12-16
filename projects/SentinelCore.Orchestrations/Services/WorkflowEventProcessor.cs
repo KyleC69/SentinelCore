@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventProcessor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121522
 
 
 
@@ -94,7 +94,10 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             // Process event based on its type
             string? eventDetails = GetEventDetails(evt);
 
-            if (eventDetails is null) return string.Empty;
+            if (eventDetails is null)
+            {
+                return string.Empty;
+            }
 
             // Route error events to ReportError, warning-class events to ReportWarning, others to ReportInfo.
             if (evt is SubworkflowErrorEvent or ExecutorFailedEvent or WorkflowErrorEvent)
@@ -148,7 +151,11 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
     {
         lock (_lock)
         {
-            foreach (StringBuilder sb in _responseAccumulators.Values) ReturnStringBuilder(sb);
+            foreach (StringBuilder sb in _responseAccumulators.Values)
+            {
+                ReturnStringBuilder(sb);
+            }
+
             _responseAccumulators.Clear();
         }
     }
@@ -696,7 +703,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         {
             // Unresolved pending work means the run cannot complete until it is answered or drained;
             // this is a common silent-stall shape, so surface it at warning severity.
-            _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed with unresolved work: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}. The run cannot complete until this work is answered or drained.");
+            _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}.");
         }
 
         return $"SuperStep {evt.StepNumber} completed: activated=[{string.Join(", ", completionInfo.ActivatedExecutors)}] instantiated=[{string.Join(", ", completionInfo.InstantiatedExecutors)}] stateUpdated={completionInfo.StateUpdated} pendingMessages={completionInfo.HasPendingMessages} pendingRequests={completionInfo.HasPendingRequests}";
@@ -765,12 +772,24 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
     /// <summary>
-    ///     Formats workflow output and appends any buffered streamed chunks that were not emitted by terminal agent events.
+    ///     Formats operator-facing workflow output and appends any buffered streamed chunks that were not emitted by
+    ///     terminal agent events.
     /// </summary>
     /// <param name="evt">The workflow output event.</param>
-    /// <returns>Formatted workflow output text for UI display.</returns>
-    private string FormatWorkflowOutputEvent(WorkflowOutputEvent evt)
+    /// <returns>
+    ///     Formatted output text for UI display, or <see langword="null" /> when the output is internal routing traffic.
+    /// </returns>
+    private string? FormatWorkflowOutputEvent(WorkflowOutputEvent evt)
     {
+        // MAF's typed executors auto-yield their handler's return value, so a routing executor's forwarded
+        // inbound message (role User) is emitted as workflow output alongside any notice it yields. That is
+        // internal routing traffic, not operator-facing content, so it is projected out here; assistant and
+        // system notices, and group reports, still reach the UI.
+        if (evt.Data is ChatMessage message && message.Role == ChatRole.User)
+        {
+            return null;
+        }
+
         string? groupReport = ExtractGroupReport(evt);
 
         string formatted = groupReport is null ? $"Workflow output: {evt.Data}" : $"{GroupReportHeader}{Environment.NewLine}{groupReport}{Environment.NewLine}{new string('=', GroupReportHeader.Length)}";

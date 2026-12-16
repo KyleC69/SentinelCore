@@ -5,7 +5,8 @@
 namespace SentinelCore.Safety;
 
 /// <summary>
-///     Immutable runtime options for the inbound safety rule engine.
+///     Runtime options for the inbound safety rule engine. This is the only safety options type:
+///     the engine, its rules, and the executors that stamp safety metadata all read it.
 /// </summary>
 public sealed record SafetyEngineOptions
 {
@@ -14,6 +15,16 @@ public sealed record SafetyEngineOptions
     ///     If <c>null</c>, a default message including the evaluation summary is used.
     /// </summary>
     public string? BlockedResponseMessage { get; init; }
+
+    /// <summary>
+    ///     Custom blocklist regex patterns, registered as an additional rule when any are supplied.
+    /// </summary>
+    public IReadOnlyList<string> CustomBlocklistPatterns { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    ///     Custom blocklist terms, added to the default weighted indicators.
+    /// </summary>
+    public IReadOnlyList<string> CustomBlocklistTerms { get; init; } = Array.Empty<string>();
 
     /// <summary>
     ///     Default options with safe defaults.

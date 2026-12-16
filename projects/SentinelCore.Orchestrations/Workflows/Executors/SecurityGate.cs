@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SecurityGate.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121412
 
 
 
@@ -36,8 +36,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// <exception cref="ArgumentNullException">Thrown when any parameter is <see langword="null" />.</exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore)
-    : Executor<ChatMessage, ChatMessage>("SecurityGate")
+public sealed partial class SecurityGate(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : Executor<ChatMessage, ChatMessage>("SecurityGate")
 {
     private readonly ISentinelSecurityService _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
     private readonly IQuarantineStore _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));

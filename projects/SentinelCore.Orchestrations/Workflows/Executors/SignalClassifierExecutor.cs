@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SignalClassifierExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121315
+// Build Num:  121600
 
 
 
@@ -10,7 +10,6 @@ using System.Text.Json;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
-using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Orchestrations.Contracts;
 
 
@@ -61,18 +60,7 @@ public sealed partial class SignalClassifierExecutor(AIAgent agent, ISystemRepor
     public override async ValueTask<ChatMessage> HandleAsync(ChatMessage message, IWorkflowContext context, CancellationToken cancellationToken)
     {
 
-        int caseId = await _engine.CreateCaseAsync(new Signal(message.Text, "UIPrompt"), cancellationToken).ConfigureAwait(false);
-
-        if (caseId is not > 0)
-        {
-            _reporter.ReportError("Failed to create a new case.");
-            return null!;
-        }
-
-        _reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
-
-        // Make the case id available to downstream executors through shared workflow state.
-        await context.QueueStateUpdateAsync(WorkFlowStateKeys.CASE_ID, caseId, "SharedState", cancellationToken).ConfigureAwait(false);
+        int caseId = await context.ReadStateAsync<int>(WorkFlowStateKeys.CASE_ID, "SharedState", cancellationToken);
 
         AgentRunOptions options = new() { AllowBackgroundResponses = null, AdditionalProperties = null, ResponseFormat = ChatResponseFormatJson.ForJsonSchema<InvestigationObjective>(null, "InvestigationObjective") };
 

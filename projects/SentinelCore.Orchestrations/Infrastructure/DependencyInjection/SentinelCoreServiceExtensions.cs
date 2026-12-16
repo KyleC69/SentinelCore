@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelCoreServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121307
+// Build Num:  121512
 
 
 
@@ -11,6 +11,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,11 +29,14 @@ using SentinelCore.Orchestrations.Agents.Core.Tools;
 using SentinelCore.Orchestrations.Agents.Middleware;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Infrastructure.Embeddings;
+using SentinelCore.Orchestrations.Infrastructure.Settings;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows;
+using SentinelCore.Safety;
 using SentinelCore.Safety.DependencyInjection;
+using SentinelCore.Security;
 using SentinelCore.Security.Infrastructure.DependencyInjection;
 
 
@@ -58,90 +62,76 @@ public static class SentinelCoreServiceExtensions
     ///     This method configures essential services and dependencies required for the SentinelCore framework.
     /// </summary>
     /// <param name="services">The <see cref="IServiceCollection" /> to which the services will be added.</param>
-    /// <param name="options">
-    ///     The <see cref="SentinelCoreSettings" /> containing runtime configuration settings,
-    ///     such as database connection strings and orchestration options.
+    /// <param name="configuration">
+    ///     The host configuration. Runtime settings are bound from it as sections, so the value a
+    ///     consumer reads is the value the settings surface saved — there is no second copy.
     /// </param>
     /// <returns>The updated <see cref="IServiceCollection" /> with the SentinelCore services registered.</returns>
     /// <remarks>
     ///     This method performs the following actions:
     ///     <list type="bullet">
-    ///         <item>Registers the <see cref="IOrchestrationControl" /> implementation.</item>
-    ///         <item>Binds the provided <see cref="SentinelCoreSettings" /> to the options pipeline.</item>
-    ///         <item>Configures logging services.</item>
-    ///         <item>Registers persistence services, including the database context.</item>
-    ///         <item>Registers core services such as safety middleware, agent factories, and orchestration components.</item>
+    ///         <item>Binds every runtime settings section from <paramref name="configuration" />.</item>
+    ///         <item>Registers the runtime settings store, service, and section validators.</item>
+    ///         <item>Registers the orchestration, agent, safety, provenance, and MCP services.</item>
     ///     </list>
+    ///     Database connection strings are environment material, not settings: they come from
+    ///     <c>SENTINEL_CORE</c> and <c>REMOTEKB</c> and are never persisted.
     /// </remarks>
-    public static IServiceCollection AddSentinelCore(this IServiceCollection services, SentinelCoreSettings options)
+    public static IServiceCollection AddSentinelCore(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(configuration);
 
-        // -- Bind settings into the options pipeline --
-        services.AddOptions<SentinelCoreSettings>()
-                .Configure(opt =>
-                {
+        // -- Case Flow Engine: required persistence seam --
+        // The CFE owns case lifecycle state and every SQL-backed store, so it is registered here as
+        // part of the platform rather than left to the host: a host that calls only AddSentinelCore
+        // gets a resolvable graph. The connection string is environment material, and a host that
+        // cannot supply one cannot run the platform, so registration fails fast instead of failing
+        // on the first case query or on the startup schema pass.
+        services.AddCaseFlowEngine(Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? throw new InvalidOperationException("The SENTINEL_CORE connection string is required: the Case Flow Engine is registered by AddSentinelCore."));
 
-                    opt.ChatClientLoggingEnabled = options.ChatClientLoggingEnabled;
-                    opt.OpenTelemetryTracingEnabled = options.OpenTelemetryTracingEnabled;
-                    opt.OpenTelemetryLoggingEnabled = options.OpenTelemetryLoggingEnabled;
-                    opt.TraceEnabled = options.TraceEnabled;
-                    opt.TraceLogLevel = options.TraceLogLevel;
+        // -- Bind every runtime settings section -- nope broken by copilot
+        services.Configure<OrchestrationOptions>(configuration.GetSection("Orchestration"));
+        services.Configure<DiagnosticsOptions>(configuration.GetSection("Diagnostics"));
+        services.Configure<NotificationOptions>(configuration.GetSection("Notifications"));
+        services.Configure<RagSearchOptions>(configuration.GetSection("Rag"));
+        services.Configure<DomainKnowledgeOptions>(configuration.GetSection("DomainKnowledge"));
+        services.Configure<SignalWhitelistOptions>(configuration.GetSection("SignalWhitelist"));
 
-                    opt.OrchestrationType = options.OrchestrationType;
-                    opt.SqlConnectionString = options.SqlConnectionString;
+        // -- Runtime settings document: one store, one writer, one set of validators --
+        services.AddRuntimeSettings();
 
-                    opt.SafetyEngine = options.SafetyEngine;
-                    opt.SignalWhitelist = options.SignalWhitelist;
+        // -- SentinelCoreSettings: one instance behind both seams --
+        // SentinelAgentFactory injects the settings directly while ModelResolver, OrchestrationControl,
+        // and the UI consume IOptions<SentinelCoreSettings> — bridging the singleton onto the options
+        // value keeps every seam on a single settings object; there is no second copy.
+        services.AddOptions<SentinelCoreSettings>();
+        services.AddSingleton<SentinelCoreSettings>(sp => sp.GetRequiredService<IOptions<SentinelCoreSettings>>().Value);
 
-                    foreach (KeyValuePair<ModelTier, ModelProfile> entry in options.TierModels)
-                    {
-                        opt.TierModels[entry.Key] = entry.Value;
-                    }
-                });
-
-        // -- Optional signal whitelist component --
-        // The options are bound by name so the workflow gate, the embedder, and the admin service all read
-        // the same settings instance. The component is inert when Enabled is false.
-        services.Configure<SignalWhitelistOptions>(opt =>
+        // A fresh install has no saved catalog, so seed one profile per tier. These are defaults,
+        // not a second authority: a saved tier default overrides them, and a role profile overrides
+        // the tier. Without this the configuration gate would block every agent on first run.
+        services.Configure<SentinelCoreSettings>(settings =>
         {
-            opt.Enabled = options.SignalWhitelist.Enabled;
-            opt.SimilarityThreshold = options.SignalWhitelist.SimilarityThreshold;
-            opt.EmbeddingModelId = options.SignalWhitelist.EmbeddingModelId;
-            opt.EmbeddingEndpoint = options.SignalWhitelist.EmbeddingEndpoint;
-            opt.OperatorIdentity = options.SignalWhitelist.OperatorIdentity;
+            foreach (ModelTier tier in Enum.GetValues<ModelTier>())
+            {
+                settings.TierModels.TryAdd(tier, new ModelProfile(endpoint: "http://127.0.0.1:11434", modelId: "gemma4:cloud", temperature: 0.1f, provider: ModelProfile.ModelProvider.Ollama, alias: tier.ToString()));
+            }
         });
+
+        // -- Signal whitelist component --   nope broken by copilot
+        // Entries stay with the whitelist facility; only its options share the settings document.
         services.AddSingleton<ISignalEmbedder, OllamaSignalEmbedder>();
         services.AddTransient<IWhitelistAdminService, WhitelistAdminService>();
         services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
 
         // -- Always-on core services --
 
-        // The Case Flow Engine is required, not optional: case lifecycle state and every SQL-backed
-        // store live there. Its registration (context factory + stores) is owned by the CFE project so
-        // the seam stays honest — this call is the dependency, and it keeps EF types out of this file.
-        services.AddCaseFlowEngine(options.SqlConnectionString ?? throw new InvalidOperationException($"{nameof(SentinelCoreSettings.SqlConnectionString)} is required: the Case Flow Engine is not optional."));
+
         services.AddTransient<IPatternMatcher, SemanticPatternMatcher>();
 
         // -- RAG Search Services --
         // Register RAG search options with defaults from settings
-        services.Configure<RagSearchOptions>(opt =>
-        {
-            if (options.RagSearch != null)
-            {
-                opt.Enabled = options.RagSearch.Enabled;
-                opt.AutoInjectEnabled = options.RagSearch.AutoInjectEnabled;
-                opt.MaxResults = options.RagSearch.MaxResults;
-                opt.RelevanceThreshold = options.RagSearch.RelevanceThreshold;
-                opt.MaxContextSize = options.RagSearch.MaxContextSize;
-                opt.RelevanceKeywords = options.RagSearch.RelevanceKeywords;
-                opt.VectorSearchEnabled = options.RagSearch.VectorSearchEnabled;
-                opt.EnabledForAgentRoles = options.RagSearch.EnabledForAgentRoles;
-                opt.ToolEnabled = options.RagSearch.ToolEnabled;
-                opt.ContextInjectorEnabled = options.RagSearch.ContextInjectorEnabled;
-            }
-        });
         services.AddSingleton<IRagSearchService, RagSearchService>();
 
 
@@ -149,6 +139,7 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<IOrchestrationControl, OrchestrationControl>();
         services.AddTransient<IChatClientFactory, SentinelChatClientFactory>();
         services.AddSingleton<ISentinelCoreEvents, SentinelCoreEvents>();
+        services.AddSingleton<ISentinelAgentFactory, SentinelAgentFactory>();
         // Register the model resolver used by AgentProfileBuilder
         services.AddSingleton<IModelResolver, ModelResolver>();
         // AgentProfileBuilder is obsolete – no longer registered.
@@ -160,28 +151,33 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<TheCoreWorkflow>();
         services.AddSingleton<CaseEngineTools>();
         RegisterLocalAgentTools(services);
-        // Register factory with model resolver dependency
-        services.AddSingleton<ISentinelAgentFactory>(sp =>
-        {
-            IChatClientFactory chatFactory = sp.GetRequiredService<IChatClientFactory>();
-            IModelResolver modelResolver = sp.GetRequiredService<IModelResolver>();
-            IPatternMatcher patternMatcher = sp.GetRequiredService<IPatternMatcher>();
-            ILoggerFactory loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-            IMcpServerRegistry registry = sp.GetRequiredService<IMcpServerRegistry>();
-            IEnumerable<AITool> localTools = sp.GetServices<AITool>();
-            SentinelCoreSettings runtimeSettings = sp.GetRequiredService<IOptions<SentinelCoreSettings>>().Value;
-            return new SentinelAgentFactory(chatFactory, modelResolver, patternMatcher, loggerFactory, registry, localTools, runtimeSettings);
-        });
+
+
 
         services.AddSingleton<IOrchestrationFactory, OrchestrationFactory>();
 
         services.RegisterExecutors();
-        services.AddSentinelCoreSafety(options.SafetyEngine);
+
+        // -- Safety engine --
+        // One options type: the engine, its rules, and the executors that stamp safety metadata
+        // all read the section bound from configuration.
+        SafetyEngineOptions safetyOptions = new();
+        configuration.GetSection("Safety").Bind(safetyOptions);
+        services.AddSentinelCoreSafety(safetyOptions);
 
         // -- Message provenance security --
         // Signs messages stamped by approved entry points and quarantines anything that
         // fails validation. Registered for every host that uses AddSentinelCore.
-        services.AddSentinelSecurity();
+        // The signing key remains install material read by the key provider; only the runtime
+        // provenance options are bound from configuration.
+        SentinelSecurityOptions provenanceOptions = new();
+        configuration.GetSection("Provenance").Bind(provenanceOptions);
+        services.AddSentinelSecurity(existing =>
+        {
+            existing.MaxReplayCacheSize = provenanceOptions.MaxReplayCacheSize;
+            existing.QuarantineDirectory = provenanceOptions.QuarantineDirectory;
+            existing.TimestampTolerance = provenanceOptions.TimestampTolerance;
+        });
 
         // -- MCP server registry --
         // Stores server definitions in %APPDATA%\SentinelCore\mcp-servers.json unless

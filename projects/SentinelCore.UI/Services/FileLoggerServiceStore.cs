@@ -31,7 +31,18 @@ internal sealed class FileLoggerServiceStore : ILogger
 
     private static readonly string LogFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SentinelCore", $"SentinelCore_{DateTime.Now:yyyyMMdd_HHmmss}.log");
 
-    private static readonly Lazy<StreamWriter> LogWriter = new(InitializeLogWriter);
+    // Entries are held here only while the log file cannot be written, and are drained,
+    // oldest first, as soon as writing is possible again.
+    private static readonly Queue<string> Pending = new();
+
+    private const int PendingMaxEntries = 2_000;
+    private const int PendingMaxChars = 8_000_000;
+    private static int PendingChars;
+
+    // A recovery timer keeps trying while the file is unreachable, so buffered
+    // entries resume writing even when nothing new is emitted.
+    private static readonly TimeSpan RecoveryInterval = TimeSpan.FromSeconds(1);
+    private static Timer? RecoveryTimer;
 
 
 
@@ -129,9 +140,29 @@ internal sealed class FileLoggerServiceStore : ILogger
 
     public static void Dispose()
     {
-        if (LogWriter.IsValueCreated)
+        lock (Lock)
         {
-            LogWriter.Value.Dispose();
+            StopRecoveryTimer();
+
+            // A shutdown flush is best effort: backlog whose file is still unreachable
+            // is dropped rather than held by a closing process.
+            try
+            {
+                while (Pending.Count > 0)
+                {
+                    string line = Pending.Peek();
+                    AppendLine(line);
+                    Pending.Dequeue();
+                    PendingChars -= line.Length;
+                }
+            }
+            catch (Exception)
+            {
+                // Best effort shutdown flush; whatever could not be written is dropped.
+            }
+
+            Pending.Clear();
+            PendingChars = 0;
         }
     }
 
@@ -142,14 +173,102 @@ internal sealed class FileLoggerServiceStore : ILogger
 
 
 
-    private static StreamWriter InitializeLogWriter()
+    // Writes one line to the log file, opened, written, and closed per entry: each entry
+    // reaches the file the moment it is emitted, and no long-lived handle blocks readers.
+    private static void AppendLine(string line)
     {
+        string? directory = Path.GetDirectoryName(LogFilePath);
+        if (directory is not null)
+        {
+            Directory.CreateDirectory(directory); // no-op when it already exists
+        }
 
-        string directory = Path.GetDirectoryName(LogFilePath)!;
-        Directory.CreateDirectory(directory);
-        StreamWriter writer = new(LogFilePath, append: true);
-        writer.AutoFlush = true;
-        return writer;
+        File.AppendAllText(LogFilePath, line + Environment.NewLine);
+    }
+
+
+
+
+
+
+
+    private static void Buffer(string line)
+    {
+        Pending.Enqueue(line);
+        PendingChars += line.Length;
+
+        while (Pending.Count > PendingMaxEntries || PendingChars > PendingMaxChars)
+        {
+            PendingChars -= Pending.Dequeue().Length; // drop the oldest entries when the buffer saturates
+        }
+
+        EnsureRecoveryTimer();
+    }
+
+
+
+
+
+
+
+    private static void EnsureRecoveryTimer()
+    {
+        RecoveryTimer ??= new Timer(_ => TryRecoverFromBuffer(), null, RecoveryInterval, RecoveryInterval);
+    }
+
+
+
+
+
+
+
+    private static void StopRecoveryTimer()
+    {
+        Timer? timer = RecoveryTimer;
+        RecoveryTimer = null;
+        timer?.Dispose();
+    }
+
+
+
+
+
+
+
+    // Timer tick: resume writing the backlog as soon as the log file is reachable again.
+    private static void TryRecoverFromBuffer()
+    {
+        lock (Lock)
+        {
+            if (Pending.Count == 0)
+            {
+                StopRecoveryTimer();
+                return;
+            }
+
+            try
+            {
+                // One pass over what is buffered now so a file that stays unreachable
+                // cannot turn the tick into an endless drain.
+                int attempts = Pending.Count;
+                while (attempts-- > 0 && Pending.Count > 0)
+                {
+                    string line = Pending.Peek();
+                    AppendLine(line);
+                    Pending.Dequeue();
+                    PendingChars -= line.Length;
+                }
+
+                if (Pending.Count == 0)
+                {
+                    StopRecoveryTimer();
+                }
+            }
+            catch (Exception)
+            {
+                // Still unreachable; the next tick retries.
+            }
+        }
     }
 
 
@@ -185,10 +304,29 @@ internal sealed class FileLoggerServiceStore : ILogger
 
     private void WriteLog(LogLevel logLevel, string message)
     {
+        // Stamped at emission so entries buffered during an outage keep their original time.
+        string line = $"{_category}]> {DateTime.Now:yyyy-MM-dd HH:mm:ss} [{logLevel}] {message}";
+
         lock (Lock)
         {
-            StreamWriter writer = LogWriter.Value;
-            writer.WriteLine($"{_category}]> {DateTime.Now:yyyy-MM-dd HH:mm:ss} [{logLevel}] {message}");
+            try
+            {
+                // Entries held while the file was unavailable precede the new entry.
+                while (Pending.Count > 0)
+                {
+                    string pendingLine = Pending.Peek();
+                    AppendLine(pendingLine);
+                    Pending.Dequeue();
+                    PendingChars -= pendingLine.Length;
+                }
+
+                AppendLine(line); // written the moment it is emitted
+                StopRecoveryTimer();
+            }
+            catch (Exception)
+            {
+                Buffer(line); // parked behind any backlog not yet written, preserving order
+            }
         }
     }
 }

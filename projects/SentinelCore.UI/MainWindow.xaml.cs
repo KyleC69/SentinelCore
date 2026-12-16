@@ -57,10 +57,12 @@ public sealed partial class MainWindow
         // internal navigation and intentionally leaves tabs unselected).
         NavChatButton.Checked += (_, _) => NavigateTo(typeof(CoreChatViewModel).FullName!);
         NavCasesButton.Checked += (_, _) => NavigateTo(typeof(CaseListViewModel).FullName!);
+        NavReportReaderButton.Checked += (_, _) => NavigateTo(typeof(ReportReaderViewModel).FullName!);
         NavCreateCaseButton.Checked += (_, _) => NavigateTo(typeof(CreateCaseViewModel).FullName!);
         NavWhitelistButton.Checked += (_, _) => NavigateTo(typeof(SignalWhitelistViewModel).FullName!);
         NavMcpServersButton.Checked += (_, _) => NavigateTo(typeof(McpServersViewModel).FullName!);
         NavModelConfigButton.Checked += (_, _) => NavigateTo(typeof(ModelConfigViewModel).FullName!);
+        NavSettingsButton.Checked += (_, _) => NavigateTo(typeof(SettingsViewModel).FullName!);
         _navigationService.Navigated += OnNavigated;
 
         NavChatButton.IsChecked = true;

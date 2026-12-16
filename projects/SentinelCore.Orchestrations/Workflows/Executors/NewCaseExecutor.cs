@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         NewCaseExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121311
+// Build Num:  121412
 
 
 
@@ -69,8 +69,8 @@ public sealed partial class NewCaseExecutor : Executor<ChatMessage, ChatMessage>
     /// <param name="context">The workflow context providing shared state.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
-    ///     The classified signal handoff, or <see langword="null" /> when the case could not be created. The
-    ///     status line is yielded to the operator and is never routed.
+    ///     The signal handoff for the next executor, or <see langword="null" /> when the case could not be created.
+    ///     The message is a routing payload and is never yielded as operator-facing output.
     /// </returns>
     public override async ValueTask<ChatMessage> HandleAsync(ChatMessage? message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
@@ -86,11 +86,6 @@ public sealed partial class NewCaseExecutor : Executor<ChatMessage, ChatMessage>
         _reporter.ReportInfo($"New case generation completed for case ID: {caseId}.");
 
         await context.QueueStateUpdateAsync<int>(WorkFlowStateKeys.CASE_ID, caseId, "SharedState", cancellationToken);
-
-
-
-
-        await context.YieldOutputAsync(message, cancellationToken).ConfigureAwait(false);
 
         return message;
     }

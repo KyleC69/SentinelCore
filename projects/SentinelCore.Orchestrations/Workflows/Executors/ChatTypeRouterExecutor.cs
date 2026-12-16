@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatTypeRouterExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121403
+// Build Num:  121413
 
 
 
@@ -10,7 +10,6 @@ using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Models;
-using SentinelCore.Security;
 
 using static System.Enum;
 
@@ -43,9 +42,8 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// </exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter, ISentinelSecurityService provenance) : Executor<ChatMessage, ChatMessage>("ChatTypeRouterExecutor")
+public sealed partial class ChatTypeRouterExecutor(ISystemReporter reporter) : Executor<ChatMessage, ChatMessage>("ChatTypeRouterExecutor")
 {
-    private readonly ISentinelSecurityService _provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 

@@ -100,7 +100,7 @@ Every store uses `IDbContextFactory<SentinelCoreDBContext>` and creates a short-
 2. removes any existing registration for the CFE interfaces;
 3. registers transient EF-backed implementations.
 
-The CFE is **required**, not optional. `AddSentinelCore(...)` calls this method with `SentinelCoreSettings.SqlConnectionString`, so a host that registers the platform in one call gets a complete, resolvable service graph.
+The CFE is **required**, not optional. `AddSentinelCore(...)` reads the `SENTINEL_CORE` connection string from the environment and calls this method with it, so a host that registers the platform in one call gets a complete, resolvable service graph.
 
 The seam lives in this project rather than in `AddSentinelCore` because the CFE owns its own EF model, context factory, and stores; keeping it here means the dependency direction stays CFE → Contracts and EF types never appear in the orchestration layer's registration.
 

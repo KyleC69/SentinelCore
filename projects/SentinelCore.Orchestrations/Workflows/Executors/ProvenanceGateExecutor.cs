@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ProvenanceGateExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121412
 
 
 
@@ -32,8 +32,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// <exception cref="ArgumentNullException">Thrown when any parameter is <c>null</c>.</exception>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))] // ← MANDATORY: declare output type for compile-time validation
-public sealed partial class ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore)
-    : Executor<ChatMessage, ChatMessage>("ProvenanceGateExecutor")
+public sealed partial class ProvenanceGateExecutor(ISystemReporter reporter, ISentinelSecurityService provenanceService, IQuarantineStore quarantineStore) : Executor<ChatMessage, ChatMessage>("ProvenanceGateExecutor")
 {
     private readonly ISentinelSecurityService _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
     private readonly IQuarantineStore _quarantineStore = quarantineStore ?? throw new ArgumentNullException(nameof(quarantineStore));

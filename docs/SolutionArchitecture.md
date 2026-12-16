@@ -52,7 +52,7 @@ The application starts in `projects/SentinelCore.UI/App.xaml.cs`.
 
 `AddSentinelCore` in `SentinelCoreServiceExtensions` is the single public registration entry point for the library, and it is complete by itself: a host that calls only `AddSentinelCore` has a resolvable service graph.
 
-The Case Flow Engine's registration lives in the CFE project (`CaseFlowEngineBuilderExtensions`) rather than in `AddSentinelCore`, because the CFE owns its own EF model, context factory, and store implementations. `AddSentinelCore` calls it and passes `SentinelCoreSettings.SqlConnectionString`; the seam stays with its owner while the dependency stays explicit. `SqlConnectionString` is therefore **required** — registration throws if it is empty.
+The Case Flow Engine's registration lives in the CFE project (`CaseFlowEngineBuilderExtensions`) rather than in `AddSentinelCore`, because the CFE owns its own EF model, context factory, and store implementations. `AddSentinelCore` calls it and passes the `SENTINEL_CORE` connection string, which it reads from the environment; the seam stays with its owner while the dependency stays explicit. `SENTINEL_CORE` is therefore **required** — `AddSentinelCore` throws if it is missing, and registration throws if it is empty.
 
 ## Primary runtime flow
 

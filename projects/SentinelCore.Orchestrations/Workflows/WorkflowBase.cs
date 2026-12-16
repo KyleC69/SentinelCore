@@ -9,6 +9,7 @@
 using System.Text;
 
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Services;
 
 
@@ -30,34 +31,42 @@ public abstract class WorkflowBase
     protected IWorkflowEventProcessor? _eventProcessor;
     protected ISystemReporter _reporter;
 
-
-    public static readonly TimeSpan AgentCallTimeout = TimeSpan.FromMinutes(5);
-
-    /// <summary>Upper bound for creating every agent the workflow needs.</summary>
-    protected static readonly TimeSpan AgentInitializationTimeout = TimeSpan.FromMinutes(5);
-
-    /// <summary>Upper bound for the classifier agent call that produces the investigation objective.</summary>
-    protected static readonly TimeSpan ClassificationTimeout = TimeSpan.FromMinutes(10);
-
     /// <summary>
-    ///     Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.
-    ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
+    ///     Upper bound for creating every agent the workflow needs.
     /// </summary>
-    public static readonly TimeSpan ExecutionTimeout = TimeSpan.FromMinutes(10);
+    protected TimeSpan AgentInitializationTimeout => Options.AgentInitializationTimeout;
 
     /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
-    protected static readonly TimeSpan RunShutdownTimeout = TimeSpan.FromSeconds(30);
+    protected TimeSpan RunShutdownTimeout => Options.RunShutdownTimeout;
 
     /// <summary>Upper bound for starting the run and scheduling the turn token.</summary>
-    protected static readonly TimeSpan RunStartupTimeout = TimeSpan.FromMinutes(2);
+    protected TimeSpan RunStartupTimeout => Options.RunStartupTimeout;
 
     /// <summary>
     ///     Upper bound for a nested sub-workflow run (currently the Magentic evidence-gathering team) so a
     ///     stalled team is reported as a named sub-workflow timeout through the executor envelope's
     ///     TimeoutException taxonomy instead of silently draining the run-wide
-    ///     <see cref="ExecutionTimeout" /> budget and cancelling the whole workflow.
+    ///     <see cref="OrchestrationOptions.ExecutionTimeout" /> budget and cancelling the whole workflow.
     /// </summary>
-    public static readonly TimeSpan SubWorkflowTimeout = TimeSpan.FromMinutes(12);
+    protected TimeSpan SubWorkflowTimeout => Options.SubWorkflowTimeout;
+
+    /// <summary>
+    ///     The orchestration budgets in force for this workflow instance.
+    /// </summary>
+    /// <remarks>
+    ///     The budgets are captured when the workflow is constructed, so a change applies to the next
+    ///     host start. They are owned by <see cref="OrchestrationOptions" />, not declared here.
+    /// </remarks>
+    protected OrchestrationOptions Options { get; }
+
+    /// <summary>Upper bound for the classifier agent call that produces the investigation objective.</summary>
+    protected TimeSpan ClassificationTimeout => Options.ClassificationTimeout;
+
+    /// <summary>
+    ///     Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.
+    ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
+    /// </summary>
+    protected TimeSpan ExecutionTimeout => Options.ExecutionTimeout;
 
 
 
@@ -66,10 +75,11 @@ public abstract class WorkflowBase
 
 
 
-    protected WorkflowBase(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor)
+    protected WorkflowBase(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, OrchestrationOptions options)
     {
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
         _eventProcessor = eventProcessor;
+        Options = options ?? throw new ArgumentNullException(nameof(options));
     }
 
 

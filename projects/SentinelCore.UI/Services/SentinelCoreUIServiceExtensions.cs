@@ -2,12 +2,14 @@
 // Project:   SentinelCore.UI
 // File:         SentinelCoreUIServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121510
 
 
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.UI.ViewModels;
@@ -43,7 +45,14 @@ public static class SentinelCoreUiServiceExtensions
         services.AddSingleton<IDialogService, WpfDialogService>();
         services.AddSingleton<IFolderBrowserService, WpfFolderBrowserService>();
         services.AddSingleton<IModelConfigGate, ModelConfigGate>();
+
+        // The model configuration document is the only store for model profiles. It is registered
+        // here and overlaid onto the model catalog, so the resolver reads the same values the page
+        // saved. This runs after the tier seeding in AddSentinelCore, so a saved profile wins.
         services.AddSingleton<IModelConfigStore, FileModelConfigStore>();
+        services.AddSingleton<IConfigureOptions<SentinelCoreSettings>, ModelConfigDocumentOverlay>();
+
+
         services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
         services.AddSingleton<AISystemsInitialization>();
 
@@ -55,6 +64,8 @@ public static class SentinelCoreUiServiceExtensions
         services.AddTransient<McpServersViewModel>();
         services.AddTransient<ModelConfigViewModel>();
         services.AddTransient<SignalWhitelistViewModel>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<ReportReaderViewModel>();
 
         // Views (each page is resolved from DI so its ViewModel is injected)
         services.AddTransient<CoreChatPage>();
@@ -64,6 +75,8 @@ public static class SentinelCoreUiServiceExtensions
         services.AddTransient<McpServersPage>();
         services.AddTransient<ModelConfigPage>();
         services.AddTransient<SignalWhitelistPage>();
+        services.AddTransient<SettingsPage>();
+        services.AddTransient<ReportReaderPage>();
 
         // Navigation — ViewLocator holds the ViewModel→Page type map
         Dictionary<string, Type> pageTypeMap = new()
@@ -74,7 +87,9 @@ public static class SentinelCoreUiServiceExtensions
                 [typeof(CreateCaseViewModel).FullName!] = typeof(CreateCasePage),
                 [typeof(McpServersViewModel).FullName!] = typeof(McpServersPage),
                 [typeof(ModelConfigViewModel).FullName!] = typeof(ModelConfigPage),
-                [typeof(SignalWhitelistViewModel).FullName!] = typeof(SignalWhitelistPage)
+                [typeof(SignalWhitelistViewModel).FullName!] = typeof(SignalWhitelistPage),
+                [typeof(SettingsViewModel).FullName!] = typeof(SettingsPage),
+                [typeof(ReportReaderViewModel).FullName!] = typeof(ReportReaderPage)
         };
 
         services.AddSingleton<IViewLocator>(sp => new ViewLocator(sp, pageTypeMap));

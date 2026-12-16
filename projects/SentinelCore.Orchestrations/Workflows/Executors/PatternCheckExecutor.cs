@@ -39,7 +39,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
 public sealed partial class PatternCheckExecutor(ISystemReporter reporter)
-    : Executor<ChatMessage, ChatMessage>("PatternCheckExecutor")
+    : Executor<ChatMessage, ChatMessage>("PatternCheckExecutor", declareCrossRunShareable: true)
 {
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 

@@ -2,17 +2,22 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SubWorkflowExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121304
+// Build Num:  121522
 
 
 
 using System.Diagnostics;
 
+using Microsoft.Extensions.Options;
+
 using Newtonsoft.Json;
 
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Contracts;
 using SentinelCore.Orchestrations.Services;
+
+using JsonSerializer = System.Text.Json.JsonSerializer;
 
 
 
@@ -23,78 +28,57 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 
-/// <summary>
-///     Executes the evidence-gathering sub-workflow to completion and egresses the team's final report.
-///     The sub-run's terminal output - the Magentic orchestrator's final answer, yielded exactly once
-///     as a <see cref="List{ChatMessage}" /> - becomes this executor's yielded output; the parent
-///     workflow surfaces it through WorkflowEventProcessor under the group-report header.
-/// </summary>
-/// <remarks>
-///     <para>
-///         The executor processes the typed <see cref="InvestigationObjective" /> provided by the classifier,
-///         rendering it into the sub-run's task message. MAF ensures that messages are delivered only to
-///         executors declaring the appropriate type, so this handler is the team's single entry point.
-///     </para>
-///     <para>
-///         The sub-workflow is executed once: the objective is queued, the turn token initiates the team, and the
-///         stream is monitored until completion. Only the terminal report and the error/warning event types are
-///         monitored; participant updates are intermediate-tagged progress the manager already sees, not
-///         operator-visible artifacts.
-///         This executor does not respond to requests: no catalog function requires approval, and an
-///         unexecuted tool call is treated as a fact about the team's turn rather than a decision for the host.
-///     </para>
-/// </remarks>
 [YieldsOutput(typeof(ChatMessage))]
 [YieldsOutput(typeof(InvestigationObjective))]
-public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor) : Executor<ChatMessage, ChatMessage>("SubWorkflowExecutor")
+public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("SubWorkflowExecutor", declareCrossRunShareable: true)
 {
 
-    private List<WorkflowEvent> OtherEvents = new();
-
-
-
-
-
-
-
-
     /// <summary>
-    ///     Handles the investigation objective by executing the evidence-gathering sub-workflow.
+    ///     Handles the execution of a sub-workflow for the provided investigation objective.
     /// </summary>
-    /// <param name="objective">The investigation objective to be processed.</param>
+    /// <param name="objective">The <see cref="ChatMessage" /> representing the investigation objective to be processed.</param>
     /// <param name="context">The workflow context used for yielding output during execution.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
-    /// <returns>The objective returned to the parent graph, dispatched once by the typed base.</returns>
+    /// <returns>
+    ///     A <see cref="ChatMessage" /> representing the processed objective, returned to the parent graph.
+    /// </returns>
     /// <remarks>
-    ///     This method processes a typed <see cref="InvestigationObjective" /> provided by the classifier.
-    ///     It initiates a sub-workflow run, where the objective is rendered into the first message of the sub-run.
-    ///     The watch loop captures the untagged terminal output - the manager's final answer - and monitors
-    ///     the error/warning event types; when the run completes, the captured report is attached to the objective.
+    ///     This method processes the provided objective by initiating a sub-workflow, gathering evidence,
+    ///     and re-serializing the objective with the results. The report must travel on the dispatched message:
+    ///     the typed base sends the returned value, so a report attached only to the deserialized copy would be
+    ///     discarded before the persistence step could see it. If no final report is generated, the original
+    ///     objective is returned unchanged.
     /// </remarks>
     public override async ValueTask<ChatMessage> HandleAsync(ChatMessage objective, IWorkflowContext context, CancellationToken cancellationToken)
     {
+
         if (ReferenceEquals(objective, null))
         {
             reporter.ReportError("Investigation objective is null.");
+            reporter.StatusUpdate("Investigation objective is null.");
             return null!;
         }
 
+        reporter.StatusUpdate("Handling investigation objective. Starting Sub-workflow");
         reporter.ReportInfo("Handling investigation objective. Starting Sub-workflow");
         InvestigationObjective? objectivemsg = JsonConvert.DeserializeObject<InvestigationObjective>(objective.Text);
 
-        string finalReport = await RunEvidenceGatheringAsync(evidenceGather, objective, cancellationToken).ConfigureAwait(false);
+        string? finalReport = await RunEvidenceGatheringAsync(evidenceGather, objective, cancellationToken).ConfigureAwait(false);
 
-        if (finalReport is not null)
+        if (finalReport is not null && objectivemsg is not null)
         {
             objectivemsg.CaseReport = finalReport;
             Debug.WriteLine(finalReport);
-        }
-        else
-        {
-            reporter.StatusUpdate("No final report was generated by the subworkflow.");
-            reporter.ReportError("No final report was generated by the subworkflow after retry. Returning the original objective.");
+
+            // The typed base dispatches the returned message, so the report has to be written onto it. Text is
+            // read-only, so the content list is replaced; every other member (role, author, id, provenance
+            // metadata) stays intact for the downstream executors that read it.
+            objective.Contents = [new TextContent(JsonSerializer.Serialize(objectivemsg))];
+            return objective;
         }
 
+        reporter.StatusUpdate("No final report was generated by the subworkflow.");
+        reporter.ReportError("No final report was generated by the subworkflow. Returning the original objective.");
 
         return objective;
     }
@@ -106,21 +90,18 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
 
 
 
-    [Temporary("debugging use.")]
-    private void AddEventType(WorkflowEvent evt)
+    /// <summary>
+    ///     Extracts the report text from a terminal <see cref="List{ChatMessage}" /> payload.
+    /// </summary>
+    /// <param name="messages">The messages carried by the terminal output.</param>
+    /// <returns>
+    ///     The payload's non-empty message text, or <see langword="null" /> when it carries none.
+    /// </returns>
+    private static string? ExtractReportText(IEnumerable<ChatMessage> messages)
     {
-        if (evt == null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
+        string report = string.Join(Environment.NewLine, messages.Select(message => message.Text).Where(text => !string.IsNullOrWhiteSpace(text)));
 
-        string eventTypeName = evt.GetType().Name;
-
-        if (OtherEvents.All(e => e.GetType().Name != eventTypeName))
-        {
-            OtherEvents.Add(evt);
-            reporter.ReportWarning($"Unhandled workflow event type: {evt.GetType().Name}");
-        }
+        return string.IsNullOrWhiteSpace(report) ? null : report;
     }
 
 
@@ -133,38 +114,101 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
     /// <summary>
     ///     Executes the evidence-gathering sub-workflow once, returning the terminal report when present.
     /// </summary>
-    /// <param name="workflow">The sub-workflow to execute.</param>
+    /// <param name="workflow">The sub-workflow to execute, or <see langword="null" /> when initialization produced none.</param>
     /// <param name="inbound">The objective rendered as the sub-run's first message.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
-    /// <returns>The terminal list of chat messages, or <see langword="null" /> when no report was produced.</returns>
+    /// <returns>The team's terminal report, or <see langword="null" /> when the team produced none.</returns>
     /// <remarks>
-    ///     The Magentic orchestrator yields the team's final answer exactly once, at termination, as an
-    ///     untagged terminal output. Participant turns are intermediate-tagged AgentResponseUpdate
-    ///     chunks - progress the manager already sees - so only the terminal report and the
-    ///     error/warning event types are monitored here.
+    ///     <para>
+    ///         The sub-run is driven directly instead of through a workflow-hosting agent: the Magentic orchestrator
+    ///         yields the team's final answer exactly once, at termination, as a terminal
+    ///         <see cref="List{ChatMessage}" /> output, and that payload is what a hosting agent's merged response
+    ///         does not carry. Participant turns are <see cref="AgentResponseUpdateEvent" /> chunks - progress the
+    ///         manager already sees - so they are skipped rather than collected.
+    ///     </para>
+    ///     <para>
+    ///         The run is bounded by <see cref="OrchestrationOptions.SubWorkflowTimeout" /> so a stalled team fails as
+    ///         a named sub-workflow timeout instead of draining the run-wide execution budget. Caller cancellation
+    ///         propagates unchanged; only budget expiry is converted.
+    ///     </para>
     /// </remarks>
-    private async Task<string?> RunEvidenceGatheringAsync(Workflow workflow, ChatMessage inbound, CancellationToken cancellationToken)
+    /// <exception cref="TimeoutException">
+    ///     Thrown when the team does not finish within its sub-workflow budget.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown when <paramref name="cancellationToken" /> is cancelled.
+    /// </exception>
+    private async Task<string?> RunEvidenceGatheringAsync(Workflow? workflow, ChatMessage inbound, CancellationToken cancellationToken)
     {
-        reporter.StatusUpdate("Group workflow being called now...");
-        AIAgent agent = workflow.AsAIAgent("InvestigationTeam", "MaggieInvestigations");
-        AgentSession session = await agent.CreateSessionAsync(cancellationToken);
-
-        AgentResponse response = await agent.RunAsync(inbound, session, cancellationToken: cancellationToken);
-        //Run run = await InProcessExecution.RunAsync(workflow, inbound, cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        // Use the actual executor ID emitted by your workflow;
-        // it is not necessarily identical to writerAgent.Name.
-        //string writerExecutorId = "CaseReportAuthor_AggregatorAgent";
-
-        //WorkflowOutputEvent? writerOutput = run.OutgoingEvents.OfType<WorkflowOutputEvent>().LastOrDefault(e => e.ExecutorId == writerExecutorId && e.Is<List<ChatMessage>>());
-
-        string? report = null;
-        //      if (writerOutput?.As<List<ChatMessage>>() is { Count: > 0 } writerTranscript)
+        if (inbound is null)
         {
-            //        report = writerTranscript.LastOrDefault(m => m.Role == ChatRole.Assistant && !string.IsNullOrWhiteSpace(m.Text))?.Text;
+            reporter.ReportError("The investigation objective message is null, so the evidence-gathering team was not started.");
+            return null;
         }
 
-        report = response.Text;
+        if (string.IsNullOrWhiteSpace(inbound.Text))
+        {
+            reporter.ReportWarning("The investigation objective carries no task text, so the evidence-gathering team was not started.");
+            return null;
+        }
+
+        if (workflow is null)
+        {
+            reporter.ReportError("The evidence-gathering sub-workflow was not built, so the investigation cannot run.");
+            return null;
+        }
+
+        TimeSpan budget = orchestration.CurrentValue.SubWorkflowTimeout;
+        reporter.StatusUpdate("Evidence-gathering team running...");
+
+        using CancellationTokenSource runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        runCts.CancelAfter(budget);
+
+        string? report = null;
+
+        try
+        {
+            await using StreamingRun run = await InProcessExecution.RunStreamingAsync(workflow, inbound, cancellationToken: runCts.Token).ConfigureAwait(false);
+
+            // The Magentic orchestrator disables its automatic turn token, so the team stays idle until one arrives.
+            if (!await run.TrySendMessageAsync(new TurnToken(true)).ConfigureAwait(false))
+            {
+                reporter.ReportError("The evidence-gathering team rejected the turn token, so the sub-workflow never started.");
+                return null;
+            }
+
+            await foreach (WorkflowEvent evt in run.WatchStreamAsync(false, runCts.Token).ConfigureAwait(false))
+            {
+                // Participant payloads derive from WorkflowOutputEvent, so they are classified before it.
+                if (evt is AgentResponseUpdateEvent or AgentResponseEvent)
+                {
+                    continue;
+                }
+
+                if (evt is WorkflowOutputEvent output)
+                {
+                    // Intermediate-tagged payloads are progress, never the team's final answer.
+                    if (!output.HasTag(OutputTag.Intermediate) && output.Is<List<ChatMessage>>(out List<ChatMessage>? messages))
+                    {
+                        report = ExtractReportText(messages) ?? report;
+                    }
+
+                    continue;
+                }
+
+                // Errors, warnings, and pending-input pauses keep the parent run's severity and formatting rules.
+                eventProcessor.ProcessEvent(evt);
+            }
+        }
+        catch (OperationCanceledException) when (runCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The evidence-gathering team did not finish within its {budget.TotalMinutes:0.#}-minute sub-workflow budget and was cancelled.");
+        }
+
+        if (report is null)
+        {
+            reporter.ReportWarning("The evidence-gathering team completed without yielding a final report.");
+        }
 
         return report;
     }

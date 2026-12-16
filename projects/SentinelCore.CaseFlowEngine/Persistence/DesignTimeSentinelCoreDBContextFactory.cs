@@ -24,7 +24,7 @@ namespace SentinelCore.CaseFlowEngine.Persistence;
 /// <summary>
 ///     Provides a design‑time <see cref="SentinelCoreDBContext" /> for EF Core tools.
 ///     The runtime host supplies the connection string via
-///     <see cref="SentinelCore.Contracts.Contracts.SentinelCoreSettings.SqlConnectionString" />,
+///     <c>SENTINEL_CORE</c> environment variable (see the host's composition root),
 ///     but design‑time operations (e.g., <c>dotnet ef dbcontext info</c>, Power Tools reverse
 ///     engineering) need a concrete connection string.
 ///     This factory reads the connection string from the following sources in priority order:

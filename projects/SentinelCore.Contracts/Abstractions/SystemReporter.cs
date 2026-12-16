@@ -9,7 +9,9 @@
 using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Events;
 
 
@@ -30,6 +32,7 @@ namespace SentinelCore.Contracts.Abstractions;
 public sealed class SystemReporter : ISystemReporter
 {
     private ILogger _logger;
+    private readonly IOptionsMonitor<NotificationOptions>? _notifications;
     private ISentinelCoreEvents _publisher;
 
 
@@ -44,12 +47,34 @@ public sealed class SystemReporter : ISystemReporter
     /// </summary>
     /// <param name="factory">The logger factory.</param>
     /// <param name="publisher">The SentinelCore event hub.</param>
-    public SystemReporter(ILoggerFactory factory, ISentinelCoreEvents publisher)
+    /// <param name="notifications">
+    ///     Optional notification settings. When supplied, they decide which notices reach the host
+    ///     event stream; logging is never filtered by them.
+    /// </param>
+    public SystemReporter(ILoggerFactory factory, ISentinelCoreEvents publisher, IOptionsMonitor<NotificationOptions>? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
         _logger = factory.CreateLogger("SystemReporter");
         _publisher = publisher ?? throw new ArgumentException(nameof(publisher));
+        _notifications = notifications;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Gets a value indicating whether a notice of the given severity should reach the host.
+    /// </summary>
+    private bool ShouldPublish(NotificationSeverity severity)
+    {
+        NotificationOptions options = _notifications?.CurrentValue ?? new NotificationOptions();
+
+        return severity >= options.MinimumSeverity;
     }
 
 
@@ -130,7 +155,11 @@ public sealed class SystemReporter : ISystemReporter
         }
 
         _logger.LogInformation("{Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
-        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
+
+        if (ShouldPublish(NotificationSeverity.Info))
+        {
+            _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
+        }
     }
 
 
@@ -156,7 +185,11 @@ public sealed class SystemReporter : ISystemReporter
         }
 
         _logger.LogWarning(ex, "{Message}{Origin}", message, FormatOrigin(memberName, filePath, lineNumber));
-        _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
+
+        if (ShouldPublish(NotificationSeverity.Warning))
+        {
+            _publisher.RaiseSentinelOutputEvent(new("System", message, ActivityType.System, memberName, filePath, lineNumber));
+        }
     }
 
 
@@ -194,6 +227,13 @@ public sealed class SystemReporter : ISystemReporter
     public void StatusUpdate(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
+
+        NotificationOptions options = _notifications?.CurrentValue ?? new NotificationOptions();
+
+        if (!options.ShowStatusUpdates || !ShouldPublish(NotificationSeverity.Info))
+        {
+            return;
+        }
 
         _publisher.RaiseSentinelStatusEvent(new("System", message, ActivityType.System, "", "", 0));
     }

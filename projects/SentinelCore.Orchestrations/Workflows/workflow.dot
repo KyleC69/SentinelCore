@@ -12,6 +12,7 @@ digraph Workflow {
   "ObjectiveGenExec" [label="ObjectiveGenExec"];
   "SubWorkflowExecutor" [label="SubWorkflowExecutor"];
   "PersistReport" [label="PersistReport"];
+  "CaseStatusRouterExecutor" [label="CaseStatusRouterExecutor"];
   "ProvenanceGateExecutor" -> "SecurityGate" [style=dashed, label="conditional"];
   "SecurityGate" -> "SafetyExecutor";
   "SafetyExecutor" -> "ChatTypeRouterExecutor";
@@ -20,4 +21,5 @@ digraph Workflow {
   "CreateNewCase" -> "ObjectiveGenExec";
   "ObjectiveGenExec" -> "SubWorkflowExecutor";
   "SubWorkflowExecutor" -> "PersistReport";
+  "PersistReport" -> "CaseStatusRouterExecutor";
 }

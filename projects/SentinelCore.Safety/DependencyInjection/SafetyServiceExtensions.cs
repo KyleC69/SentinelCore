@@ -22,23 +22,15 @@ public static class SafetyServiceExtensions
     ///     The engine is always enabled; there is no kill switch.
     /// </summary>
     /// <param name="services">The service collection to register into.</param>
-    /// <param name="settings">The host's safety engine settings.</param>
+    /// <param name="options">The safety engine options.</param>
     /// <returns>The updated service collection.</returns>
-    public static IServiceCollection AddSentinelCoreSafety(this IServiceCollection services, SafetyEngineSettings settings)
+    public static IServiceCollection AddSentinelCoreSafety(this IServiceCollection services, SafetyEngineOptions options)
     {
         ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(settings);
-
-        SafetyEngineOptions options = new()
-        {
-            BlockedResponseMessage = settings.BlockedResponseMessage,
-            StopOnFirstBlock = settings.StopOnFirstBlock,
-            TreatRuleErrorsAsBlocks = settings.TreatRuleErrorsAsBlocks,
-            WarningEscalationScoreThreshold = settings.WarningEscalationScoreThreshold
-        };
+        ArgumentNullException.ThrowIfNull(options);
 
         services.AddSingleton(options);
-        RegisterDefaultRules(services, settings);
+        RegisterDefaultRules(services, options);
         services.AddSingleton<ISafetyRuleEngine>(sp =>
         {
             IEnumerable<ISafetyRule> rules = sp.GetServices<ISafetyRule>();
@@ -50,7 +42,7 @@ public static class SafetyServiceExtensions
         return services;
     }
 
-    private static void RegisterDefaultRules(IServiceCollection services, SafetyEngineSettings settings)
+    private static void RegisterDefaultRules(IServiceCollection services, SafetyEngineOptions settings)
     {
         // Custom terms augment the default weighted blocklist indicators.
         List<SafetyIndicator> blocklistIndicators = new(DefaultSafetyIndicators.GetAllIndicators());

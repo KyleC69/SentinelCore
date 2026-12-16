@@ -74,6 +74,11 @@
                              GroupName="Nav"
                              AutomationProperties.Name="Cases"
                              Content="Cases" />
+                <RadioButton x:Name="NavReportReaderButton"
+                             Style="{StaticResource NavButtonStyle}"
+                             GroupName="Nav"
+                             AutomationProperties.Name="Report Reader"
+                             Content="Report Reader" />
                 <RadioButton x:Name="NavCreateCaseButton"
                              Style="{StaticResource NavButtonStyle}"
                              GroupName="Nav"
@@ -94,6 +99,11 @@
                              GroupName="Nav"
                              AutomationProperties.Name="Model Configuration"
                              Content="Model Config" />
+                <RadioButton x:Name="NavSettingsButton"
+                             Style="{StaticResource NavButtonStyle}"
+                             GroupName="Nav"
+                             AutomationProperties.Name="Settings"
+                             Content="Settings" />
             </StackPanel>
         </Border>
 

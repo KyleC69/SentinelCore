@@ -255,6 +255,24 @@ _Avoid_: fail-safe
 The human in the loop: submits **Signals**, supplies input when asked, reviews the **Report**, and owns every decision and any change to the environment.
 _Avoid_: user, analyst, end user
 
+## Runtime Settings
+
+**Setting**:
+A runtime option that changes how the platform behaves, as distinct from a record such as a **Case**, a **Signal Whitelist** entry, or an MCP definition. One setting has exactly one value and one editor.
+_Avoid_: config, flag, preference
+
+**Settings Section**:
+The named group a **Setting** belongs to and the unit that is validated, saved, and applied together. Its options are owned by the area that consumes them, not by the settings surface.
+_Avoid_: settings category, config block
+
+**Settings Document**:
+The single persisted record of every runtime **Setting**. The host configuration is built from it, so the value a consumer reads and the value the Operator saved are the same value. Install material and environment material are never written to it.
+_Avoid_: config file, app settings
+
+**Model Catalog**:
+The model configuration for agent roles: an optional profile per **Preset** plus the tier defaults those roles inherit. A role resolves to its own profile, then its tier default, then a reported gap — never a silent substitution.
+_Avoid_: model settings, tier mapping
+
 ## Memory and Knowledge
 
 **Signal Whitelist**:

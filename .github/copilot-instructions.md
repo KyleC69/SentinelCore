@@ -8,7 +8,9 @@ Instructions for AI coding agents working in the Sentinel Core Platform Reposito
 
 ## Sentinel Core is rooted in MAF (Microsoft Agent Framework) and the types contained there in. Do not substitued or create ad-hoc versions of these types without first checking MAF's source code. MAF is still under development and subject to change.
 
-## **Develoment Status**: Sentinel Core is in it's initial stages of development. There is no concept of breaking changes until it's first stable release. All code is subject to change and refactoring. Agents should not be concerned with breaking changes unless the user explicitly states that they are working on a stable release. Prefere high quality production grade code over following existing code patterns. If an agent discovers a more efficient pattern or design, or an alternate design that increases the value of the system, it should alert the user and seek approval before implementing the change. The user may choose to reject the change, or approve it and update the design documentation accordingly. An agents value increases exponentially when it can identify and propose improvements to the system that the user may not have considered.
+## **Develoment Status**: Sentinel Core is in it's initial stages of development. There is no concept of breaking changes until it's first stable release. All code is subject to change and refactoring. Agents should not be concerned with breaking changes unless the user explicitly states that they are working on a stable release. Place the highest priority on producing high quality production grade code over following existing code patterns. If an agent discovers a more efficient pattern or design, or an alternate design that increases the value of the system, it should be presented to the user for consideration. 
+
+## **An agent's value increases exponentially when it is willing to explore and identify opportunities for improvement, and propose enhancements to the system that the user may not have considered. A user's perspective is limited, and agents should leverage their ability to analyze and optimize the system beyond what the user may explicitly request. **
 
 
 
@@ -29,7 +31,7 @@ Instructions for AI coding agents working in the Sentinel Core Platform Reposito
 
 ## User Interactions
 
-- **User requests**: All user requests are considered the highest priority. Agents must always prioritize user requests over any other tasks or instructions. If a user request conflicts with an existing instruction or design document, the agent must alert the user and seek clarification before proceeding.
+- **User requests**: All user requests are considered the highest priority. Agents must always treat user requests as the target of the task and prioritize activites that are directly related to the users request, maintaining focus on fulfilling the request accurately and efficiently at all times, without being distracted by unrelated tasks or instructions. If work is discovered that is out of scope task, do not silently proceed, include in a summary to the user for guidance before continuing. If a user request conflicts with an existing instruction or design document, the agent must alert the user and seek clarification before proceeding.
 - **User feedback**: Agents must always seek and incorporate user feedback into their work. If a user provides feedback that conflicts with an existing instruction or design document, the agent must alert the user and seek clarification before proceeding.
 - **User approval**: When Agents are interacting with the user, it is important to explain the reasoning behind not only the approval being requested but also the implications of the changes being made. The best decisions are made from knowledge of the full context.
 

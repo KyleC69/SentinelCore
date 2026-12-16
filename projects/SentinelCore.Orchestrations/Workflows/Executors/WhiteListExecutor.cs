@@ -50,7 +50,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
 public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options)
-    : Executor<ChatMessage, ChatMessage>("WhitelistExecutor")
+    : Executor<ChatMessage, ChatMessage>("WhitelistExecutor", declareCrossRunShareable: true)
 {
 
     private readonly ISignalEmbedder _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121403
+// Build Num:  121521
 
 
 
@@ -11,8 +11,10 @@ using MSPromptOverrides = Microsoft.Agents.AI.Workflows.MagenticPromptOverrides;
 #pragma warning restore MAAI001
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.CaseFlowEngine.Lifecycle;
@@ -59,7 +61,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     private readonly ISentinelAgentFactory _agentFactory;
-    private AIAgent _classifierAgent;
+    private AIAgent? _classifierAgent;
     private ICaseFlowEngine _engine;
 
     private IWorkflowEventProcessor _eventProcessor;
@@ -68,6 +70,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private AIAgent? _finalReportWriterAgent;
     private volatile bool _initialized;
     private AIAgent? _managerAgent;
+    private readonly IOptionsMonitor<OrchestrationOptions> _orchestrationOptions;
     private AIAgent? _researcherAgent;
 
     private AIAgent? _theCoreAgent;
@@ -99,7 +102,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <exception cref="ArgumentNullException">
     ///     Thrown if any of the provided parameters are <c>null</c>.
     /// </exception>
-    public TheCoreWorkflow(ISystemReporter systemReporter, ICaseFlowEngine engine, ISentinelAgentFactory agentFactory, IExecutorFactory executorFactory, IWorkflowEventProcessor eventProcessor) : base(systemReporter, eventProcessor)
+    public TheCoreWorkflow(ISystemReporter systemReporter, ICaseFlowEngine engine, ISentinelAgentFactory agentFactory, IExecutorFactory executorFactory, IWorkflowEventProcessor eventProcessor, IOptionsMonitor<OrchestrationOptions> orchestrationOptions) : base(systemReporter, eventProcessor, (orchestrationOptions ?? throw new ArgumentNullException(nameof(orchestrationOptions))).CurrentValue)
     {
         Throw.IfNull(systemReporter);
         Throw.IfNull(agentFactory);
@@ -107,6 +110,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(engine);
         _engine = engine;
         _eventProcessor = eventProcessor;
+        _orchestrationOptions = orchestrationOptions;
 
         _agentFactory = agentFactory;
         _executorFactory = executorFactory;
@@ -163,59 +167,53 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     ///     timeouts.
     /// </exception>
     /// <exception cref="SentinelCoreExecutionException">
-    ///     Thrown when the workflow fails to start within the allocated execution budget.
+    ///     Thrown when the workflow does not complete within its execution budget.
     /// </exception>
     public async Task<IAsyncEnumerable<WorkflowEvent>?> ExecuteStreamingAsync(ChatMessage input, CancellationToken token)
     {
         Throw.IfNull(input);
 
+        Workflow theCoreWorkflow = _theCoreWorkflow ?? throw new InvalidOperationException($"{nameof(TheCoreWorkflow)} is not initialized. Call {nameof(InitializeAsync)} before {nameof(ExecuteStreamingAsync)}.");
+
         CancellationTokenSource executionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        Run run = null!;
+        Run run;
         try
         {
+            // Bound the whole run so a stalled provider or executor cannot hold the caller open indefinitely.
+            executionCts.CancelAfter(ExecutionTimeout);
 
-            Workflow theCoreWorkflow = _theCoreWorkflow ?? throw new InvalidOperationException($"{nameof(TheCoreWorkflow)} is not initialized. Call {nameof(InitializeAsync)} before {nameof(ExecuteStreamingAsync)}.");
-
-            run = await InProcessExecution.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().WaitAsync(token).ConfigureAwait(false);
-            //      await run.TrySendMessageAsync(new TurnToken(true)).AsTask().WaitAsync(token);
-
-
-            //       await run.RunToCompletionAsync(CallBackMethod);
-            RunStatus stats = await run.GetStatusAsync(executionCts.Token);
+            run = await InProcessExecution.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // The caller (or app shutdown) cancelled; cancellation propagates unchanged (executor-egress
-            // contract I6). Cancelling the watch token only detaches the watcher, so the run itself is
-            // stopped explicitly here — otherwise agents keep working after the caller has given up.
-            //      await StopRunAsync(run).ConfigureAwait(false);
+            // The caller (or app shutdown) cancelled; cancellation propagates unchanged (executor-egress contract I6).
+            executionCts.Dispose();
             throw;
         }
         catch (OperationCanceledException oce) when (executionCts.IsCancellationRequested)
         {
-            // Only the shared budgets (RunStartupTimeout / ExecutionTimeout) can cancel the linked source
-            // without the caller's token, so report the stall before surfacing a descriptive failure.
-            throw new SentinelCoreExecutionException("Failed to start the workflow within its budget.", oce);
+            // Only the shared budget can cancel the linked source without the caller's token, so report the stall
+            // before surfacing a descriptive failure.
+            executionCts.Dispose();
+            throw new SentinelCoreExecutionException($"The core workflow did not finish within its {ExecutionTimeout.TotalMinutes:0}-minute execution budget and was cancelled.", oce);
         }
         catch (Exception ex)
         {
-            // Disposal is owned by the finally block; the catch only enriches the failure.
+            // Disposal is owned by the caller of RelayRunEventsAsync; this run never produced a stream.
+            executionCts.Dispose();
             throw new SentinelCoreExecutionException("Failed to execute the workflow.", ex);
         }
-        finally
-        {
-            executionCts.Dispose();
-        }
 
-        if (token.IsCancellationRequested)
-        {
-            // WatchStreamAsync ends the stream without an exception when cancellation is requested, and
-            // ending the watcher does not end the execution. Stop the run and surface the cancellation.
-            //     await StopRunAsync(run).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-        }
+        _reporter.ReportInfo($"Workflow run {run.SessionId} completed.");
 
-        return null;
+        // The event relay is disabled while the workflow-reuse defect is being diagnosed, so this
+        // path returns no stream. The run and its cancellation source are still released here;
+        // otherwise the CancelAfter timer and the run's ownership leak on every send.
+        await StopRunAsync(run).ConfigureAwait(false);
+        executionCts.Dispose();
+
+        //  return null;
+        return RelayRunEventsAsync(run, executionCts, token);
     }
 
 
@@ -321,12 +319,15 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
                 FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
         };
         //-------------------  Magentic Group workflow  -------------------
+        // No output designation is applied: designating a participant replaces the orchestration's default
+        // output sources, and the orchestrator is the executor that yields the team's final answer as a
+        // List<ChatMessage>. With a designation present the orchestrator is not an output source, so its
+        // terminal payload is dropped silently and the run completes with no report at all.
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
                 .WithName("ForensicsInvestigationTeamWorkflow")
                 .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
                 .RequirePlanSignoff(false)
                 .WithPromptOverrides(over)
-                .WithOutputFrom(_finalReportWriterAgent)
                 .WithMaxRounds(15)
                 .WithMaxResets(3)
                 .WithMaxStalls(2)
@@ -375,9 +376,9 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // report out. Binding the sub-workflow directly as a parent executor instead lets the parent's
         // routing decide when the sub-run is driven, which is what left the team with an empty task.
         Workflow evidenceGatheringWorkflow = BuildEvidenceGatheringSubWorkflow();
-        SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter, _eventProcessor);
+        SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter, _eventProcessor, _orchestrationOptions);
         SignalClassifierExecutor classifierExecutor = new(_classifierAgent, _reporter, _engine);
-        DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, _reporter);
+        DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, _reporter, _orchestrationOptions);
         ExecutorPlaceholder intakeOne = new("intake1");
         ExecutorPlaceholder intaketwo = new("intake2");
         ExecutorPlaceholder automationIntake = new("automationIntake");
@@ -389,7 +390,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // First stop: provenance gate (fail-closed), then the Safety gate. Rejected
         // messages yield a user-visible notice and end here — they never reach a model.
         WorkflowBuilder builder = new(executors.ProvenanceGateExecutor);
-        //  builder.AddFanInBarrierEdge([intakeOne, intaketwo, automationIntake], executors.ProvenanceGateExecutor);
         builder.AddEdge<ChatMessage>(executors.ProvenanceGateExecutor, executors.SecurityGate, ProvenanceGatePassed); // only validated messages continue
         builder.AddEdge<ChatMessage>(executors.SecurityGate, executors.SafetyExecutor, null);
         builder.AddEdge<ChatMessage>(executors.SafetyExecutor, executors.ChatTypeRouterExecutor, null);
@@ -520,12 +520,49 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Stops and disposes a run whose caller has cancelled. Cancelling the token passed to
-    ///     <see cref="StreamingRun.WatchStreamAsync(CancellationToken)" /> only ends the watcher, so the
-    ///     run must be cancelled explicitly for the agents to stop working.
+    ///     Relays the completed run's captured events to the host and releases the run.
+    /// </summary>
+    /// <remarks>
+    ///     The workflow runs in non-streaming mode: <see cref="InProcessExecution.RunAsync{TInput}" /> halts the run
+    ///     and captures every event it emitted, so this relays that capture in order and disposes the run afterwards.
+    ///     This is the only path that surfaces executor output — including the answer yielded by
+    ///     <see cref="Executors.DirectAnswerExecutor" /> — to the host.
+    /// </remarks>
+    /// <param name="run">The completed run whose events are relayed.</param>
+    /// <param name="executionCts">The linked source carrying the caller's token and the run budget; disposed with the run.</param>
+    /// <param name="token">The caller's cancellation token.</param>
+    /// <returns>The events the run captured, in the order the workflow emitted them.</returns>
+    private async IAsyncEnumerable<WorkflowEvent> RelayRunEventsAsync(Run run, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken token)
+    {
+        try
+        {
+            // NewEvents is the framework's documented way to consume a non-streaming run: it returns every
+            // event the halted run emitted, including WorkflowOutputEvent for yielded executor output.
+            foreach (WorkflowEvent evt in run.NewEvents)
+            {
+                token.ThrowIfCancellationRequested();
+                yield return evt;
+            }
+        }
+        finally
+        {
+            await StopRunAsync(run).ConfigureAwait(false);
+            executionCts.Dispose();
+        }
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Stops and disposes a run, cancelling it if it is still executing.
     /// </summary>
     /// <param name="run">The run to stop, or <c>null</c> when the run never started.</param>
-    private async Task StopRunAsync(Run? run)
+    private async Task StopRunAsync(IAsyncDisposable? run)
     {
         if (run is null)
         {

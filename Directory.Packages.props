@@ -69,7 +69,7 @@
   <ItemGroup>
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="MahApps.Metro" Version="2.4.11" />
-    <PackageVersion Include="MarkdownViewer.Wpf" Version="2.0.4368" />
+    <PackageVersion Include="MarkdownViewer.Wpf" Version="2.0.8395" />
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.15" />

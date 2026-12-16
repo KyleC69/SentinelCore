@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         CaseStatusRouterExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121315
+// Build Num:  121412
 
 
 
@@ -42,7 +42,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 public sealed partial class CaseStatusRouterExecutor(ICaseFlowEngine engine, SafetyEngineOptions options, ISystemReporter reporter) : Executor<ChatMessage, ChatMessage>("CaseStatusRouterExecutor")
 {
     private readonly ICaseFlowEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
-    private readonly SafetyEngineOptions _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly SafetyEngineOptions _options = options ?? new SafetyEngineOptions();
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 

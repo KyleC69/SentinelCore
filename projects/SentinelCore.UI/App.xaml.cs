@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         App.xaml.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121510
 
 
 
@@ -18,14 +18,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
-using SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
 using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
@@ -33,10 +31,10 @@ using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Infrastructure;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 using SentinelCore.Orchestrations.Infrastructure.Diagnostics;
+using SentinelCore.Orchestrations.Infrastructure.Settings;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.RemoteKb.Infrastructure.DependencyInjection;
 using SentinelCore.RemoteKb.Persistence.Schema;
-using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;
 using SentinelCore.UI.Views;
 
@@ -64,10 +62,9 @@ public sealed partial class App
     private IHost? _host;
 
     /// <summary>
-    ///     In-application console-output window that receives forwarded
-    ///     Console.Out / Console.Error writes on the WinExe build.
+    ///     Tracks whether the <see cref="IHost" /> has been started.
     /// </summary>
-    private OutputWindow? _outputWindow;
+    private bool _hostStarted;
 
     /// <summary>
     ///     Writer installed over Console.Out / Console.Error so that first-touch
@@ -77,14 +74,10 @@ public sealed partial class App
     public OutputConsoleWriter? _outputConsoleWriter;
 
     /// <summary>
-    ///     Tracks whether the <see cref="IHost" /> has been started.
+    ///     In-application console-output window that receives forwarded
+    ///     Console.Out / Console.Error writes on the WinExe build.
     /// </summary>
-    private bool _hostStarted;
-
-    /// <summary>
-    ///     Runtime SentinelCore settings used by host-level logging and tracing configuration.
-    /// </summary>
-    private SentinelCoreSettings _sentinelSettings = new();
+    private OutputWindow? _outputWindow;
 
     /// <summary>
     ///     Shared cancellation token source that is cancelled when the application
@@ -129,45 +122,14 @@ public sealed partial class App
 
     private void ConfigureServices(HostBuilderContext context, IServiceCollection services)
     {
-        // SentinelCore orchestration, events, and case-flow.
-        // The Model Configuration page starts with Ollama cloud defaults, which
-        // are overridden by profiles from the persisted document.
-        SentinelCoreSettings sentinelSettings = new()
-        {
-            SqlConnectionString = Environment.GetEnvironmentVariable("SENTINEL_CORE") ?? string.Empty,
-            TraceEnabled = false,
-            ChatClientLoggingEnabled = false,
-            OpenTelemetryTracingEnabled = false,
-            OpenTelemetryLoggingEnabled = false,
-            TraceLogLevel = LogLevel.Trace,
-            OrchestrationType = OrchestrationType.TheCore
-        };
-
-        // Seed every tier so the first orchestration can start with the default
-        // profiles; saved profiles override the corresponding defaults.
-        foreach (ModelTier tier in Enum.GetValues<ModelTier>())
-        {
-            sentinelSettings.TierModels[tier] = new(endpoint: "http://127.0.0.1:11434", modelId: "gemma4:cloud", temperature: 0.1f, provider: ModelProfile.ModelProvider.Ollama, alias: tier.ToString());
-        }
-
-        FileModelConfigStore seedStore = new(NullLogger<FileModelConfigStore>.Instance);
-        ModelConfigDocument? document = seedStore.Load();
-
-        if (document is not null)
-        {
-            foreach (KeyValuePair<ModelTier, ModelProfile> entry in document.TierModels)
-            {
-                sentinelSettings.TierModels[entry.Key] = entry.Value;
-            }
-        }
-
-        _sentinelSettings = sentinelSettings;
-
-        // AddSentinelCore registers the platform *and* the Case Flow Engine, because the CFE is
-        // required — it owns case lifecycle state and every SQL-backed store. The connection string
-        // travels on the settings object so the host does not reference EF context types.
-        services.AddSentinelCore(sentinelSettings);
-
+        // Runtime settings are bound as sections from the host configuration, which includes
+        // %LOCALAPPDATA%\SentinelCore\runtime-settings.json (see ConfigureAppConfiguration).
+        // SentinelCoreSettings is registered by AddSentinelCore itself — one instance bridged onto
+        // IOptions<SentinelCoreSettings>, seeded with tier defaults and overlaid by the persisted
+        // model configuration document — so there is no aggregate settings object to seed or copy
+        // here. Connection strings are environment material and are read by AddSentinelCore, never
+        // persisted here.
+        services.AddSentinelCore(context.Configuration);
         // The remote knowledge base is a second, independent database. It is registered here so the
         // host owns both persistence seams and can bring both schemas up before any work starts.
         services.AddRemoteKb(Environment.GetEnvironmentVariable("REMOTEKB") ?? throw new InvalidOperationException("The REMOTEKB connection string is required: the remote knowledge base is registered at startup."));
@@ -175,14 +137,12 @@ public sealed partial class App
         // UI layer — services, ViewModels, Views, and navigation
         services.AddSentinelCoreUi();
 
-        services.AddCaseFlowEngine(sentinelSettings.SqlConnectionString);
         // Application shutdown token — injected into ViewModels so in-flight work
         // can be cancelled cooperatively when the app exits. CancellationToken is a
         // struct, so the non-generic registration overload is required.
         services.AddSingleton(typeof(CancellationToken), _ => ShutdownToken);
 
-        // Configuration
-        services.Configure<AppConfig>(context.Configuration.GetSection(nameof(AppConfig)));
+
 
     }
 
@@ -213,6 +173,32 @@ public sealed partial class App
         return Sdk.CreateTracerProviderBuilder().SetResourceBuilder(SentinelCoreDiagnostics.CreateResourceBuilder()).AddSource(SentinelCoreDiagnostics.ActivitySourceName).AddSource(OpenTelemetryAgent.DefaultSourceName).AddConsoleExporter().AddInstrumentation(Sdk.CreateMeterProviderBuilder()).Build();
     }
 #pragma warning restore MAAI001
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Brings both databases to the shape the EF model expects before any store runs a query.
+    /// </summary>
+    /// <remarks>
+    ///     The schema is owned by embedded SQL scripts rather than migrations. Running them here — before
+    ///     the host starts its services — means a database that is missing or has drifted is repaired in
+    ///     place, and a shape that cannot be repaired fails startup instead of the first write.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that represents the asynchronous initialization.</returns>
+    private async Task EnsureDatabaseSchemasAsync(CancellationToken cancellationToken)
+    {
+        ICaseFlowSchemaInitializer caseFlowSchema = Services.GetRequiredService<ICaseFlowSchemaInitializer>();
+        await caseFlowSchema.EnsureSchemaAsync(cancellationToken);
+
+        IRemoteKbSchemaInitializer remoteKbSchema = Services.GetRequiredService<IRemoteKbSchemaInitializer>();
+        await remoteKbSchema.EnsureSchemaAsync(cancellationToken);
+    }
 
 
 
@@ -256,6 +242,7 @@ public sealed partial class App
                 // Start all loaded MCP servers.
                 IReadOnlyList<McpServerInfo> serverInfos = await serverRegistry.ListAsync(cancellationToken);
                 foreach (McpServerInfo info in serverInfos)
+                {
                     try
                     {
                         logger.LogInformation("Starting MCP server {ServerId}.", info.Definition.Id);
@@ -265,6 +252,7 @@ public sealed partial class App
                     {
                         logger.LogError(ex, "Failed to start MCP server {ServerId}.", info.Definition.Id);
                     }
+                }
             }
             else
             {
@@ -536,14 +524,28 @@ public sealed partial class App
 
         string? appLocation = Path.GetDirectoryName(Assembly.GetEntryAssembly()?.Location);
 
+        // Diagnostics controls host logging and tracing, which are configured before the container
+        // exists. Read the same document the settings page writes by building the configuration here,
+        // so the switches and the saved values cannot disagree.
+        IConfigurationRoot bootConfiguration = new ConfigurationBuilder().SetBasePath(appLocation ?? string.Empty).AddRuntimeSettingsFile().Build();
+
+        DiagnosticsOptions diagnostics = new();
+        bootConfiguration.GetSection("Diagnostics").Bind(diagnostics);
+
         // Spans emitted by the agent pipeline flow through this provider to the console.
-        if (_sentinelSettings.OpenTelemetryTracingEnabled)
+        if (diagnostics.OpenTelemetryTracingEnabled)
         {
             _tracerProvider = CreateTracerProvider();
         }
 
         _host = Host.CreateDefaultBuilder(e.Args)
-                .ConfigureAppConfiguration(c => { c.SetBasePath(appLocation ?? string.Empty); })
+                .ConfigureAppConfiguration(c =>
+                {
+                    c.SetBasePath(appLocation ?? string.Empty);
+
+                    // The runtime settings document is added after the host defaults so it wins.
+                    c.AddRuntimeSettingsFile();
+                })
                 .ConfigureServices(ConfigureServices)
                 .ConfigureLogging(logging =>
                 {
@@ -563,7 +565,7 @@ public sealed partial class App
                     logging.AddFileLogger();
 
 
-                    if (_sentinelSettings.OpenTelemetryLoggingEnabled)
+                    if (diagnostics.OpenTelemetryLoggingEnabled)
                     {
                         logging.AddOpenTelemetry(builder =>
                         {
@@ -582,8 +584,7 @@ public sealed partial class App
 
                     // Forward log entries to the in-application Output window instead of the
                     // console subsystem; the writer is already installed over Console.Out.
-                    logging.AddProvider(new OutputWindowLoggerProvider(_outputConsoleWriter
-                        ?? throw new InvalidOperationException("Console output writer must be installed before the host is built.")));
+                    logging.AddProvider(new OutputWindowLoggerProvider(_outputConsoleWriter ?? throw new InvalidOperationException("Console output writer must be installed before the host is built.")));
 
                     // Restore the Visual Studio Output-window sink for development logging.
                     logging.AddDebug();
@@ -600,29 +601,6 @@ public sealed partial class App
 
         AISystemsInitialization aiStartlup = Services.GetRequiredService<AISystemsInitialization>();
         await aiStartlup.ExecuteAsync(ShutdownToken);
-    }
-
-
-
-
-
-    /// <summary>
-    ///     Brings both databases to the shape the EF model expects before any store runs a query.
-    /// </summary>
-    /// <remarks>
-    ///     The schema is owned by embedded SQL scripts rather than migrations. Running them here — before
-    ///     the host starts its services — means a database that is missing or has drifted is repaired in
-    ///     place, and a shape that cannot be repaired fails startup instead of the first write.
-    /// </remarks>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task that represents the asynchronous initialization.</returns>
-    private async Task EnsureDatabaseSchemasAsync(CancellationToken cancellationToken)
-    {
-        ICaseFlowSchemaInitializer caseFlowSchema = Services.GetRequiredService<ICaseFlowSchemaInitializer>();
-        await caseFlowSchema.EnsureSchemaAsync(cancellationToken);
-
-        IRemoteKbSchemaInitializer remoteKbSchema = Services.GetRequiredService<IRemoteKbSchemaInitializer>();
-        await remoteKbSchema.EnsureSchemaAsync(cancellationToken);
     }
 
 

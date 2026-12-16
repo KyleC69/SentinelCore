@@ -8,6 +8,7 @@
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Contracts.Contracts;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Exceptions;
@@ -57,7 +58,7 @@ internal sealed class ConcurrentGroupTeam : WorkflowBase, IOrchestration
     ///     Thrown when <paramref name="agentFactory" /> or
     ///     <paramref name="systemReporter" /> is <see langword="null" />.
     /// </exception>
-    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter, IWorkflowEventProcessor eventProcessor) : base(systemReporter, eventProcessor)
+    internal ConcurrentGroupTeam(ISentinelAgentFactory agentFactory, ISystemReporter systemReporter, IWorkflowEventProcessor eventProcessor, OrchestrationOptions orchestrationOptions) : base(systemReporter, eventProcessor, orchestrationOptions)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
     }

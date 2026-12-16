@@ -1,0 +1,275 @@
+<Page
+    x:Class="SentinelCore.UI.Views.ReportReaderPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:markdown="clr-namespace:MarkdownViewer.Wpf;assembly=MarkdownViewer.Wpf"
+    xmlns:mdctl="clr-namespace:MarkdownViewer.Wpf.Controls;assembly=MarkdownViewer.Wpf"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    mc:Ignorable="d"
+    d:DesignHeight="720" d:DesignWidth="1280"
+    Background="{DynamicResource ChatBackground}"
+    FontFamily="Segoe UI">
+
+    <!-- The renderer has no theme of its own: it emits its markdown-specific control subtypes and lets
+         them inherit implicit styles from the surrounding tree. The shipped package carries no built-in
+         theme dictionaries, so the page supplies the dark presentation from the app's chat brushes. -->
+    <Page.Resources>
+        <Style TargetType="{x:Type mdctl:ParagraphTextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextPrimary}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="19" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading1TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextPrimary}" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,4,0,10" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading2TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextPrimary}" />
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,10,0,8" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading3TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextPrimary}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,10,0,6" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading4TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextPrimary}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,10,0,4" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading5TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextMuted}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,8,0,4" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:Heading6TextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,8,0,4" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:CodeInlineSpan}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatCodeForeground}" />
+            <Setter Property="FontFamily" Value="Consolas" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:BlockQuoteBorder}">
+            <Setter Property="Background" Value="{DynamicResource ChatSurface2}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ChatBorder}" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:CodeBlockBorder}">
+            <Setter Property="Background" Value="{DynamicResource ChatCodeBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ChatBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:CodeBlockHeaderBorder}">
+            <Setter Property="Background" Value="{DynamicResource ChatCodeHeaderBackground}" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:CodeBlockHeaderTextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatTextMuted}" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:CodeBlockTextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatCodeForeground}" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12.5" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:ListItemMarkerTextBlock}">
+            <Setter Property="Foreground" Value="{DynamicResource ChatAccent}" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:TableCellBorder}">
+            <Setter Property="BorderBrush" Value="{DynamicResource ChatBorder}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+        </Style>
+
+        <Style TargetType="{x:Type mdctl:ThematicBreakBorder}">
+            <Setter Property="BorderBrush" Value="{DynamicResource ChatBorder}" />
+            <Setter Property="Margin" Value="0,6,0,14" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Margin="32,28,32,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Page Title -->
+        <TextBlock
+            Grid.Row="0"
+            Style="{StaticResource PageTitleText}"
+            Text="Report Reader" />
+
+        <!-- Explanation -->
+        <TextBlock
+            Grid.Row="1"
+            Style="{StaticResource BodyText}"
+            Margin="0,0,0,12"
+            Text="Investigation reports are stored as markdown and shown here exactly as persisted. Select a case on the left, or search by free text and case number to narrow the list." />
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="430" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ═══════════ Left: search form + case list ═══════════ -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock
+                    Grid.Row="0"
+                    Margin="0,0,0,4"
+                    Style="{StaticResource SubtitleText}"
+                    Text="Signal or report text" />
+                <TextBox
+                    Grid.Row="1"
+                    Style="{StaticResource FormTextBoxStyle}"
+                    AutomationProperties.Name="Search text"
+                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+
+                <TextBlock
+                    Grid.Row="2"
+                    Margin="0,12,0,4"
+                    Style="{StaticResource SubtitleText}"
+                    Text="Case number" />
+                <TextBox
+                    Grid.Row="3"
+                    Style="{StaticResource FormTextBoxStyle}"
+                    AutomationProperties.Name="Case number"
+                    Text="{Binding CaseNumberText, UpdateSourceTrigger=PropertyChanged}" />
+
+                <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,12,0,12">
+                    <Button
+                        Command="{Binding SearchCommand}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        IsDefault="True"
+                        Padding="16,6"
+                        Margin="0,0,8,0"
+                        Content="Search" />
+                    <Button
+                        Command="{Binding ClearSearchCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="16,6"
+                        Content="Clear search" />
+                </StackPanel>
+
+                <DataGrid
+                    Grid.Row="5"
+                    Margin="0,0,0,8"
+                    ItemsSource="{Binding Cases}"
+                    SelectedItem="{Binding SelectedCase}"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    CanUserAddRows="False"
+                    CanUserSortColumns="True"
+                    SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Case #" Binding="{Binding CaseId}" Width="70" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110" />
+                        <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="*" />
+                        <DataGridTextColumn Header="Report" Binding="{Binding ReportDisplay}" Width="130" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Loading and error strip -->
+                <StackPanel Grid.Row="6">
+                    <ProgressBar
+                        Height="3"
+                        HorizontalAlignment="Stretch"
+                        IsIndeterminate="True"
+                        Foreground="{DynamicResource ChatAccent}"
+                        Background="Transparent"
+                        Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock
+                        Style="{StaticResource BodyText}"
+                        Foreground="{DynamicResource ChatDanger}"
+                        Text="{Binding ErrorMessage}"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </Grid>
+
+            <GridSplitter
+                Grid.Column="1"
+                Width="6"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Stretch"
+                ResizeBehavior="PreviousAndNext"
+                Background="Transparent" />
+
+            <!-- ═══════════ Right: markdown rendering pane ═══════════ -->
+            <Border
+                Grid.Column="2"
+                Background="{DynamicResource ChatSurface}"
+                BorderBrush="{DynamicResource ChatBorder}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid>
+                    <markdown:MarkdownView
+                        Markdown="{Binding ReportMarkdown}"
+                        WordWrap="True"
+                        Padding="16"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled" />
+
+                    <!-- Empty state: nothing selected, or the selected case carries no report -->
+                    <StackPanel
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        MaxWidth="480"
+                        Visibility="{Binding HasReport, Converter={StaticResource InvertBoolToVisibility}}">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource SubtitleText}"
+                            Margin="0,0,0,8"
+                            FontWeight="SemiBold"
+                            Text="{Binding EmptyReportHeading}" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            TextAlignment="Center"
+                            Style="{StaticResource BodyText}"
+                            Text="{Binding EmptyReportMessage}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>
