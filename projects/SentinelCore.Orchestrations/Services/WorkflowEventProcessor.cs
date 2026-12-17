@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventProcessor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121522
+// Build Num:  121622
 
 
 
@@ -10,6 +10,7 @@ using System.Text;
 
 using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
 
+using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Abstractions;
 
 
@@ -22,10 +23,14 @@ namespace SentinelCore.Orchestrations.Services;
 
 
 /// <summary>
-///     Concrete implementation of IWorkflowEventProcessor.
-///     Handles the formatting and reporting of all workflow events,
-///     including streaming accumulation and flushing.
+///     Represents a service responsible for processing workflow events.
+///     This class provides functionality for formatting, reporting, and managing workflow events,
+///     including handling streaming accumulations and flushing operations.
 /// </summary>
+/// <remarks>
+///     This implementation is a concrete realization of the <see cref="IWorkflowEventProcessor" /> interface.
+///     It ensures proper diagnostics and error reporting for workflow events.
+/// </remarks>
 public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 {
 
@@ -75,11 +80,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
     /// </returns>
     public string ProcessEvent(WorkflowEvent evt)
     {
-        // Validate the event
-        if (evt is null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
+        Throw.IfNull(evt);
 
         try
         {
@@ -96,6 +97,8 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
             if (eventDetails is null)
             {
+                // Events projected out (internal routing traffic) still leave a breadcrumb on the diagnostic channel.
+                _reporter.ReportDebug($"Projected out workflow event '{evt.GetType().Name}': internal routing traffic; no UI text emitted.");
                 return string.Empty;
             }
 
@@ -104,7 +107,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             {
                 _reporter.ReportError(eventDetails, (evt as WorkflowErrorEvent)?.Exception ?? (evt as SubworkflowErrorEvent)?.Exception);
             }
-            else if (evt is RequestInfoEvent or SubworkflowWarningEvent or WorkflowWarningEvent || IsRequestHaltEvent(evt))
+            else if (evt is RequestInfoEvent or SubworkflowWarningEvent or WorkflowWarningEvent || WorkflowEventTypes.IsRequestHaltEvent(evt))
             {
                 // Halt requests, pending-input pauses, and warnings can end or stall a run without any
                 // error event, so surface them at warning severity.
@@ -114,9 +117,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             {
                 // WorkflowOutputEvent is reported like every other event here; only its formatted
                 // text is additionally returned for UI display below.
-                //_reporter.ReportInfo(eventDetails);
-                Console.WriteLine(eventDetails);
-                // Send all workflow output to the UI for display, even if it's not a WorkflowOutputEvent.
+                _reporter.ReportInfo(eventDetails);
             }
 
             // Return formatted text for UI display ONLY for intentionally yielded workflow output.
@@ -223,25 +224,6 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    /// <summary>
-    ///     Extracts the terminal report a multi-agent group workflow yields, or <see langword="null" /> when the
-    ///     event does not carry one.
-    /// </summary>
-    /// <param name="evt">The workflow output event to inspect.</param>
-    /// <returns>The report text, or <see langword="null" /> when the output is not a group-workflow report.</returns>
-    /// <remarks>
-    ///     <para>
-    ///         Two shapes carry a group-workflow report. Both are matched as an <see cref="IReadOnlyList{T}" /> of
-    ///         <see cref="ChatMessage" /> and both arrive as a single untagged terminal
-    ///         <see cref="WorkflowOutputEvent" />: the Magentic orchestrator's final answer - a single-element
-    ///         list holding the manager-synthesized report, which <c>SubWorkflowExecutor</c> yields to the parent -
-    ///         and other group workflows' conversation transcript, whose last text-bearing message is the team's answer.
-    ///     </para>
-    ///     <para>
-    ///         Individual participant turns arrive as intermediate-tagged <see cref="AgentResponseUpdate" /> outputs
-    ///         and are progress, not reports, so they are left to the generic formatting path.
-    ///     </para>
-    /// </remarks>
     private string? ExtractGroupReport(WorkflowOutputEvent evt)
     {
         if (evt.Data is not IReadOnlyList<ChatMessage> transcript)
@@ -275,16 +257,17 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
     /// <summary>
-    ///     Flushes all buffered chunks associated with the specified executor.
+    ///     Removes the buffered chunks whose keys match <paramref name="keyFilter" /> and concatenates them
+    ///     in buffered-arrival order.
     /// </summary>
-    /// <param name="executorId">The executor identifier whose buffered chunks should be flushed.</param>
-    /// <returns>Concatenated buffered output for the executor, if any; otherwise an empty string.</returns>
-    private string FlushAccumulatedResponsesForExecutor(string executorId)
+    /// <param name="keyFilter">Match predicate over the accumulator keys.</param>
+    /// <returns>Concatenated buffered output, if any; otherwise an empty string.</returns>
+    private string FlushAccumulatedResponses(Func<string, bool> keyFilter)
     {
         List<string> keysToFlush;
         lock (_lock)
         {
-            keysToFlush = _responseAccumulators.Keys.Where(key => key.StartsWith(executorId + ":", StringComparison.Ordinal)).ToList();
+            keysToFlush = _responseAccumulators.Keys.Where(key => keyFilter(key)).ToList();
         }
 
         if (keysToFlush.Count == 0)
@@ -331,51 +314,29 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
     /// <summary>
+    ///     Flushes all buffered chunks associated with the specified executor.
+    /// </summary>
+    /// <param name="executorId">The executor identifier whose buffered chunks should be flushed.</param>
+    /// <returns>Concatenated buffered output for the executor, if any; otherwise an empty string.</returns>
+    private string FlushAccumulatedResponsesForExecutor(string executorId)
+    {
+        return FlushAccumulatedResponses(key => key.StartsWith(executorId + ":", StringComparison.Ordinal));
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Flushes all buffered chunks across all executors.
     /// </summary>
     /// <returns>Concatenated buffered output, if any; otherwise an empty string.</returns>
     private string FlushAllAccumulatedResponses()
     {
-        List<string> keysToFlush;
-        lock (_lock)
-        {
-            keysToFlush = _responseAccumulators.Keys.ToList();
-        }
-
-        if (keysToFlush.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        StringBuilder combined = GetStringBuilder();
-        try
-        {
-            foreach (string key in keysToFlush)
-            {
-                StringBuilder? sb;
-                lock (_lock)
-                {
-                    if (!_responseAccumulators.Remove(key, out sb))
-                    {
-                        continue;
-                    }
-                }
-
-                if (combined.Length > 0)
-                {
-                    combined.AppendLine();
-                }
-
-                combined.Append(sb.ToString());
-                ReturnStringBuilder(sb);
-            }
-
-            return combined.ToString();
-        }
-        finally
-        {
-            ReturnStringBuilder(combined);
-        }
+        return FlushAccumulatedResponses(_ => true);
     }
 
 
@@ -452,20 +413,13 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatExecutorEvent(ExecutorEvent evt)
+    private string FormatExecutorEvent(ExecutorEvent evt)
     {
-        if (evt == null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
-
-
-
         StringBuilder sb = GetStringBuilder();
         try
         {
             sb.AppendLine($"Executor Event: {evt.ExecutorId}");
-            sb.AppendLine($"Timestamp: {evt.Data}");
+            sb.AppendLine($"Data: {evt.Data}");
 
             return sb.ToString();
         }
@@ -508,19 +462,13 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatMagenticPlanCreatedEvent(MagenticPlanCreatedEvent evt)
+    private string FormatMagenticPlanCreatedEvent(MagenticPlanCreatedEvent evt)
     {
-        if (evt == null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
-
         StringBuilder sb = GetStringBuilder();
         try
         {
-
             sb.AppendLine("Magentic Plan Created Event:");
-            sb.AppendLine($"Details: {evt.FullTaskLedger}");
+            sb.AppendLine($"Full task ledger: {evt.FullTaskLedger}");
             sb.AppendLine($"Created By: {evt.Data}");
 
             return sb.ToString();
@@ -538,13 +486,8 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatOrchestratorEvent(MagenticOrchestratorEvent evt)
+    private string FormatOrchestratorEvent(MagenticOrchestratorEvent evt)
     {
-        if (evt == null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
-
         return $"Orchestrator Event: {evt.Data}";
     }
 
@@ -555,18 +498,13 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatProgressLedger(MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent)
+    private string FormatProgressLedger(MagenticProgressLedgerUpdatedEvent magenticProgressLedgerUpdatedEvent)
     {
-        if (magenticProgressLedgerUpdatedEvent == null)
-        {
-            throw new ArgumentNullException(nameof(magenticProgressLedgerUpdatedEvent));
-        }
-
         StringBuilder stringBuilder = GetStringBuilder();
         try
         {
             stringBuilder.AppendLine("Progress Ledger Updated:");
-            stringBuilder.AppendLine($"Timestamp: {magenticProgressLedgerUpdatedEvent.ProgressLedger}");
+            stringBuilder.AppendLine($"Progress ledger: {magenticProgressLedgerUpdatedEvent.ProgressLedger}");
             stringBuilder.AppendLine($"Executor ID: {magenticProgressLedgerUpdatedEvent.Data}");
 
             return stringBuilder.ToString();
@@ -596,20 +534,15 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatReplannedEvent(MagenticReplannedEvent evt)
+    private string FormatReplannedEvent(MagenticReplannedEvent evt)
     {
-        if (evt == null)
-        {
-            throw new ArgumentNullException(nameof(evt));
-        }
-
         StringBuilder stringBuilder = GetStringBuilder();
         try
         {
             stringBuilder.AppendLine("Magentic Replanned Event:");
-            stringBuilder.AppendLine($"- Plan ID: {evt.FullTaskLedger}");
-            stringBuilder.AppendLine($"- Timestamp: {evt.Data}");
-            stringBuilder.AppendLine($"- Reason: {evt.ToString()}");
+            stringBuilder.AppendLine($"- Full task ledger: {evt.FullTaskLedger}");
+            stringBuilder.AppendLine($"- Data: {evt.Data}");
+            stringBuilder.AppendLine($"- Details: {evt}");
 
             return stringBuilder.ToString();
         }
@@ -667,7 +600,6 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
     private string FormatSubWorkflowErrorEvent(SubworkflowErrorEvent subworkflowError)
     {
-        // No meaningful error string is currently available; return an empty string to avoid null.
         return $"SubWorkflow error: {subworkflowError.SubworkflowId}, Error: {subworkflowError.Data}";
     }
 
@@ -703,7 +635,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         {
             // Unresolved pending work means the run cannot complete until it is answered or drained;
             // this is a common silent-stall shape, so surface it at warning severity.
-            _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}.");
+            _reporter.ReportWarning($"SuperStep {evt.StepNumber} completed with unresolved work: pendingRequests={completionInfo.HasPendingRequests}, pendingMessages={completionInfo.HasPendingMessages}. The run cannot complete until this work is answered or drained.");
         }
 
         return $"SuperStep {evt.StepNumber} completed: activated=[{string.Join(", ", completionInfo.ActivatedExecutors)}] instantiated=[{string.Join(", ", completionInfo.InstantiatedExecutors)}] stateUpdated={completionInfo.StateUpdated} pendingMessages={completionInfo.HasPendingMessages} pendingRequests={completionInfo.HasPendingRequests}";
@@ -716,19 +648,14 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
 
 
-    private string? FormatSuperStepEvent(SuperStepEvent superStepEvent)
+    private string FormatSuperStepEvent(SuperStepEvent superStepEvent)
     {
-        if (superStepEvent == null)
-        {
-            throw new ArgumentNullException(nameof(superStepEvent));
-        }
-
         StringBuilder stringBuilder = GetStringBuilder();
         try
         {
-            stringBuilder.AppendLine($"SuperStep Event StepNum: {superStepEvent.StepNumber}");
+            stringBuilder.AppendLine($"SuperStep event, step {superStepEvent.StepNumber}:");
             stringBuilder.AppendLine($"Data: {superStepEvent.Data}");
-            stringBuilder.AppendLine($"Details: {superStepEvent.ToString()}");
+            stringBuilder.AppendLine($"Details: {superStepEvent}");
 
             return stringBuilder.ToString();
         }
@@ -747,7 +674,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
     private string FormatSuperStepStartedEvent(SuperStepStartedEvent evt)
     {
-        return $"Superstep started: {evt.StepNumber}";
+        return $"SuperStep started: {evt.StepNumber}";
     }
 
 
@@ -787,6 +714,8 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         // system notices, and group reports, still reach the UI.
         if (evt.Data is ChatMessage message && message.Role == ChatRole.User)
         {
+            // Flush first: residual streamed chunks belong to this event stream, not to a later message.
+            FlushAllAccumulatedResponses();
             return null;
         }
 
@@ -837,10 +766,13 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
     private string? GetEventDetails(WorkflowEvent evt)
     {
         // MAF keeps RequestHaltEvent internal to its assembly, so the public WorkflowEvent instance is
-        // matched by type name rather than by a type pattern.
-        if (IsRequestHaltEvent(evt))
+        // matched by the resolved internal type rather than by a type pattern.
+        if (WorkflowEventTypes.IsRequestHaltEvent(evt))
         {
-            return FormatRequestHaltEvent(evt);
+            if (WorkflowEventTypes.IsRequestHaltEvent(evt))
+            {
+                return FormatRequestHaltEvent(evt);
+            }
         }
 
         // A plain (non-derived) WorkflowEvent instance is an executor progress marker emitted through
@@ -890,22 +822,6 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
         {
             return _pool.Count > 0 ? _pool.Pop() : new();
         }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Determines whether the event is a halt request. MAF keeps <c>RequestHaltEvent</c> internal to its
-    ///     assembly, so the public <see cref="WorkflowEvent" /> instance is matched by type name instead.
-    /// </summary>
-    private static bool IsRequestHaltEvent(WorkflowEvent evt)
-    {
-        return string.Equals(evt.GetType().Name, "RequestHaltEvent", StringComparison.Ordinal);
     }
 
 

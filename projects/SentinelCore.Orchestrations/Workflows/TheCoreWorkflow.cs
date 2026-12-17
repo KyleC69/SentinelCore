@@ -2,18 +2,14 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121521
+// Build Num:  121703
 
 
 
-#pragma warning disable MAAI001
-using MSPromptOverrides = Microsoft.Agents.AI.Workflows.MagenticPromptOverrides;
-#pragma warning restore MAAI001
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
@@ -26,7 +22,6 @@ using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Exceptions;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
-using SentinelCore.Orchestrations.Orchestrations;
 using SentinelCore.Orchestrations.Services;
 using SentinelCore.Orchestrations.Workflows.Executors;
 
@@ -42,15 +37,16 @@ namespace SentinelCore.Orchestrations.Workflows;
 
 
 /// <summary>
-///     Orchestrates the core multi-agent workflow that classifies incoming signals and routes them to appropriate
-///     executors, coordinating agents, safety checks, evidence gathering, and escalation.
+///     Represents the core workflow of the SentinelCore application, serving as the procedural heart of the system.
+///     This workflow is designed to handle complex scenarios through a structured, multi-agent and non-agent approach.
+///     It begins with a set of safeties, classifies incoming signals, and routes them to the appropriate executor
+///     based on the classification result. The workflow ensures efficient management of tasks such as investigation,
+///     direct answers, safety concerns, and escalation to human operators.
 /// </summary>
 /// <remarks>
-///     Sealed orchestration that composes agent and non-agent executors, builds a MAG-based
-///     evidence-gathering sub-workflow. Use BuildWorkflow asynchronously to construct
-///     the Workflow and ExecuteAsync to run it with a ChatMessage; execution produces WorkflowEvent entries and may return
-///     a WorkflowExecutionResult. Constructor enforces required dependencies via constructor injection and throws on null
-///     arguments.
+///     TheCoreWorkflow integrates various components such as system reporters, case flow engines, agent factories,
+///     executor factories, and workflow event processors to provide a robust orchestration mechanism.
+///     It is a critical component for managing the core functionality of the system.
 /// </remarks>
 public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 {
@@ -64,7 +60,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     private AIAgent? _classifierAgent;
     private ICaseFlowEngine _engine;
 
-    private IWorkflowEventProcessor _eventProcessor;
     private AIAgent? _evidenceCollectorAgent;
     private readonly IExecutorFactory _executorFactory;
     private AIAgent? _finalReportWriterAgent;
@@ -90,14 +85,21 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
     /// <param name="systemReporter">
     ///     An instance of <see cref="ISystemReporter" /> used for reporting system-level events or errors.
     /// </param>
+    /// <param name="engine">
+    ///     An instance of <see cref="ICaseFlowEngine" /> representing the case flow engine for managing workflow lifecycles.
+    /// </param>
     /// <param name="agentFactory">
     ///     An instance of <see cref="ISentinelAgentFactory" /> used to create agents for the workflow.
     /// </param>
     /// <param name="executorFactory">
     ///     An instance of <see cref="IExecutorFactory" /> used to create the graph's non-agent executors.
     /// </param>
-    /// <param name="loggerFactory">
-    ///     An instance of <see cref="ILoggerFactory" /> used to create logger instances.
+    /// <param name="eventProcessor">
+    ///     An instance of <see cref="IWorkflowEventProcessor" /> responsible for processing workflow events.
+    /// </param>
+    /// <param name="orchestrationOptions">
+    ///     An instance of <see cref="IOptionsMonitor{TOptions}" /> for monitoring changes in
+    ///     <see cref="OrchestrationOptions" />.
     /// </param>
     /// <exception cref="ArgumentNullException">
     ///     Thrown if any of the provided parameters are <c>null</c>.
@@ -109,7 +111,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         Throw.IfNull(executorFactory);
         Throw.IfNull(engine);
         _engine = engine;
-        _eventProcessor = eventProcessor;
         _orchestrationOptions = orchestrationOptions;
 
         _agentFactory = agentFactory;
@@ -148,27 +149,14 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Executes the core workflow asynchronously, producing a stream of workflow events.
+    ///     Executes the initialized core workflow and returns its event stream.
     /// </summary>
-    /// <param name="input">The input message required to execute the workflow.</param>
-    /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
-    /// <returns>
-    ///     An asynchronous enumerable of <see cref="WorkflowEvent" /> representing the events produced during the workflow
-    ///     execution,
-    ///     or <c>null</c> if the workflow could not be executed.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="input" /> is <c>null</c>.</exception>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when the workflow is not initialized. Ensure <see cref="InitializeAsync" /> is called before invoking this
-    ///     method.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    ///     Thrown when the operation is canceled via the provided <paramref name="token" /> or due to internal execution
-    ///     timeouts.
-    /// </exception>
-    /// <exception cref="SentinelCoreExecutionException">
-    ///     Thrown when the workflow does not complete within its execution budget.
-    /// </exception>
+    /// <remarks>Execution is also cancelled when its configured time budget expires.</remarks>
+    /// <param name="input">The message to process.</param>
+    /// <param name="token">The token used to cancel execution.</param>
+    /// <returns>An asynchronous stream of workflow events, or <c>null</c> if no stream is available.</returns>
+    /// <exception cref="InvalidOperationException">The core workflow has not been initialized.</exception>
+    /// <exception cref="SentinelCoreExecutionException">Workflow execution fails or exceeds its execution time budget.</exception>
     public async Task<IAsyncEnumerable<WorkflowEvent>?> ExecuteStreamingAsync(ChatMessage input, CancellationToken token)
     {
         Throw.IfNull(input);
@@ -183,6 +171,28 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             executionCts.CancelAfter(ExecutionTimeout);
 
             run = await InProcessExecution.RunAsync(theCoreWorkflow, input, cancellationToken: executionCts.Token).AsTask().ConfigureAwait(false);
+
+            RunStatus status = await run.GetStatusAsync(token);
+            Debug.WriteLine(status.ToString());
+
+
+            //Process ALL the events once the run ends, since the run is non-streaming and all events are captured in run.OutgoingEvents.
+            //This is fine for a headless environment.
+            foreach (WorkflowEvent evt in run.OutgoingEvents)
+            {
+                this.ProcessResults(evt);
+            }
+
+            if (status == RunStatus.Idle)
+            {
+                Debug.WriteLine($"Workflow run {run.SessionId} completed.");
+            }
+            else
+            {
+                Debug.WriteLine("The workflow has ended in an unexpected state. Check previous events for warning/errors/");
+            }
+
+
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -204,16 +214,13 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             throw new SentinelCoreExecutionException("Failed to execute the workflow.", ex);
         }
 
-        _reporter.ReportInfo($"Workflow run {run.SessionId} completed.");
 
-        // The event relay is disabled while the workflow-reuse defect is being diagnosed, so this
-        // path returns no stream. The run and its cancellation source are still released here;
-        // otherwise the CancelAfter timer and the run's ownership leak on every send.
         await StopRunAsync(run).ConfigureAwait(false);
         executionCts.Dispose();
 
-        //  return null;
-        return RelayRunEventsAsync(run, executionCts, token);
+
+
+        return null;
     }
 
 
@@ -282,70 +289,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
     /// <summary>
-    ///     Constructs and configures the evidence gathering sub-workflow for the Multi-Agent Group (MAG).
-    /// </summary>
-    /// <remarks>
-    ///     This method initializes and composes a sub-workflow using the <see cref="MagenticWorkflowBuilder" />.
-    ///     It ensures that all required agents are available before building the workflow.
-    ///     The resulting workflow is tailored for evidence collection to support TheCore's hypothesis.
-    /// </remarks>
-    /// <returns>
-    ///     A fully configured <see cref="Workflow" /> instance representing the evidence gathering sub-workflow.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     Thrown if any of the required agents (_managerAgent, _evidenceCollectorAgent, _adversarialAgent,
-    ///     _researcherAgent, or _finalReportWriterAgent) are null.
-    /// </exception>
-    [Experimental("MAAI001")]
-    private Workflow BuildEvidenceGatheringSubWorkflow()
-    {
-        // Fail fast with named errors instead of passing nullable participants into the builder.
-        Throw.IfNull(_managerAgent);
-        Throw.IfNull(_evidenceCollectorAgent);
-        Throw.IfNull(_adversarialAgent);
-        Throw.IfNull(_researcherAgent);
-        Throw.IfNull(_finalReportWriterAgent);
-
-
-
-        MSPromptOverrides over = new()
-        {
-                TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
-                TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
-                TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
-                TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
-                TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
-                ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
-                FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
-        };
-        //-------------------  Magentic Group workflow  -------------------
-        // No output designation is applied: designating a participant replaces the orchestration's default
-        // output sources, and the orchestrator is the executor that yields the team's final answer as a
-        // List<ChatMessage>. With a designation present the orchestrator is not an output source, so its
-        // terminal payload is dropped silently and the run completes with no report at all.
-        Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
-                .WithName("ForensicsInvestigationTeamWorkflow")
-                .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
-                .RequirePlanSignoff(false)
-                .WithPromptOverrides(over)
-                .WithMaxRounds(15)
-                .WithMaxResets(3)
-                .WithMaxStalls(2)
-                .Build();
-
-
-
-        return workflow;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
     ///     Constructs and initializes the core workflow for the orchestration process.
     /// </summary>
     /// <remarks>
@@ -375,14 +318,14 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // its disposal, so the parent graph only ever sees a ClassificationRequest in and a ChatMessage
         // report out. Binding the sub-workflow directly as a parent executor instead lets the parent's
         // routing decide when the sub-run is driven, which is what left the team with an empty task.
-        Workflow evidenceGatheringWorkflow = BuildEvidenceGatheringSubWorkflow();
-        SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, _reporter, _eventProcessor, _orchestrationOptions);
-        SignalClassifierExecutor classifierExecutor = new(_classifierAgent, _reporter, _engine);
-        DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, _reporter, _orchestrationOptions);
+        Workflow evidenceGatheringWorkflow = new EvidenceGatheringSubWorkflowBuilder(_managerAgent, _evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent).BuildEvidenceGatheringWorkflow();
+        SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, Reporter, EventProcessor, _orchestrationOptions);
+        SignalClassifierExecutor classifierExecutor = new(_classifierAgent, Reporter, _engine);
+        DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, Reporter, _orchestrationOptions);
         ExecutorPlaceholder intakeOne = new("intake1");
         ExecutorPlaceholder intaketwo = new("intake2");
         ExecutorPlaceholder automationIntake = new("automationIntake");
-        CaseStatusRouterExecutor caseRouter = new(_engine, null, _reporter);
+        CaseStatusRouterExecutor caseRouter = new(_engine, null, Reporter);
 
 
 
@@ -433,11 +376,12 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
 
+    //for StreamingAggregators 
     private ExternalResponse? CallBackMethod(WorkflowEvent evt)
     {
 
 
-        _eventProcessor.ProcessEvent(evt);
+        EventProcessor.ProcessEvent(evt);
 
 
 
@@ -484,7 +428,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
 
-        _reporter.ReportInfo("Agent profiles constructed.");
+        Reporter.ReportInfo("Agent profiles constructed.");
         _theCoreWorkflow = await BuildWorkflow(token);
     }
 
@@ -497,16 +441,6 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
     /// <summary>
     ///     Condition for the provenance edges (the entry gate and the model-boundary integrity re-check). Both
-    ///     executors return the message when validation passes and <see langword="null" /> when the message was
-    ///     rejected and quarantined, so only non-null output continues; rejected messages dead-end.
-    /// </summary>
-    /// <summary>
-    ///     Condition for the provenance edges (the entry gate and the model-boundary integrity re-check). Both
-    ///     executors return the message when validation passes and <see langword="null" /> when the message was
-    ///     rejected and quarantined, so only non-null output continues; rejected messages dead-end.
-    /// </summary>
-    /// <param name="output">The output produced by a provenance-validating executor.</param>
-    /// <returns><c>true</c> when the message was validated and may proceed.</returns>
     private static bool ProvenanceGatePassed(object? output)
     {
         return output is not null;
@@ -519,19 +453,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
 
 
-    /// <summary>
-    ///     Relays the completed run's captured events to the host and releases the run.
-    /// </summary>
-    /// <remarks>
-    ///     The workflow runs in non-streaming mode: <see cref="InProcessExecution.RunAsync{TInput}" /> halts the run
-    ///     and captures every event it emitted, so this relays that capture in order and disposes the run afterwards.
-    ///     This is the only path that surfaces executor output — including the answer yielded by
-    ///     <see cref="Executors.DirectAnswerExecutor" /> — to the host.
-    /// </remarks>
-    /// <param name="run">The completed run whose events are relayed.</param>
-    /// <param name="executionCts">The linked source carrying the caller's token and the run budget; disposed with the run.</param>
-    /// <param name="token">The caller's cancellation token.</param>
-    /// <returns>The events the run captured, in the order the workflow emitted them.</returns>
+    [Temporary("Will most likely  be removed before shipping")]
     private async IAsyncEnumerable<WorkflowEvent> RelayRunEventsAsync(Run run, CancellationTokenSource executionCts, [EnumeratorCancellation] CancellationToken token)
     {
         try
@@ -541,6 +463,10 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
             foreach (WorkflowEvent evt in run.NewEvents)
             {
                 token.ThrowIfCancellationRequested();
+
+                // The console trace mirrors the relay, so the parent run's full event stream — lifecycle,
+                // executor, super step, and output events included — is accounted for outside the UI channel.
+
                 yield return evt;
             }
         }
@@ -577,12 +503,12 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         }
         catch (TimeoutException ex)
         {
-            _reporter.ReportWarning($"The core workflow run did not stop within {RunShutdownTimeout.TotalSeconds:0} seconds of cancellation.", ex);
+            Reporter.ReportWarning($"The core workflow run did not stop within {RunShutdownTimeout.TotalSeconds:0} seconds of cancellation.", ex);
         }
         catch (Exception ex)
         {
             // Cleanup must not replace the cancellation the caller is already propagating.
-            _reporter.ReportWarning("The core workflow run could not be stopped after cancellation.", ex);
+            Reporter.ReportWarning("The core workflow run could not be stopped after cancellation.", ex);
         }
     }
 

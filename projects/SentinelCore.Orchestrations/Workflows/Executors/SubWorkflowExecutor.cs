@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SubWorkflowExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121522
+// Build Num:  121701
 
 
 
@@ -32,6 +32,17 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(InvestigationObjective))]
 public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("SubWorkflowExecutor", declareCrossRunShareable: true)
 {
+
+
+
+    private WorkflowEventTraceRenderer _eventProcessor = new();
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Handles the execution of a sub-workflow for the provided investigation objective.
@@ -138,7 +149,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
     /// <exception cref="OperationCanceledException">
     ///     Thrown when <paramref name="cancellationToken" /> is cancelled.
     /// </exception>
-    private async Task<string?> RunEvidenceGatheringAsync(Workflow? workflow, ChatMessage inbound, CancellationToken cancellationToken)
+    private async Task<string?> RunEvidenceGatheringAsync(Workflow? workflow, ChatMessage? inbound, CancellationToken cancellationToken)
     {
         if (inbound is null)
         {
@@ -168,6 +179,7 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
 
         try
         {
+
             await using StreamingRun run = await InProcessExecution.RunStreamingAsync(workflow, inbound, cancellationToken: runCts.Token).ConfigureAwait(false);
 
             // The Magentic orchestrator disables its automatic turn token, so the team stays idle until one arrives.
@@ -177,27 +189,17 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
                 return null;
             }
 
+
             await foreach (WorkflowEvent evt in run.WatchStreamAsync(false, runCts.Token).ConfigureAwait(false))
             {
-                // Participant payloads derive from WorkflowOutputEvent, so they are classified before it.
-                if (evt is AgentResponseUpdateEvent or AgentResponseEvent)
-                {
-                    continue;
-                }
+                _eventProcessor.CaptureFinal = true;
+                _eventProcessor.Render(evt);
 
-                if (evt is WorkflowOutputEvent output)
-                {
-                    // Intermediate-tagged payloads are progress, never the team's final answer.
-                    if (!output.HasTag(OutputTag.Intermediate) && output.Is<List<ChatMessage>>(out List<ChatMessage>? messages))
-                    {
-                        report = ExtractReportText(messages) ?? report;
-                    }
+            }
 
-                    continue;
-                }
-
-                // Errors, warnings, and pending-input pauses keep the parent run's severity and formatting rules.
-                eventProcessor.ProcessEvent(evt);
+            if (_eventProcessor.FinalReport is not null)
+            {
+                Debug.Print(_eventProcessor.FinalReport);
             }
         }
         catch (OperationCanceledException) when (runCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

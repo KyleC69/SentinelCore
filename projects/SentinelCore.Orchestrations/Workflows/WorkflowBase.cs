@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowBase.cs
 // Author: Kyle L. Crowder
-// Build Num:  121121
+// Build Num:  121703
 
 
 
@@ -28,45 +28,8 @@ namespace SentinelCore.Orchestrations.Workflows;
 public abstract class WorkflowBase
 {
 
-    protected IWorkflowEventProcessor? _eventProcessor;
-    protected ISystemReporter _reporter;
-
-    /// <summary>
-    ///     Upper bound for creating every agent the workflow needs.
-    /// </summary>
-    protected TimeSpan AgentInitializationTimeout => Options.AgentInitializationTimeout;
-
-    /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
-    protected TimeSpan RunShutdownTimeout => Options.RunShutdownTimeout;
-
-    /// <summary>Upper bound for starting the run and scheduling the turn token.</summary>
-    protected TimeSpan RunStartupTimeout => Options.RunStartupTimeout;
-
-    /// <summary>
-    ///     Upper bound for a nested sub-workflow run (currently the Magentic evidence-gathering team) so a
-    ///     stalled team is reported as a named sub-workflow timeout through the executor envelope's
-    ///     TimeoutException taxonomy instead of silently draining the run-wide
-    ///     <see cref="OrchestrationOptions.ExecutionTimeout" /> budget and cancelling the whole workflow.
-    /// </summary>
-    protected TimeSpan SubWorkflowTimeout => Options.SubWorkflowTimeout;
-
-    /// <summary>
-    ///     The orchestration budgets in force for this workflow instance.
-    /// </summary>
-    /// <remarks>
-    ///     The budgets are captured when the workflow is constructed, so a change applies to the next
-    ///     host start. They are owned by <see cref="OrchestrationOptions" />, not declared here.
-    /// </remarks>
-    protected OrchestrationOptions Options { get; }
-
-    /// <summary>Upper bound for the classifier agent call that produces the investigation objective.</summary>
-    protected TimeSpan ClassificationTimeout => Options.ClassificationTimeout;
-
-    /// <summary>
-    ///     Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.
-    ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
-    /// </summary>
-    protected TimeSpan ExecutionTimeout => Options.ExecutionTimeout;
+    protected IWorkflowEventProcessor? EventProcessor;
+    protected ISystemReporter Reporter;
 
 
 
@@ -77,9 +40,71 @@ public abstract class WorkflowBase
 
     protected WorkflowBase(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, OrchestrationOptions options)
     {
-        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-        _eventProcessor = eventProcessor;
+        Reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+        EventProcessor = eventProcessor;
         Options = options ?? throw new ArgumentNullException(nameof(options));
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Upper bound for creating every agent the workflow needs.
+    /// </summary>
+    protected TimeSpan AgentInitializationTimeout
+    {
+        get => Options.AgentInitializationTimeout;
+    }
+
+    /// <summary>Upper bound for the classifier agent call that produces the investigation objective.</summary>
+    protected TimeSpan ClassificationTimeout
+    {
+        get => Options.ClassificationTimeout;
+    }
+
+    /// <summary>
+    ///     Upper bound for the whole streaming run so a stalled provider or executor cannot block termination.
+    ///     Shared by every orchestration; on expiry the run is reported as a stall, cancelled, and disposed.
+    /// </summary>
+    protected TimeSpan ExecutionTimeout
+    {
+        get => Options.ExecutionTimeout;
+    }
+
+    /// <summary>
+    ///     The orchestration budgets in force for this workflow instance.
+    /// </summary>
+    /// <remarks>
+    ///     The budgets are captured when the workflow is constructed, so a change applies to the next
+    ///     host start. They are owned by <see cref="OrchestrationOptions" />, not declared here.
+    /// </remarks>
+    protected OrchestrationOptions Options { get; }
+
+    /// <summary>Upper bound for disposing the run once streaming has ended.</summary>
+    protected TimeSpan RunShutdownTimeout
+    {
+        get => Options.RunShutdownTimeout;
+    }
+
+    /// <summary>Upper bound for starting the run and scheduling the turn token.</summary>
+    protected TimeSpan RunStartupTimeout
+    {
+        get => Options.RunStartupTimeout;
+    }
+
+    /// <summary>
+    ///     Upper bound for a nested sub-workflow run (currently the Magentic evidence-gathering team) so a
+    ///     stalled team is reported as a named sub-workflow timeout through the executor envelope's
+    ///     TimeoutException taxonomy instead of silently draining the run-wide
+    ///     <see cref="OrchestrationOptions.ExecutionTimeout" /> budget and cancelling the whole workflow.
+    /// </summary>
+    protected TimeSpan SubWorkflowTimeout
+    {
+        get => Options.SubWorkflowTimeout;
     }
 
 
@@ -228,10 +253,12 @@ public abstract class WorkflowBase
     /// <returns>A task that represents the asynchronous operation.</returns>
     public void ProcessResults(WorkflowEvent evt)
     {
-        const bool ShowToolCalls = true;
-        const bool ShowToolResults = true;
-        const bool ShowAgentMessages = true;
-        const bool ShowUnknownEvents = true;
+        const bool SHOW_TOOL_CALLS = true;
+        const bool SHOW_TOOL_RESULTS = true;
+        const bool SHOW_AGENT_MESSAGES = true;
+        const bool SHOW_UNKNOWN_EVENTS = true;
+        const bool PRINT_MAGENTIC_TRANSCRIPT = true;
+        const bool PRINT_FINAL_REPORT = false;
 
         Dictionary<string, (string Agent, StringBuilder Text)> responseBuffers = new(StringComparer.Ordinal);
 
@@ -321,14 +348,14 @@ public abstract class WorkflowBase
 
                     string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
 
-                    if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                    if (SHOW_AGENT_MESSAGES && !string.IsNullOrWhiteSpace(text))
                     {
                         Console.WriteLine($"[{speaker}]");
                         Console.WriteLine(text);
                         Console.WriteLine("");
                     }
 
-                    if (ShowToolCalls || ShowToolResults)
+                    if (SHOW_TOOL_CALLS || SHOW_TOOL_RESULTS)
                     {
                         LogAIContents(speaker, message.Contents);
                     }
@@ -346,14 +373,14 @@ public abstract class WorkflowBase
 
                 string text = !string.IsNullOrWhiteSpace(message.Text) ? message.Text : ExtractTextFromContents(message.Contents);
 
-                if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                if (SHOW_AGENT_MESSAGES && !string.IsNullOrWhiteSpace(text))
                 {
                     Console.WriteLine($"[{speaker}]");
                     Console.WriteLine(text);
                     Console.WriteLine("");
                 }
 
-                if (ShowToolCalls || ShowToolResults)
+                if (SHOW_TOOL_CALLS || SHOW_TOOL_RESULTS)
                 {
                     LogAIContents(speaker, message.Contents);
                 }
@@ -374,7 +401,7 @@ public abstract class WorkflowBase
 
                 AppendUpdateText(responseId, agent, updateText);
 
-                if (ShowToolCalls || ShowToolResults)
+                if (SHOW_TOOL_CALLS || SHOW_TOOL_RESULTS)
                 {
                     LogAIContents(agent, update.Contents);
                 }
@@ -392,7 +419,7 @@ public abstract class WorkflowBase
 
                 string text = !string.IsNullOrWhiteSpace(response.Text) ? response.Text : string.Join(Environment.NewLine, response.Messages?.SelectMany(m => m.Contents).OfType<TextContent>().Select(t => t.Text) ?? Enumerable.Empty<string>());
 
-                if (ShowAgentMessages && !string.IsNullOrWhiteSpace(text))
+                if (SHOW_AGENT_MESSAGES && !string.IsNullOrWhiteSpace(text))
                 {
                     Console.WriteLine("");
                     Console.WriteLine("============================================================");
@@ -418,7 +445,7 @@ public abstract class WorkflowBase
             //------------------------------------------------------------------
             default:
             {
-                if (ShowUnknownEvents)
+                if (SHOW_UNKNOWN_EVENTS)
                 {
                     Console.WriteLine($"[UNHANDLED] {evt.Data?.GetType().FullName ?? "<null>"}");
                 }

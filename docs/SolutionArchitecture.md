@@ -56,60 +56,7 @@ The Case Flow Engine's registration lives in the CFE project (`CaseFlowEngineBui
 
 ## Primary runtime flow
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant O as Operator<br/>CoreChatViewModel
-    participant C as OrchestrationControl
-    participant W as TheCoreWorkflow<br/>(MAF streaming run)
-    participant P as ProvenanceGateExecutor
-    participant SG as SecurityGate
-    participant R as ChatTypeRouterExecutor
-    participant A as DirectAnswerExecutor
-    participant SC as SignalClassifierExecutor
-    participant S as SafetyExecutor
-    participant CSR as CaseStatusRouterExecutor
-    participant T as "SubWorkflowExecutor (Magentic team)"
-    participant PR as PersistReport
-
-    O->>O: stamp source and chat type, sign the nonce
-    O->>C: ExecuteStreamingAsync(message, token)
-    C->>W: ExecuteStreamingAsync → RunStreamingAsync
-    W->>P: ChatMessage
-    Note over W: run bounded by ExecutionTimeout,<br/>each agent call by AgentCallTimeout
-
-    P->>SG: validated message<br/>(null = quarantined, graph dead-ends)
-    SG->>R: integrity re-check passed
-    alt ChatType.Chat
-        R->>A: RoutesTo("Chat")
-        A-->>W: yielded answer
-    else ChatType.Investigation
-        R->>SC: RoutesTo("Investigation")
-        SC->>S: case id published to shared state
-        alt safety verdict is allowed
-            S->>CSR: safety metadata stamped
-            CSR->>T: advance case status, dispatch objective
-            T->>PR: final report
-            PR-->>W: persisted report
-        else safety verdict is blocked
-            S-->>W: yielded blocked response
-            CSR->>CSR: advance case to Blocked
-        end
-    end
-
-    W-->>C: async stream of WorkflowEvent
-    C-->>O: workflow events
-    O->>O: WorkflowEventProcessor → assistant text in chat
-```
-
-Reading the diagram:
-
-- **Every exit is a rejection, not an error.** A gate that rejects sends nothing: the rejection notice is yielded to the operator and the run completes rather than faults. An unhandled handler exception surfaces as an `ExecutorFailedEvent`.
-- **Only executor egress reaches the UI or the next step.** Each handler sends its accepted message once with `SendMessageAsync` and yields operator-facing notices with `YieldOutputAsync`; a rejected message is never sent. The graph must also register output sources with `WithOutputFrom`, and it does — unregistered executors would yield into nothing.
-- **Deterministic routing.** `ChatTypeRouterExecutor` reads the host stamp only; a missing or unknown chat type yields a notice and halts, so no model can choose a branch.
-- **A flagged message is handled inline.** `SafetyExecutor` now evaluates safety after case creation. Blocked messages yield a blocked response and advance the case to `Blocked` on the investigation branch. Borderline warnings meeting the review threshold are sent to `AgentPreset.SafetyAgent`; any failure during review is treated as a block.
-- **Only the provenance gates can halt on rejection.** `ProvenanceGateExecutor` and `SecurityGate` halt when they reject. `WhiteListExecutor` may dead-end an investigation signal; `PatternCheckExecutor` cannot: it always continues with the message it received.
-- **The stream is produced by the run, consumed by the host.** `WatchWorkflowStreamAsync` yields events and `CoreChatViewModel` converts them to chat text; the workflow itself never writes to the UI.
+WIP
 
 ### Trust path
 
@@ -130,6 +77,7 @@ The CFE is the only public owner of case status transitions. Agents and workflow
 
 Workflow-shared state is a separate, run-scoped mechanism. It carries values such as the original prompt and case id through MAF executors. It is not a replacement for durable case storage.
 
+
 ## Agent architecture
 
 Agent construction is centralized in `SentinelAgentFactory`.
@@ -143,30 +91,22 @@ Agent construction is centralized in `SentinelAgentFactory`.
 
 See [OrchestrationComponent.md](OrchestrationComponent.md) and [ToolingComponent.md](ToolingComponent.md).
 
+
 ## Persistence and external state
 
 | State | Current store |
 | --- | --- |
 | Cases, signals, evidence, remediations, pattern memory, whitelist entries/hits | SQL Server through EF Core |
 | Model configuration | `%LOCALAPPDATA%\SentinelCore\model-configuration.json` |
-| MCP server definitions | `%APPDATA%\SentinelCore\mcp-servers.json` by default |
-| Quarantine records | Common application data `SentinelCore\Quarantine` by default |
+| MCP server definitions | `%LOCALAPPDATA%\SentinelCore\mcp-servers.json` by default |
+| Quarantine records | Common application data `%LOCALAPPDATA%\SentinelCore\Quarantine` by default |
 | Workflow logs / JSON log output | Host logging pipeline and Local Application Data paths where configured |
-| In-memory RAG index | Process memory |
 
 ## Observability
 
-`SystemReporter` aggregates diagnostic reports into `ILogger` and `ISentinelCoreEvents`. `WorkflowEventProcessor` converts intentionally yielded workflow output into UI text; lifecycle, progress, and agent events remain on the diagnostic channel unless explicitly yielded.
-
+`SystemReporter` aggregates diagnostic reports into `ILogger` and `ISentinelCoreEvents`.
 OpenTelemetry tracing is configured in the UI host and applied to agent/workflow activity when enabled.
 
 ## Current implementation boundaries
 
-- The end-to-end graph is present, but evidence persistence is currently a pass-through.
-- Case status update and several termination/human-input executors are stubs or incomplete.
-- Safety review is a placeholder branch.
-- Pattern memory storage/search exists, but keyword search and context injection do not yet produce matches/context.
-- RAG keyword/fuzzy search exists in memory, but vector search and automatic context injection are stubs.
-- The UI still exposes the CFE for manual case creation and lookup outside the investigation workflow.
 
-These boundaries are design constraints, not completed capabilities.

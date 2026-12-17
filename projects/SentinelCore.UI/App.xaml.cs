@@ -587,7 +587,6 @@ public sealed partial class App
                     logging.AddProvider(new OutputWindowLoggerProvider(_outputConsoleWriter ?? throw new InvalidOperationException("Console output writer must be installed before the host is built.")));
 
                     // Restore the Visual Studio Output-window sink for development logging.
-                    logging.AddDebug();
 
                     logging.SetMinimumLevel(LogLevel.Trace);
                 })

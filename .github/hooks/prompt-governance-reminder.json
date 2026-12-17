@@ -4,7 +4,7 @@
         "userPromptTransformed": [
             {
                 "type": "command",
-                "powershell": ".github/hooks/prompt-governance-reminder.ps1"
+                "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/hooks/prompt-governance-reminder.ps1"
             }
         ]
     }

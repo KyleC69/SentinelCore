@@ -5,7 +5,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mdv="clr-namespace:MarkdownViewer.Wpf;assembly=MarkdownViewer.Wpf"
-    xmlns:mdvctrl="clr-namespace:MarkdownViewer.Wpf.Controls;assembly=MarkdownViewer.Wpf"
     xmlns:converters="clr-namespace:SentinelCore.UI.Converters"
     xmlns:models="clr-namespace:Microsoft.Extensions.AI;assembly=Microsoft.Extensions.AI.Abstractions"
     xmlns:viewModels="clr-namespace:SentinelCore.UI.ViewModels"
@@ -27,14 +26,6 @@
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="Focusable" Value="True" />
-            </Style>
-
-            <Style TargetType="mdvctrl:CodeBlockTextBlock">
-                <Setter Property="Background" Value="{DynamicResource ChatCodeBackground}" />
-                <Setter Property="Foreground" Value="{DynamicResource ChatCodeForeground}" />
-            </Style>
-            <Style TargetType="mdvctrl:CodeBlockHeaderBorder">
-                <Setter Property="Background" Value="{DynamicResource ChatCodeHeaderBackground}" />
             </Style>
 
             <!-- Message DataTemplate -->
@@ -112,7 +103,11 @@
                                           IsManipulationEnabled="True"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Disabled"
-                                          WordWrap="True" />
+                                          WordWrap="True">
+                        <mdv:MarkdownView.ThemeResources>
+                            <ResourceDictionary Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
+                        </mdv:MarkdownView.ThemeResources>
+                        </mdv:MarkdownView>
                     </Grid>
                 </Border>
             </DataTemplate>

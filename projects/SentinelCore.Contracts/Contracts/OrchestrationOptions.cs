@@ -2,6 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         OrchestrationOptions.cs
 // Author: Kyle L. Crowder
+// Build Num:  121613
 
 
 
@@ -19,71 +20,87 @@ namespace SentinelCore.Contracts.Contracts;
 public sealed class OrchestrationOptions
 {
 
-    /// <summary>
-    ///     The orchestration pattern used to coordinate agents.
-    /// </summary>
-    public OrchestrationType Type { get; set; }
+
+
+    /// <summary>Gets <see cref="AgentCallTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan AgentCallTimeout
+    {
+        get => TimeSpan.FromMinutes(AgentCallTimeoutMinutes);
+    }
 
     /// <summary>
     ///     Upper bound for a single agent call.
     /// </summary>
     public int AgentCallTimeoutMinutes { get; set; } = 5;
 
+    /// <summary>Gets <see cref="AgentInitializationTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan AgentInitializationTimeout
+    {
+        get => TimeSpan.FromMinutes(AgentInitializationTimeoutMinutes);
+    }
+
     /// <summary>
     ///     Upper bound for creating every agent the workflow needs.
     /// </summary>
     public int AgentInitializationTimeoutMinutes { get; set; } = 5;
+
+    /// <summary>Gets <see cref="ClassificationTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan ClassificationTimeout
+    {
+        get => TimeSpan.FromMinutes(ClassificationTimeoutMinutes);
+    }
 
     /// <summary>
     ///     Upper bound for the classifier agent call that produces the investigation objective.
     /// </summary>
     public int ClassificationTimeoutMinutes { get; set; } = 10;
 
+    /// <summary>Gets <see cref="ExecutionTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan ExecutionTimeout
+    {
+        get => TimeSpan.FromMinutes(ExecutionTimeoutMinutes);
+    }
+
     /// <summary>
     ///     Upper bound for the whole streaming run.
     /// </summary>
-    public int ExecutionTimeoutMinutes { get; set; } = 10;
+    public int ExecutionTimeoutMinutes { get; set; } = 18;
+
+    /// <summary>Gets <see cref="RunShutdownTimeoutSeconds" /> as a time span.</summary>
+    public TimeSpan RunShutdownTimeout
+    {
+        get => TimeSpan.FromSeconds(RunShutdownTimeoutSeconds);
+    }
 
     /// <summary>
     ///     Upper bound for disposing a run once streaming has ended.
     /// </summary>
     public int RunShutdownTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>Gets <see cref="RunStartupTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan RunStartupTimeout
+    {
+        get => TimeSpan.FromMinutes(RunStartupTimeoutMinutes);
+    }
+
     /// <summary>
     ///     Upper bound for starting a run and scheduling the turn token.
     /// </summary>
     public int RunStartupTimeoutMinutes { get; set; } = 2;
 
+    /// <summary>Gets <see cref="SubWorkflowTimeoutMinutes" /> as a time span.</summary>
+    public TimeSpan SubWorkflowTimeout
+    {
+        get => TimeSpan.FromMinutes(SubWorkflowTimeoutMinutes);
+    }
+
     /// <summary>
     ///     Upper bound for a nested sub-workflow run (currently the evidence-gathering team).
     /// </summary>
-    public int SubWorkflowTimeoutMinutes { get; set; } = 12;
+    public int SubWorkflowTimeoutMinutes { get; set; } = 18;
 
-
-
-
-
-
-
-
-    /// <summary>Gets <see cref="AgentCallTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan AgentCallTimeout => TimeSpan.FromMinutes(AgentCallTimeoutMinutes);
-
-    /// <summary>Gets <see cref="AgentInitializationTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan AgentInitializationTimeout => TimeSpan.FromMinutes(AgentInitializationTimeoutMinutes);
-
-    /// <summary>Gets <see cref="ClassificationTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan ClassificationTimeout => TimeSpan.FromMinutes(ClassificationTimeoutMinutes);
-
-    /// <summary>Gets <see cref="ExecutionTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan ExecutionTimeout => TimeSpan.FromMinutes(ExecutionTimeoutMinutes);
-
-    /// <summary>Gets <see cref="RunShutdownTimeoutSeconds" /> as a time span.</summary>
-    public TimeSpan RunShutdownTimeout => TimeSpan.FromSeconds(RunShutdownTimeoutSeconds);
-
-    /// <summary>Gets <see cref="RunStartupTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan RunStartupTimeout => TimeSpan.FromMinutes(RunStartupTimeoutMinutes);
-
-    /// <summary>Gets <see cref="SubWorkflowTimeoutMinutes" /> as a time span.</summary>
-    public TimeSpan SubWorkflowTimeout => TimeSpan.FromMinutes(SubWorkflowTimeoutMinutes);
+    /// <summary>
+    ///     The orchestration pattern used to coordinate agents.
+    /// </summary>
+    public OrchestrationType Type { get; set; }
 }
