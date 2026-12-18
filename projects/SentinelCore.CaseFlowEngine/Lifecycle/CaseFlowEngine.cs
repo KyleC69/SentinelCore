@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         CaseFlowEngine.cs
 // Author: Kyle L. Crowder
-// Build Num:  121307
+// Build Num:  121706
 
 
 
@@ -13,7 +13,6 @@ using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.CaseFlowEngine.Persistence;
 using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 
 
 
@@ -359,7 +358,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
 
             // A new case requires only its signal. Pattern memory is produced after the case
             // concludes, so the case is inserted with PatternMemoryEntityId left null.
-            CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Open, CreatedAt = DateTime.Now };
+            CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Initialized, CreatedAt = DateTime.Now };
 
             // Save the parent with the child attached
             db.CaseEntities!.Add(parent);

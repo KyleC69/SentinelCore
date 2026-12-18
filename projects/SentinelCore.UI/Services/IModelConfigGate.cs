@@ -2,17 +2,20 @@
 // Project:   SentinelCore.UI
 // File:         IModelConfigGate.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
 using System.Net.Sockets;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
-using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents;
-
+using SentinelCore.Orchestrations.Agents.AgentPresets;
+using SentinelCore.Orchestrations.Abstractions;
+using SentinelCore.Orchestrations.Infrastructure.Providers;
 
 
 
@@ -20,12 +23,10 @@ namespace SentinelCore.UI.Services;
 
 
 
-
-
 /// <summary>
-///     Evaluates whether every catalog agent has a usable model configuration.
-///     UI features that build agents gate on this (e.g. chat send) and surface
-///     the gate message when configuration is incomplete.
+///     Evaluates whether every preset has a usable model card and whether the model services the
+///     platform needs are reachable. Chat features gate on this (blocking), the embedding card raises
+///     system degradation (non-blocking capability loss), and both surface through banners.
 /// </summary>
 public interface IModelConfigGate
 {
@@ -37,7 +38,7 @@ public interface IModelConfigGate
     /// </summary>
     /// <remarks>
     ///     A disconnected server leaves the agent toolsets incomplete, so this blocks agent execution the
-    ///     same way an unreachable Ollama service does. It is never terminal: repairing the server clears
+    ///     same way an unreachable model service does. It is never terminal: repairing the server clears
     ///     the gate on the next evaluation.
     /// </remarks>
     bool AreMcpServersHealthy
@@ -46,13 +47,20 @@ public interface IModelConfigGate
     }
 
     /// <summary>
-    ///     Gets a value indicating whether every catalog agent resolves a model
-    ///     profile (per-agent entry or role tier).
+    ///     Gets a value indicating whether every preset resolver binds a card and the model service is
+    ///     reachable. Chat and agent execution gate on this.
     /// </summary>
     bool IsConfigurationComplete { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the Ollama service is reachable and responding.
+    ///     Gets a value indicating whether the embedding card is unusable, which degrades the platform:
+    ///     vector capabilities suspend and investigation continues. Recovery is automatic when the card
+    ///     becomes usable again.
+    /// </summary>
+    bool IsEmbeddingDegraded { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the model service is reachable and responding.
     /// </summary>
     bool IsOllamaAvailable { get; }
 
@@ -68,32 +76,37 @@ public interface IModelConfigGate
 
 
 
-
-
-
     /// <summary>
-    ///     Builds a user-facing message describing the missing configuration,
-    ///     or an empty string when configuration is complete.
+    ///     Builds the blocking banner message: the model service failure first, then the disconnected MCP
+    ///     servers, then the presets without a card. Send stays disabled while any blocking condition holds.
     /// </summary>
-    /// <returns>A message listing the unconfigured agents, or empty when complete.</returns>
+    /// <returns>The message to display, or an empty string when every blocking condition is satisfied.</returns>
     string BuildGateMessage();
 
 
 
 
 
+    /// <summary>
+    ///     Builds the degradation banner message, which names the suspended vector capabilities and the
+    ///     reason. An empty string when the platform is not degraded.
+    /// </summary>
+    /// <returns>The degradation message, or an empty string when the embedding card is usable.</returns>
+    string BuildDegradationMessage();
+
+
 
 
 
     /// <summary>
-    ///     Returns the non-blocking readiness warnings, currently the catalogue tools that do not conform to the
-    ///     tool group naming scheme.
+    ///     Returns the non-blocking readiness warnings, currently the catalogue tools that do not conform
+    ///     to the tool group naming scheme.
     /// </summary>
     /// <remarks>
     ///     Uncategorized tools (foreign to the naming convention) are a warning and stay reachable by explicit
-    ///     name; they are excluded from every grouping, including <see cref="AgentToolSelection.All" />. Suspect
-    ///     tools (they carry the <c>sc_</c> root but no registered group claims them) are an error and are
-    ///     unreachable: they are excluded from every grouping and from resolution by name.
+    ///     name; they are excluded from every grouping, including every-tools selections. Suspect tools (they
+    ///     carry the root but no registered group claims them) are unreachable: they are excluded from every
+    ///     grouping and from resolution by name.
     /// </remarks>
     /// <returns>The warning messages, or an empty list when there is nothing to report.</returns>
     IReadOnlyList<string> GetReadinessWarnings() => [];
@@ -101,39 +114,40 @@ public interface IModelConfigGate
 
 
 
-
-
 /// <summary>
-///     Default <see cref="IModelConfigGate" /> that evaluates the agent presets
-///     against <see cref="SentinelCoreSettings.AgentModels" /> and the role tiers
+///     Default <see cref="IModelConfigGate" /> that evaluates the preset card bindings, the embedding
+///     cards health, and the services the agent toolsets need.
 /// </summary>
 public sealed class ModelConfigGate : IModelConfigGate
 {
+    private const string DefaultOllamaHost = "http://127.0.0.1:11434";
+
+    private readonly IEmbeddingCardHealth _embeddingHealth;
+
     private readonly IMcpServerRegistry? _mcpServerRegistry;
 
     private readonly IModelResolver _modelResolver;
-
-    // Removed unused settings field as it was never referenced.
-
-
-
 
 
 
 
 
     /// <summary>
-    ///     Creates a gate over the catalog agents and the current settings.
+    ///     Creates a gate over the preset card bindings, the embedding card health, and the services.
     /// </summary>
-    /// <param name="agentCatalog">The catalog of logical agent names.</param>
-    /// <param name="modelResolver">Resolver used to determine model configuration for each agent.</param>
-    /// <param name="mcpServerRegistry">
-    ///     Optional MCP registry. When supplied, a disconnected server blocks agent execution; when absent the
-    ///     gate degrades to the model-only check.
+    /// <param name="modelResolver">Resolver used to determine the card binding for each preset.</param>
+    /// <param name="embeddingHealth">
+    ///     The embedding card health the runtime pipeline records. Optional so the gate degrades to
+    ///     card-presence checks when the runtime seam is absent.
     /// </param>
-    public ModelConfigGate(IModelResolver modelResolver, IMcpServerRegistry? mcpServerRegistry = null)
+    /// <param name="mcpServerRegistry">
+    ///     Optional MCP registry. When supplied, a disconnected server blocks agent execution; when absent
+    ///     the gate degrades to the model-only check.
+    /// </param>
+    public ModelConfigGate(IModelResolver modelResolver, IEmbeddingCardHealth? embeddingHealth = null, IMcpServerRegistry? mcpServerRegistry = null)
     {
         _modelResolver = modelResolver ?? throw new ArgumentNullException(nameof(modelResolver));
+        _embeddingHealth = embeddingHealth ?? new EmbeddingCardHealthMonitor(NullLogger<EmbeddingCardHealthMonitor>.Instance);
         _mcpServerRegistry = mcpServerRegistry;
     }
 
@@ -141,13 +155,32 @@ public sealed class ModelConfigGate : IModelConfigGate
 
 
 
-
-
-
     /// <summary>
-    ///     Gets the names of the catalog agents that have no model configuration.
+    ///     Gets the binding aliases the preset catalog binds through that have no model card. A preset
+    ///     without a card is a blocking gate condition, not a fallback: the operator configures it on the
+    ///     Model Configuration page.
     /// </summary>
-    public IReadOnlyList<string>? UnconfiguredAgents { get; }
+    public IReadOnlyList<string> UnconfiguredAgents
+    {
+        get
+        {
+            List<string> missing = [];
+
+            foreach (AgentPreset preset in Enum.GetValues<AgentPreset>())
+            {
+                AgentPresetDefinition definition = AgentPresetDefinition.FromName(preset);
+
+                if (_modelResolver.ResolveByPreset(definition) is null)
+                {
+                    missing.Add(definition.ModelCardAlias ?? definition.AgentName);
+                }
+            }
+
+            return missing;
+        }
+    }
+
+
 
 
 
@@ -163,19 +196,16 @@ public sealed class ModelConfigGate : IModelConfigGate
 
 
 
-
-
-
     /// <summary>
-    ///     Builds the blocking banner message: the Ollama failure first, then the disconnected MCP servers,
-    ///     then incomplete model configuration.
+    ///     Builds the blocking banner message: the model service failure first, then the disconnected MCP
+    ///     servers, then the presets without a card.
     /// </summary>
     /// <returns>The message to display, or an empty string when every blocking condition is satisfied.</returns>
     public string BuildGateMessage()
     {
         if (!IsOllamaAvailable)
         {
-            return "Ollama service is not available. Please ensure Ollama is running and accessible at the configured endpoint.";
+            return "The model service is not available. Please ensure it is running and accessible at the configured endpoint.";
         }
 
         IReadOnlyList<string> unhealthy = UnhealthyMcpServers;
@@ -185,8 +215,7 @@ public sealed class ModelConfigGate : IModelConfigGate
             return "These MCP servers are not connected, so the agent toolsets are incomplete: " + $"{string.Join(", ", unhealthy)}. Start or repair them and retry; no agent action can run until they are reachable.";
         }
 
-        IReadOnlyList<string> missing = new List<string>();
-        missing = UnconfiguredAgents ?? new List<string>();
+        IReadOnlyList<string> missing = UnconfiguredAgents;
 
         if (missing.Count == 0)
         {
@@ -200,11 +229,104 @@ public sealed class ModelConfigGate : IModelConfigGate
 
 
 
+    /// <summary>
+    ///     Builds the degradation banner message, naming the suspended vector capabilities and the reason.
+    /// </summary>
+    /// <returns>The degradation message, or an empty string when the embedding card is usable.</returns>
+    public string BuildDegradationMessage()
+    {
+        if (!IsEmbeddingDegraded)
+        {
+            return string.Empty;
+        }
+
+        string reason = _embeddingHealth.Problem ?? "No embedding card is configured.";
+
+        return "System degraded - vector capabilities are suspended: the signal duplicate net, pattern memory, knowledge retrieval, and context enrichment. " + $"Exact-text suppression and investigation continue. {reason}";
+    }
+
+
 
 
 
     /// <summary>
-    ///     Returns the non-blocking readiness warnings.
+    ///     Gets a value indicating whether agent execution may proceed: the model service is reachable,
+    ///     every MCP server is connected, and every preset binds a card.
+    /// </summary>
+    public bool IsConfigurationComplete
+    {
+        get => IsOllamaAvailable && AreMcpServersHealthy && UnconfiguredAgents.Count == 0;
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Gets a value indicating whether the embedding card is absent, unbuildable, or reported unhealthy.
+    /// </summary>
+    public bool IsEmbeddingDegraded
+    {
+        get => _modelResolver.ResolveEmbeddingCard() is null || _embeddingHealth.Problem is not null;
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Gets a value indicating whether the model service accepts a TCP connection on the configured host.
+    /// </summary>
+    public bool IsOllamaAvailable
+    {
+        get
+        {
+            try
+            {
+                string ollamaHost = Environment.GetEnvironmentVariable("OLLAMA_HOST", EnvironmentVariableTarget.User) ?? DefaultOllamaHost;
+                Uri ollamaUri = new(ollamaHost);
+                using TcpClient client = new();
+                IAsyncResult result = client.BeginConnect(ollamaUri.Host, ollamaUri.Port, null, null);
+                bool success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+                return success;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Gets the display names of the MCP servers that are not connected.
+    /// </summary>
+    public IReadOnlyList<string> UnhealthyMcpServers
+    {
+        get
+        {
+            if (_mcpServerRegistry is null)
+            {
+                return [];
+            }
+
+            return
+            [
+                    .. _mcpServerRegistry.GetServersSnapshot().Where(server => server.Status is not McpServerStatus.Connected).Select(server => server.Definition.DisplayName)
+            ];
+        }
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Returns the non-blocking readiness warnings: the catalogue tools that do not conform to the
+    ///     tool group naming scheme.
     /// </summary>
     /// <returns>The warning messages, or an empty list when there is nothing to report.</returns>
     public IReadOnlyList<string> GetReadinessWarnings()
@@ -232,69 +354,9 @@ public sealed class ModelConfigGate : IModelConfigGate
 
         if (suspect.Count > 0)
         {
-            warnings.Add($"{suspect.Count} MCP tool(s) are suspect because they carry the sc_ root but no registered tool group claims them. They may be misnamed on the MCP server or malicious, and they are unreachable — excluded from every grouping and from resolution by name: {string.Join(", ", suspect)}.");
+            warnings.Add($"{suspect.Count} MCP tool(s) are suspect because they carry the sc_ root but no registered tool group claims them. They may be misnamed on the MCP server or malicious, and they are unreachable: excluded from every grouping and from resolution by name: {string.Join(", ", suspect)}.");
         }
 
         return warnings;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets a value indicating whether agent execution may proceed: the model service is reachable and
-    ///     every registered MCP server is connected.
-    /// </summary>
-    public bool IsConfigurationComplete
-    {
-        get => IsOllamaAvailable && AreMcpServersHealthy;
-    }
-
-    /// <summary>
-    ///     Gets a value indicating whether the Ollama service accepts a TCP connection on the configured host.
-    /// </summary>
-    public bool IsOllamaAvailable
-    {
-        get
-        {
-            try
-            {
-                string ollamaHost = Environment.GetEnvironmentVariable("OLLAMA_HOST", EnvironmentVariableTarget.User) ?? "http://127.0.0.1:11434";
-                Uri ollamaUri = new(ollamaHost);
-                using TcpClient client = new();
-                IAsyncResult result = client.BeginConnect(ollamaUri.Host, ollamaUri.Port, null, null);
-                bool success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2));
-                return success;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-    }
-
-
-
-    /// <summary>
-    ///     Gets the display names of the MCP servers that are not connected.
-    /// </summary>
-    public IReadOnlyList<string> UnhealthyMcpServers
-    {
-        get
-        {
-            if (_mcpServerRegistry is null)
-            {
-                return [];
-            }
-
-            return
-            [
-                    .. _mcpServerRegistry.GetServersSnapshot().Where(server => server.Status is not McpServerStatus.Connected).Select(server => server.Definition.DisplayName)
-            ];
-        }
     }
 }

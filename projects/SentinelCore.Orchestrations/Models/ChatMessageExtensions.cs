@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ChatMessageExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121706
 
 
 
@@ -44,13 +44,6 @@ public static class ChatMessageExtensions
     public const string SafetyResultKey = "SafetyResult";
 
     /// <summary>
-    ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the safety gate's verdict
-    ///     (<see cref="bool.TrueString" /> when the message was approved). Written by the safety gate and read by the
-    ///     safety-gate routing predicates, so both sides must share this key.
-    /// </summary>
-    public const string SafetyVerdictKey = "IsAllowed";
-
-    /// <summary>
     ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the cumulative safety score produced
     ///     by the safety gate. Downstream executors such as the case-status router use this value to decide escalation.
     /// </summary>
@@ -58,9 +51,17 @@ public static class ChatMessageExtensions
 
     /// <summary>
     ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the highest severity reported by
-    ///     the safety gate. Stored as the enum name so readers can parse it back into <see cref="Contracts.Safety.SafetySeverity" />.
+    ///     the safety gate. Stored as the enum name so readers can parse it back into
+    ///     <see cref="Contracts.Safety.SafetySeverity" />.
     /// </summary>
     public const string SafetySeverityKey = "SafetySeverity";
+
+    /// <summary>
+    ///     The key used in <see cref="ChatMessage.AdditionalProperties" /> to store the safety gate's verdict
+    ///     (<see cref="bool.TrueString" /> when the message was approved). Written by the safety gate and read by the
+    ///     safety-gate routing predicates, so both sides must share this key.
+    /// </summary>
+    public const string SafetyVerdictKey = "IsAllowed";
 
 
 

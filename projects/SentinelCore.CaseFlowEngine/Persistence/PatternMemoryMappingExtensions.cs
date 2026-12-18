@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         PatternMemoryMappingExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121706
 
 
 
@@ -12,8 +12,6 @@ using SentinelCore.Contracts.CaseFlow;
 
 
 namespace SentinelCore.CaseFlowEngine.Persistence;
-
-
 
 
 
@@ -36,12 +34,12 @@ public static class PatternMemoryMappingExtensions
 
         return new PatternMemoryEntity
         {
-            Id = patternMemory.Id,
-            PatternMemoryId = patternMemory.PatternId,
-            SignalEmbedding = patternMemory.SignalEmbedding,
-            SummaryEmbedding = patternMemory.SummaryEmbedding,
-            Summary = patternMemory.Summary,
-            Timestamp = patternMemory.Timestamp
+                Id = patternMemory.Id,
+                PatternMemoryId = patternMemory.PatternId,
+                SignalEmbedding = patternMemory.SignalEmbedding,
+                SummaryEmbedding = patternMemory.SummaryEmbedding,
+                Summary = patternMemory.Summary,
+                Timestamp = patternMemory.Timestamp
         };
     }
 }

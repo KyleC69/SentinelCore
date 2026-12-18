@@ -2,6 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         SettingsPage.xaml.cs
 // Author: Kyle L. Crowder
+// Build Num:  121707
 
 
 

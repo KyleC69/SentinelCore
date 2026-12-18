@@ -1,10 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Safety
 // File:         ISafetyRuleEngine.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
 
-using SentinelCore.Contracts.Safety;
+
 
 namespace SentinelCore.Safety;
+
+
+
+
 
 /// <summary>
 ///     Evaluates a prompt against a configured set of safety rules and returns an aggregate verdict.

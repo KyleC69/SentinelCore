@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         RuntimeSettingsValidators.cs
 // Author: Kyle L. Crowder
-// Build Num:  121510
+// Build Num:  121706
 
 
 
@@ -250,16 +250,6 @@ public sealed class SignalWhitelistOptionsValidator : IValidateOptions<SignalWhi
         if (options.SimilarityThreshold is < 0 or > 1)
         {
             failures.Add("SimilarityThreshold must be between 0 and 1.");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.EmbeddingEndpoint))
-        {
-            failures.Add("EmbeddingEndpoint is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.EmbeddingModelId))
-        {
-            failures.Add("EmbeddingModelId is required.");
         }
 
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;

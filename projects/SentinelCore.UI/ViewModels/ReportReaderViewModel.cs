@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         ReportReaderViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  121526
+// Build Num:  121707
 
 
 
@@ -16,7 +16,6 @@ using Microsoft.Extensions.Logging;
 using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;
-
 
 
 
@@ -40,6 +39,10 @@ namespace SentinelCore.UI.ViewModels;
 public sealed partial class ReportReaderViewModel : ObservableObject, INavigationAware
 {
 
+    private readonly ICaseDataGateway _caseDataGateway;
+
+    [ObservableProperty] private string _caseNumberText = string.Empty;
+
     [ObservableProperty] private ObservableCollection<CaseReportRow> _cases = [];
 
     [ObservableProperty] private string _emptyReportHeading = string.Empty;
@@ -50,22 +53,16 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
     [ObservableProperty] private bool _hasError;
 
+    [ObservableProperty] private bool _hasReport;
+
     [ObservableProperty] private bool _isLoading;
-
-    private readonly ICaseDataGateway _caseDataGateway;
-
-    private readonly ILogger<ReportReaderViewModel> _logger;
 
     /// <summary>
     ///     Token of the newest issued case-list load; completions of older loads are discarded.
     /// </summary>
     private int _listLoadToken;
 
-    [ObservableProperty] private CaseReportRow? _selectedCase;
-
-    [ObservableProperty] private string _searchText = string.Empty;
-
-    [ObservableProperty] private string _caseNumberText = string.Empty;
+    private readonly ILogger<ReportReaderViewModel> _logger;
 
     /// <summary>
     ///     Token of the newest issued report load; completions of older loads are discarded.
@@ -74,7 +71,9 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
     [ObservableProperty] private string _reportMarkdown = string.Empty;
 
-    [ObservableProperty] private bool _hasReport;
+    [ObservableProperty] private string _searchText = string.Empty;
+
+    [ObservableProperty] private CaseReportRow? _selectedCase;
 
 
 
@@ -88,7 +87,10 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
     /// </summary>
     /// <param name="caseDataGateway">The case data gateway for reading case summaries and reports.</param>
     /// <param name="logger">The logger for this view-model.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="caseDataGateway" /> or <paramref name="logger" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="caseDataGateway" /> or <paramref name="logger" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public ReportReaderViewModel(ICaseDataGateway caseDataGateway, ILogger<ReportReaderViewModel> logger)
     {
         _caseDataGateway = caseDataGateway ?? throw new ArgumentNullException(nameof(caseDataGateway));
@@ -102,11 +104,12 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
 
 
-
-
     public void OnNavigatedFrom()
     {
     }
+
+
+
 
 
 
@@ -126,14 +129,6 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
 
 
-
-
-
-    /// <summary>
-    ///     Applies the current filters to the case list; with neither filter present every case is listed.
-    /// </summary>
-    [RelayCommand]
-    private Task SearchAsync() => LoadCasesAsync();
 
 
 
@@ -157,8 +152,6 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
 
 
-
-
     /// <summary>
     ///     Loads the case list from the gateway under the current filters, discarding stale completions.
     /// </summary>
@@ -172,9 +165,7 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
         try
         {
-            IReadOnlyList<CaseReportSummary> summaries = await _caseDataGateway
-                    .SearchCaseReportsAsync(string.IsNullOrWhiteSpace(SearchText) ? null : SearchText, string.IsNullOrWhiteSpace(CaseNumberText) ? null : CaseNumberText)
-                    .ConfigureAwait(true);
+            IReadOnlyList<CaseReportSummary> summaries = await _caseDataGateway.SearchCaseReportsAsync(string.IsNullOrWhiteSpace(SearchText) ? null : SearchText, string.IsNullOrWhiteSpace(CaseNumberText) ? null : CaseNumberText).ConfigureAwait(true);
 
             if (token != _listLoadToken)
             {
@@ -208,29 +199,6 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
             }
         }
     }
-
-
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Clears the report pane when the selection changes or is removed.
-    /// </summary>
-    partial void OnSelectedCaseChanged(CaseReportRow? value)
-    {
-        ReportMarkdown = string.Empty;
-        HasReport = false;
-        EmptyReportMessage = "Select a case on the left to read its report.";
-
-        _ = LoadSelectedReportAsync(value);
-    }
-
-
 
 
 
@@ -297,4 +265,36 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
             }
         }
     }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Clears the report pane when the selection changes or is removed.
+    /// </summary>
+    partial void OnSelectedCaseChanged(CaseReportRow? value)
+    {
+        ReportMarkdown = string.Empty;
+        HasReport = false;
+        EmptyReportMessage = "Select a case on the left to read its report.";
+
+        _ = LoadSelectedReportAsync(value);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Applies the current filters to the case list; with neither filter present every case is listed.
+    /// </summary>
+    [RelayCommand]
+    private Task SearchAsync() => LoadCasesAsync();
 }

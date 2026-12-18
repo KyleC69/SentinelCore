@@ -2,13 +2,15 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
+using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
 // SignalEntity
@@ -25,6 +27,7 @@ public class SignalEntityConfiguration : IEntityTypeConfiguration<SignalEntity>
         builder.Property(x => x.FirstSeen).HasColumnName(@"FirstSeen").HasColumnType("datetime2");
         builder.Property(x => x.Notes).HasColumnName(@"Notes").HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.CaseId).HasColumnName(@"CaseId").HasColumnType("int");
+        builder.Property(x => x.Embedding).HasColumnName(@"Embedding").HasColumnType("vector(1024)").IsRequired(false);
 
         builder.HasIndex(x => x.SignalId).HasDatabaseName("AK_Signals_SignalId").IsUnique();
     }

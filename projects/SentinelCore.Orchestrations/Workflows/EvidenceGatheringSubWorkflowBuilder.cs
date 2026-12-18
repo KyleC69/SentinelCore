@@ -2,18 +2,21 @@
 // Project:   SentinelCore.Orchestrations
 // File:         EvidenceGatheringSubWorkflowBuilder.cs
 // Author: Kyle L. Crowder
-// Build Num:  121620
+// Build Num:  121706
 
 
+
+using System.Diagnostics.CodeAnalysis;
+
+using SentinelCore.CaseFlowEngine.Infrastructure;
+using SentinelCore.Orchestrations.Abstractions;
+using SentinelCore.Orchestrations.Agents.AgentPresets;
+using SentinelCore.Orchestrations.Agents;
+using SentinelCore.Orchestrations.Orchestrations;
 
 #pragma warning disable MAAI001
 using MSPromptOverrides = Microsoft.Agents.AI.Workflows.MagenticPromptOverrides;
 #pragma warning restore MAAI001
-using System.Diagnostics.CodeAnalysis;
-
-using SentinelCore.CaseFlowEngine.Infrastructure;
-using SentinelCore.Orchestrations.Orchestrations;
-
 
 
 
@@ -40,11 +43,15 @@ public sealed class EvidenceGatheringSubWorkflowBuilder
 
 
 
-    private readonly AIAgent _adversarialAgent;
-    private readonly AIAgent _evidenceCollectorAgent;
-    private readonly AIAgent _finalReportWriterAgent;
-    private readonly AIAgent _managerAgent;
-    private readonly AIAgent _researcherAgent;
+    private  AIAgent? _adversarialAgent;
+    private  AIAgent? _evidenceCollectorAgent;
+    private  AIAgent? _finalReportWriterAgent;
+    private  AIAgent? _managerAgent;
+    private  AIAgent? _researcherAgent;
+    private readonly ISentinelAgentFactory _agentFactory;
+
+
+
 
 
 
@@ -60,22 +67,24 @@ public sealed class EvidenceGatheringSubWorkflowBuilder
     /// <param name="researcherAgent">The agent that researches and fact-checks the investigation.</param>
     /// <param name="finalReportWriterAgent">The agent that aggregates the team's results into the final case report.</param>
     /// <exception cref="ArgumentNullException">Thrown when any participant is <c>null</c>.</exception>
-    public EvidenceGatheringSubWorkflowBuilder(AIAgent managerAgent, AIAgent evidenceCollectorAgent, AIAgent adversarialAgent, AIAgent researcherAgent, AIAgent finalReportWriterAgent)
+    public EvidenceGatheringSubWorkflowBuilder(ISentinelAgentFactory agentFactory)
     {
+        _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
+
         // Fail fast with named errors instead of passing nullable participants into the team.
-        Throw.IfNull(managerAgent);
-        Throw.IfNull(evidenceCollectorAgent);
-        Throw.IfNull(adversarialAgent);
-        Throw.IfNull(researcherAgent);
-        Throw.IfNull(finalReportWriterAgent);
 
 
-        _managerAgent = managerAgent;
-        _evidenceCollectorAgent = evidenceCollectorAgent;
-        _adversarialAgent = adversarialAgent;
-        _researcherAgent = researcherAgent;
-        _finalReportWriterAgent = finalReportWriterAgent;
     }
+
+    internal async Task CreateAgentsAsync()
+    {
+        _managerAgent = await _agentFactory.CreateAgentAsync(AgentPreset.ManagerAgent, "ManagerCoordinator", "Coordinates the investigation team and monitors progress", AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS);
+        _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(AgentPreset.EvidenceCollectorRole, "EvidenceCollector", "Collects evidence for the investigation", AgentInstructionConstants.EVIDENCE_COLLECTOR);
+        _adversarialAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AdversarialAgent, "AdversarialAnalyst", "The challenger of the collected evidence", AgentInstructionConstants.ADVERSARIAL_AGENT);
+        _researcherAgent = await _agentFactory.CreateAgentAsync(AgentPreset.WorkerAgent, "Researcher", "Conducts research related to the investigation and fact checker.", AgentInstructionConstants.TEAM_RESEARCHER);
+
+    }
+
 
 
 
@@ -92,26 +101,35 @@ public sealed class EvidenceGatheringSubWorkflowBuilder
     ///     A fully built <see cref="Workflow" /> instance representing the evidence gathering sub-workflow.
     /// </returns>
     [Experimental("MAAI001")]
-    public Workflow BuildEvidenceGatheringWorkflow()
+    public async Task<Workflow> BuildEvidenceGatheringWorkflow()
     {
+        await CreateAgentsAsync();
+        
         MSPromptOverrides over = new()
         {
-            TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
-            TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
-            TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
-            TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
-            TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
-            ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
-            FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
+                TaskLedgerFactsPrompt = MagPromptOverrides.TaskLedgerFactsPrompt,
+                TaskLedgerFactsUpdatePrompt = MagPromptOverrides.TaskLedgerFactsUpdatePrompt,
+                TaskLedgerFullPrompt = MagPromptOverrides.TaskLedgerFullPrompt,
+                TaskLedgerPlanPrompt = MagPromptOverrides.TaskLedgerPlanPrompt,
+                TaskLedgerPlanUpdatePrompt = MagPromptOverrides.TaskLedgerPlanUpdatePrompt,
+                ProgressLedgerPrompt = MagPromptOverrides.ProgressLedgerPrompt,
+                FinalAnswerPrompt = MagPromptOverrides.FinalAnswerPrompt
         };
+        Throw.IfNull(_managerAgent,nameof(_managerAgent));
+        Throw.IfNull(_evidenceCollectorAgent,nameof(_evidenceCollectorAgent));
+        Throw.IfNull(_adversarialAgent,nameof(_adversarialAgent));
+        Throw.IfNull(_researcherAgent,nameof(_researcherAgent));
+        
         //-------------------  Magentic Group workflow  -------------------
         // No output designation is applied: designating a participant replaces the orchestration's default
         // output sources, and the orchestrator is the executor that yields the team's final answer as a
         // List<ChatMessage>. With a designation present the orchestrator is not an output source, so its
         // terminal payload is dropped silently and the run completes with no report at all.
-        Workflow workflow = new MagenticWorkflowBuilder(_managerAgent).AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent) // Added reporting agent back in
+        Workflow workflow = new MagenticWorkflowBuilder(_managerAgent)
+                .AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent)
                 .WithName("ForensicsInvestigationTeamWorkflow")
-                .WithDescription("A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
+                .WithDescription(
+                        "A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")
                 .RequirePlanSignoff(false)
                 .WithPromptOverrides(over)
                 .WithMaxRounds(15)

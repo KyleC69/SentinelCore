@@ -543,14 +543,12 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
         ArgumentNullException.ThrowIfNull(preset);
 
         // Resolve the appropriate model profile based on the preset's tier
-        ModelProfile? model = _modelResolver.ResolveByTier(preset.Tier);
-        preset.ModelProfile = model;
-        Throw.IfNull(model, $"Unable to resolve a model for preset '{preset.Tier}'.");
+        preset.ModelProfile = _modelResolver.ResolveByPreset(preset);
 
 
 
         // Build the base chat client and wrap with logging middleware
-        IChatClient chatclient = _chatClientFactory.CreateChatClient(model);
+        IChatClient chatclient = _chatClientFactory.CreateChatClient(preset.ModelProfile);
 
 
         // Prepare context providers when the preset requests any enrichers.
@@ -564,6 +562,10 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         _logger.LogInformation("Creating agent '{AgentName}' with tool selection {ToolSelection}.", preset.AgentName, toolSelection?.ToString() ?? "preset default");
 
+
+        //Do Not loose these diagnostic opt-in switches
+
+        
         AIAgent builtAgent;
         if (EnableChatClientLogging)
         {

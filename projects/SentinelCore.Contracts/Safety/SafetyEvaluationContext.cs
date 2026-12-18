@@ -1,10 +1,21 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         SafetyEvaluationContext.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 using Microsoft.Extensions.AI;
 
+
+
+
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     The context provided to a <see cref="ISafetyRule" /> during evaluation.
@@ -24,6 +35,13 @@ public sealed class SafetyEvaluationContext
         Metadata = new Dictionary<string, object>();
     }
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Optional agent name for rules that need agent-specific context.
     /// </summary>
@@ -32,7 +50,10 @@ public sealed class SafetyEvaluationContext
     /// <summary>
     ///     Convenience property: extracts the combined text content from all messages.
     /// </summary>
-    public string CombinedText => string.Join("\n", Messages.Select(m => m.Text));
+    public string CombinedText
+    {
+        get => string.Join("\n", Messages.Select(m => m.Text));
+    }
 
     /// <summary>The chat messages that form the prompt being evaluated.</summary>
     public IReadOnlyList<ChatMessage> Messages { get; }

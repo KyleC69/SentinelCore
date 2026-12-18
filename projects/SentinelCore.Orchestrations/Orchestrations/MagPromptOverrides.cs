@@ -1,8 +1,8 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         MagPromptOverrides.cs
 // Author: Kyle L. Crowder
-// Build Num:  121119
+// Build Num:  121706
 
 
 
@@ -319,7 +319,7 @@ public static class MagPromptOverrides
 
     /// <summary>The default template for gathering the initial fact sheet. Placeholders: <c>{task}</c>.</summary>
     public static readonly string TaskLedgerFactsPrompt = """
-                                                          Below I will present a signal to investigate.
+                                                          I will be presenting you a signal, (or observed system behavior) to investigate. Discover the source if we can and how to fix it if possible.
 
                                                           Before we begin addressing the request, please answer the following pre-survey to the best of your ability.
                                                                   Keep in mind that you are Steven Hawkings-level engineer and Bill Gates-level software architect and are driven to discover the truth.
@@ -378,7 +378,7 @@ public static class MagPromptOverrides
     ///     Placeholders: <c>{task}</c>, <c>{team}</c>, <c>{facts}</c>, <c>{plan}</c>.
     /// </summary>
     public static readonly string TaskLedgerFullPrompt = """
-                                                         We are working to gather evidence to find root cause for the following signal:
+                                                         We are working to gather evidence to explain the signal and the source, how dangerous it might be, and if possible how to remedy it. Is it an indication of a breech
 
                                                          {task}
 

@@ -2,13 +2,6 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -20,6 +13,14 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
+using SentinelCore.Contracts.CaseFlow;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities;
 // ****************************************************************************************************

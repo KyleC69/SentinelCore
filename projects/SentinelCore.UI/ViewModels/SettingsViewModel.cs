@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         SettingsViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  121418
+// Build Num:  121707
 
 
 
@@ -31,7 +31,8 @@ namespace SentinelCore.UI.ViewModels;
 ///     <para>
 ///         Models, Signal Whitelist entries, and MCP servers keep their own pages. This page owns the
 ///         options that had no home: orchestration budgets, notifications, safety, RAG, domain
-///         knowledge, and a read-only view of provenance and diagnostics because those apply at host
+///         knowledge, and the whitelist component's options (Enabled, threshold, operator identity),
+///         plus a read-only view of provenance and diagnostics because those apply at host
 ///         or service construction.
 ///     </para>
 ///     <para>
@@ -100,6 +101,12 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
     [ObservableProperty] private bool _showStatusUpdates = true;
 
     [ObservableProperty] private int _subWorkflowTimeoutMinutes = 12;
+
+    [ObservableProperty] private bool _whitelistEnabled = true;
+
+    [ObservableProperty] private string _whitelistOperatorIdentity = "Operator";
+
+    [ObservableProperty] private double _whitelistSimilarityThreshold = 0.92;
 
 
 
@@ -196,9 +203,13 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             DomainKnowledgeMaxResults = document.DomainKnowledge.MaxResults;
             DomainKnowledgeRelevanceThreshold = document.DomainKnowledge.RelevanceThreshold;
 
-            DiagnosticsSummary = $"Chat client logging: {(document.Diagnostics.ChatClientLoggingEnabled ? "on" : "off")} · " + $"OpenTelemetry tracing: {(document.Diagnostics.OpenTelemetryTracingEnabled ? "on" : "off")} · " + $"OpenTelemetry logs: {(document.Diagnostics.OpenTelemetryLoggingEnabled ? "on" : "off")}";
+            WhitelistEnabled = document.SignalWhitelist.Enabled;
+            WhitelistOperatorIdentity = document.SignalWhitelist.OperatorIdentity;
+            WhitelistSimilarityThreshold = document.SignalWhitelist.SimilarityThreshold;
 
-            ProvenanceSummary = $"Replay cache: {document.Provenance.MaxReplayCacheSize} entries · " + $"timestamp tolerance: {document.Provenance.TimestampTolerance.TotalMinutes:0} minutes · " + $"quarantine: {document.Provenance.QuarantineDirectory}. The signing key is install material and is never shown.";
+            DiagnosticsSummary = $"Chat client logging: {(document.Diagnostics.ChatClientLoggingEnabled ? "on" : "off")} Â· " + $"OpenTelemetry tracing: {(document.Diagnostics.OpenTelemetryTracingEnabled ? "on" : "off")} Â· " + $"OpenTelemetry logs: {(document.Diagnostics.OpenTelemetryLoggingEnabled ? "on" : "off")}";
+
+            ProvenanceSummary = $"Replay cache: {document.Provenance.MaxReplayCacheSize} entries Â· " + $"timestamp tolerance: {document.Provenance.TimestampTolerance.TotalMinutes:0} minutes Â· " + $"quarantine: {document.Provenance.QuarantineDirectory}. The signing key is install material and is never shown.";
 
             SettingsPath = RuntimeSettingsServiceExtensions.ResolveSettingsPath();
         }
@@ -253,6 +264,10 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             document.DomainKnowledge.Enabled = DomainKnowledgeEnabled;
             document.DomainKnowledge.MaxResults = DomainKnowledgeMaxResults;
             document.DomainKnowledge.RelevanceThreshold = DomainKnowledgeRelevanceThreshold;
+
+            document.SignalWhitelist.Enabled = WhitelistEnabled;
+            document.SignalWhitelist.OperatorIdentity = WhitelistOperatorIdentity;
+            document.SignalWhitelist.SimilarityThreshold = WhitelistSimilarityThreshold;
 
             SettingsSaveResult result = _settings.SaveDocument(document);
 

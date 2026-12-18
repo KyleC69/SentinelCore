@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SentinelCoreSettings.cs
 // Author: Kyle L. Crowder
-// Build Num:  121510
+// Build Num:  121706
 
 
 
@@ -71,7 +71,18 @@ public sealed class SentinelCoreSettings
     /// </summary>
     public string? SqlConnectionString { get; set; }
 
-    public IDictionary<ModelTier, ModelProfile> TierModels { get; set; } = new Dictionary<ModelTier, ModelProfile>();
+    /// <summary>
+    ///     Model cards keyed by the alias a preset binds through. Every preset resolves its card by alias;
+    ///     an entry is a decision, not a default — a preset without a card is a gate condition.
+    /// </summary>
+    public IDictionary<string, ModelProfile> ModelCards { get; } = new Dictionary<string, ModelProfile>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The single embedding card. It warrants the platform embedding dimension (1024 components) and
+    ///     serves every vector consumer; vectors are compared only within the space this card produces.
+    ///     Unset or unusable, the platform degrades — vector capabilities suspend, investigation continues.
+    /// </summary>
+    public ModelProfile? EmbeddingModel { get; set; }
 
     /// <summary>
     ///     Legacy flag preserved for compatibility. Maps to <see cref="ChatClientLoggingEnabled" />.
@@ -83,8 +94,3 @@ public sealed class SentinelCoreSettings
     /// </summary>
     public LogLevel TraceLogLevel { get; set; } = LogLevel.Trace;
 }
-
-
-
-
-

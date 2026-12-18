@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WhiteListExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121706
 
 
 
@@ -49,8 +49,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options)
-    : Executor<ChatMessage, ChatMessage>("WhitelistExecutor", declareCrossRunShareable: true)
+public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : Executor<ChatMessage, ChatMessage>("WhitelistExecutor", declareCrossRunShareable: true)
 {
 
     private readonly ISignalEmbedder _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));

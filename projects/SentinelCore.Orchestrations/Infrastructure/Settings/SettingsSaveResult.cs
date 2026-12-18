@@ -2,6 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SettingsSaveResult.cs
 // Author: Kyle L. Crowder
+// Build Num:  121706
 
 
 
@@ -25,7 +26,10 @@ public sealed record SettingsSaveResult(SettingsSaveStatus Status, IReadOnlyList
     /// <summary>
     ///     Gets a value indicating whether the document was validated, written, and applied.
     /// </summary>
-    public bool IsSuccess => Status == SettingsSaveStatus.Applied;
+    public bool IsSuccess
+    {
+        get => Status == SettingsSaveStatus.Applied;
+    }
 
 
 
@@ -44,20 +48,20 @@ public sealed record SettingsSaveResult(SettingsSaveStatus Status, IReadOnlyList
 
 
 
-    /// <summary>Creates a result carrying every validation failure.</summary>
-    /// <param name="failures">The failures, all of them, never only the first.</param>
-    public static SettingsSaveResult Rejected(IReadOnlyList<string> failures) => new(SettingsSaveStatus.ValidationFailed, failures);
-
-
-
-
-
-
-
-
     /// <summary>Creates a result for a write that failed.</summary>
     /// <param name="message">The persistence error, for display.</param>
     public static SettingsSaveResult Failed(string message) => new(SettingsSaveStatus.PersistFailed, [message]);
+
+
+
+
+
+
+
+
+    /// <summary>Creates a result carrying every validation failure.</summary>
+    /// <param name="failures">The failures, all of them, never only the first.</param>
+    public static SettingsSaveResult Rejected(IReadOnlyList<string> failures) => new(SettingsSaveStatus.ValidationFailed, failures);
 }
 
 

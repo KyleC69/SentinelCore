@@ -2,12 +2,11 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         ICaseFlowEngine.cs
 // Author: Kyle L. Crowder
-// Build Num:  121307
+// Build Num:  121706
 
 
 
 using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 
 
 

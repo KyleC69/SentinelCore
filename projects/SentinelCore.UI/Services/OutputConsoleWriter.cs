@@ -1,8 +1,24 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.UI
+// File:         OutputConsoleWriter.cs
+// Author: Kyle L. Crowder
+// Build Num:  121707
+
+
+
 using System.IO;
 using System.Text;
+
 using SentinelCore.UI.Views;
 
+
+
+
 namespace SentinelCore.UI.Services;
+
+
+
+
 
 /// <summary>
 ///     <see cref="TextWriter" /> that forwards writes into the in-application
@@ -12,29 +28,76 @@ namespace SentinelCore.UI.Services;
 /// </summary>
 public sealed class OutputConsoleWriter : TextWriter
 {
-    private readonly OutputWindow _outputWindow;
-    private readonly object _lock = new();
-    private readonly StringBuilder _pending = new();
     private bool _flushScheduled;
+    private readonly object _lock = new();
+    private readonly OutputWindow _outputWindow;
+    private readonly StringBuilder _pending = new();
+
+
+
+
+
+
+
 
     public OutputConsoleWriter(OutputWindow outputWindow)
     {
         _outputWindow = outputWindow ?? throw new ArgumentNullException(nameof(outputWindow));
     }
 
-    public override Encoding Encoding => Encoding.UTF8;
+
+
+
+
+
+
+
+    public override Encoding Encoding
+    {
+        get => Encoding.UTF8;
+    }
+
 
     public override void Write(char value) => Append(value.ToString());
 
+
     public override void Write(string? value) => Append(value ?? string.Empty);
 
+
+
+
+
+
+
+
     public override void Write(char[]? buffer, int index, int count) =>
-        Append(new string(buffer!, index, count));
+            Append(new string(buffer!, index, count));
+
+
+
+
+
+
+
 
     public override void WriteLine() => Append(Environment.NewLine);
 
+
+
+
+
+
+
+
     public override void WriteLine(string? value) =>
-        Append((value ?? string.Empty) + Environment.NewLine);
+            Append((value ?? string.Empty) + Environment.NewLine);
+
+
+
+
+
+
+
 
     // Coalesces bursts of writes into a single dispatcher callback: every write
     // buffers under a lock, and only the first write of a burst schedules the flush.
@@ -58,6 +121,13 @@ public sealed class OutputConsoleWriter : TextWriter
             _outputWindow.Dispatcher.BeginInvoke(FlushPending);
         }
     }
+
+
+
+
+
+
+
 
     private void FlushPending()
     {

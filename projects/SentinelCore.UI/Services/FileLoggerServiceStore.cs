@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         FileLoggerServiceStore.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
@@ -24,6 +24,9 @@ namespace SentinelCore.UI.Services;
 internal sealed class FileLoggerServiceStore : ILogger
 {
     private readonly string _category;
+    private const int PendingMaxChars = 8_000_000;
+
+    private const int PendingMaxEntries = 2_000;
 
 
 
@@ -34,9 +37,6 @@ internal sealed class FileLoggerServiceStore : ILogger
     // Entries are held here only while the log file cannot be written, and are drained,
     // oldest first, as soon as writing is possible again.
     private static readonly Queue<string> Pending = new();
-
-    private const int PendingMaxEntries = 2_000;
-    private const int PendingMaxChars = 8_000_000;
     private static int PendingChars;
 
     // A recovery timer keeps trying while the file is unreachable, so buffered
@@ -138,6 +138,46 @@ internal sealed class FileLoggerServiceStore : ILogger
 
 
 
+    // Writes one line to the log file, opened, written, and closed per entry: each entry
+    // reaches the file the moment it is emitted, and no long-lived handle blocks readers.
+    private static void AppendLine(string line)
+    {
+        string? directory = Path.GetDirectoryName(LogFilePath);
+        if (directory is not null)
+        {
+            Directory.CreateDirectory(directory); // no-op when it already exists
+        }
+
+        File.AppendAllText(LogFilePath, line + Environment.NewLine);
+    }
+
+
+
+
+
+
+
+
+    private static void Buffer(string line)
+    {
+        Pending.Enqueue(line);
+        PendingChars += line.Length;
+
+        while (Pending.Count > PendingMaxEntries || PendingChars > PendingMaxChars)
+        {
+            PendingChars -= Pending.Dequeue().Length; // drop the oldest entries when the buffer saturates
+        }
+
+        EnsureRecoveryTimer();
+    }
+
+
+
+
+
+
+
+
     public static void Dispose()
     {
         lock (Lock)
@@ -173,48 +213,35 @@ internal sealed class FileLoggerServiceStore : ILogger
 
 
 
-    // Writes one line to the log file, opened, written, and closed per entry: each entry
-    // reaches the file the moment it is emitted, and no long-lived handle blocks readers.
-    private static void AppendLine(string line)
-    {
-        string? directory = Path.GetDirectoryName(LogFilePath);
-        if (directory is not null)
-        {
-            Directory.CreateDirectory(directory); // no-op when it already exists
-        }
-
-        File.AppendAllText(LogFilePath, line + Environment.NewLine);
-    }
-
-
-
-
-
-
-
-    private static void Buffer(string line)
-    {
-        Pending.Enqueue(line);
-        PendingChars += line.Length;
-
-        while (Pending.Count > PendingMaxEntries || PendingChars > PendingMaxChars)
-        {
-            PendingChars -= Pending.Dequeue().Length; // drop the oldest entries when the buffer saturates
-        }
-
-        EnsureRecoveryTimer();
-    }
-
-
-
-
-
-
-
     private static void EnsureRecoveryTimer()
     {
         RecoveryTimer ??= new Timer(_ => TryRecoverFromBuffer(), null, RecoveryInterval, RecoveryInterval);
     }
+
+
+
+
+
+
+
+
+    // Method formats a json string to be more human-readable with indentation and line breaks.
+    //Helper made for formatting json data properties that are attached to parent objects
+    private string PrettyJson(string json)
+    {
+        // If the input is not a JSON string, just return it as-is.
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            // Not valid JSON, return the original string.
+            return json;
+        }
+    }
+
 
 
 
@@ -228,6 +255,7 @@ internal sealed class FileLoggerServiceStore : ILogger
         RecoveryTimer = null;
         timer?.Dispose();
     }
+
 
 
 
@@ -268,30 +296,6 @@ internal sealed class FileLoggerServiceStore : ILogger
             {
                 // Still unreachable; the next tick retries.
             }
-        }
-    }
-
-
-
-
-
-
-
-
-    // Method formats a json string to be more human-readable with indentation and line breaks.
-    //Helper made for formatting json data properties that are attached to parent objects
-    private string PrettyJson(string json)
-    {
-        // If the input is not a JSON string, just return it as-is.
-        try
-        {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch (JsonException)
-        {
-            // Not valid JSON, return the original string.
-            return json;
         }
     }
 

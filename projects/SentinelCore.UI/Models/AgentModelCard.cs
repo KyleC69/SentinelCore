@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         AgentModelCard.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
@@ -21,7 +21,7 @@ namespace SentinelCore.UI.Models;
 
 /// <summary>
 ///     One card on the Model Configuration page: the provider/model/tuning
-///     configuration for a single logical agent from the agent catalog.
+///     configuration for one preset's binding alias, or for the single embedding card.
 /// </summary>
 public sealed partial class AgentModelCard : ObservableObject
 {
@@ -65,8 +65,6 @@ public sealed partial class AgentModelCard : ObservableObject
     /// </summary>
     [ObservableProperty] private float _temperature = 0.1f;
 
-    [ObservableProperty] private ModelTier _tier;
-
     /// <summary>
     ///     Backing field for <see cref="TopK" />.
     /// </summary>
@@ -85,38 +83,21 @@ public sealed partial class AgentModelCard : ObservableObject
 
 
     /// <summary>
-    ///     Creates a card for the given logical agent name.
+    ///     Creates a card for the given binding alias, optionally pre-populated from a configured profile.
     /// </summary>
-    /// <param name="agentName">The logical agent name from the catalog.</param>
-    public AgentModelCard(string agentName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(agentName);
-        AgentName = agentName;
-        Alias = agentName;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates a card pre-populated from an existing tier profile.
-    /// </summary>
-    /// <param name="tier">The model tier this card configures.</param>
+    /// <param name="alias">The binding alias the card is keyed under.</param>
     /// <param name="profile">The configured model profile, or <c>null</c> for an unconfigured card.</param>
-    public AgentModelCard(ModelTier tier, ModelProfile? profile)
+    public AgentModelCard(string alias, ModelProfile? profile)
     {
-        Tier = tier;
+        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
+        AgentName = alias;
+        Alias = alias;
 
         if (profile is null)
         {
             return;
         }
 
-        Alias = tier.ToString();
         Provider = profile.Provider;
         Endpoint = profile.Endpoint ?? string.Empty;
         ModelId = profile.ModelId ?? string.Empty;
@@ -136,7 +117,7 @@ public sealed partial class AgentModelCard : ObservableObject
 
 
     /// <summary>
-    ///     The logical agent name this card configures.
+    ///     The binding alias this card configures.
     /// </summary>
     public string? AgentName { get; }
 

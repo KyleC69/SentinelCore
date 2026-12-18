@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         CaseDataGateway.cs
 // Author: Kyle L. Crowder
-// Build Num:  121306
+// Build Num:  121706
 
 
 
@@ -37,6 +37,13 @@ public sealed class CaseDataGateway : ICaseDataGateway
 
 
 
+    /// <summary>
+    ///     The <see cref="EF.Functions.Like" /> escape string used for search input.
+    /// </summary>
+    private const string LikeEscapePattern = "\\";
+
+
+
 
 
 
@@ -52,6 +59,85 @@ public sealed class CaseDataGateway : ICaseDataGateway
     public CaseDataGateway(IDbContextFactory<SentinelCoreDBContext> dbContextFactory)
     {
         _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Reads the raw report stored on the specified case, or <see langword="null" /> when there is none.
+    /// </summary>
+    /// <param name="caseId">The case whose report to read.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>
+    ///     The stored report exactly as persisted, or <see langword="null" /> when the case does not exist or carries no
+    ///     report.
+    /// </returns>
+    public async Task<string?> GetCaseReportAsync(int caseId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
+
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        string? report = await db.CaseEntities!.AsNoTracking().Where(c => c.Id == caseId).Select(c => c.RawReport).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+        return report;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Reads the case summaries matching the supplied filters, one row per case, newest first.
+    ///     With neither filter supplied, every case is returned.
+    /// </summary>
+    /// <param name="textSearch">
+    ///     Free text to find in a case's report, notes, findings, or originating signal, or
+    ///     <see langword="null" /> / empty to not filter by text. Interpreted as a contains match with the
+    ///     input treated literally.
+    /// </param>
+    /// <param name="caseNumberSearch">
+    ///     The case number to filter by: the full number when complete, a numeric prefix when partial, or
+    ///     <see langword="null" /> / empty to not filter by number.
+    /// </param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>The matching case summaries, newest first.</returns>
+    public async Task<IReadOnlyList<CaseReportSummary>> SearchCaseReportsAsync(string? textSearch, string? caseNumberSearch, CancellationToken cancellationToken = default)
+    {
+        string? textPattern = BuildContainsPattern(textSearch);
+        string? numberPrefix = string.IsNullOrWhiteSpace(caseNumberSearch) ? null : caseNumberSearch!.Trim();
+
+        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        IQueryable<CaseEntity> query = db.CaseEntities!.AsNoTracking();
+
+        // Parsing the number filters by exact equality; non-numeric input falls back to a prefix match on
+        // the identifier rendered as text, so a partial number like "192" still finds cases 19233 and up.
+        if (numberPrefix is not null && int.TryParse(numberPrefix, NumberStyles.Integer, CultureInfo.InvariantCulture, out int exactCaseId) && exactCaseId > 0)
+        {
+            query = query.Where(c => c.Id == exactCaseId);
+        }
+        else if (numberPrefix is not null && numberPrefix.All(char.IsAsciiDigit))
+        {
+            query = query.Where(c => c.Id.ToString().StartsWith(numberPrefix));
+        }
+
+        if (textPattern is not null)
+        {
+            query = query.Where(c => EF.Functions.Like(c.RawReport, textPattern, LikeEscapePattern) || EF.Functions.Like(c.Notes, textPattern, LikeEscapePattern) || EF.Functions.Like(c.Findings, textPattern, LikeEscapePattern) || EF.Functions.Like(c.SignalEntity!.SignalText, textPattern, LikeEscapePattern));
+        }
+
+        List<CaseReportSummary> summaries = await query.OrderByDescending(c => c.Id).Select(c => new CaseReportSummary(c.Id, c.CaseStatus, c.CreatedAt, c.UpdatedAt, c.RawReport != null && c.RawReport.Length > 0, (int?)c.RawReport!.Length ?? 0)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        return summaries;
     }
 
 
@@ -265,90 +351,24 @@ public sealed class CaseDataGateway : ICaseDataGateway
 
 
     /// <summary>
-    ///     Reads the case summaries matching the supplied filters, one row per case, newest first.
-    ///     With neither filter supplied, every case is returned.
+    ///     Builds a LIKE pattern that matches <paramref name="text" /> anywhere in a column, with the input
+    ///     treated literally.
     /// </summary>
-    /// <param name="textSearch">
-    ///     Free text to find in a case's report, notes, findings, or originating signal, or
-    ///     <see langword="null" /> / empty to not filter by text. Interpreted as a contains match with the
-    ///     input treated literally.
-    /// </param>
-    /// <param name="caseNumberSearch">
-    ///     The case number to filter by: the full number when complete, a numeric prefix when partial, or
-    ///     <see langword="null" /> / empty to not filter by number.
-    /// </param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The matching case summaries, newest first.</returns>
-    public async Task<IReadOnlyList<CaseReportSummary>> SearchCaseReportsAsync(string? textSearch, string? caseNumberSearch, CancellationToken cancellationToken = default)
+    /// <param name="text">The text to search for, or <see langword="null" /> / empty for no text filter.</param>
+    /// <returns>The escaped contains pattern, or <see langword="null" /> when there is no text filter.</returns>
+    private static string? BuildContainsPattern(string? text)
     {
-        string? textPattern = BuildContainsPattern(textSearch);
-        string? numberPrefix = string.IsNullOrWhiteSpace(caseNumberSearch) ? null : caseNumberSearch!.Trim();
-
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        IQueryable<CaseEntity> query = db.CaseEntities!.AsNoTracking();
-
-        // Parsing the number filters by exact equality; non-numeric input falls back to a prefix match on
-        // the identifier rendered as text, so a partial number like "192" still finds cases 19233 and up.
-        if (numberPrefix is not null && int.TryParse(numberPrefix, NumberStyles.Integer, CultureInfo.InvariantCulture, out int exactCaseId) && exactCaseId > 0)
+        if (string.IsNullOrWhiteSpace(text))
         {
-            query = query.Where(c => c.Id == exactCaseId);
-        }
-        else if (numberPrefix is not null && numberPrefix.All(char.IsAsciiDigit))
-        {
-            query = query.Where(c => c.Id.ToString().StartsWith(numberPrefix));
+            return null;
         }
 
-        if (textPattern is not null)
-        {
-            query = query.Where(c =>
-                    EF.Functions.Like(c.RawReport, textPattern, LikeEscapePattern) ||
-                    EF.Functions.Like(c.Notes, textPattern, LikeEscapePattern) ||
-                    EF.Functions.Like(c.Findings, textPattern, LikeEscapePattern) ||
-                    EF.Functions.Like(c.SignalEntity!.SignalText, textPattern, LikeEscapePattern));
-        }
+        string escaped = text.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_").Replace("[", @"\[");
 
-        List<CaseReportSummary> summaries = await query
-                .OrderByDescending(c => c.Id)
-                .Select(c => new CaseReportSummary(
-                        c.Id,
-                        c.CaseStatus,
-                        c.CreatedAt,
-                        c.UpdatedAt,
-                        c.RawReport != null && c.RawReport.Length > 0,
-                        (int?)c.RawReport!.Length ?? 0))
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-        return summaries;
+        return $"%{escaped}%";
     }
 
 
-
-
-
-
-    /// <summary>
-    ///     Reads the raw report stored on the specified case, or <see langword="null" /> when there is none.
-    /// </summary>
-    /// <param name="caseId">The case whose report to read.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The stored report exactly as persisted, or <see langword="null" /> when the case does not exist or carries no report.</returns>
-    public async Task<string?> GetCaseReportAsync(int caseId, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caseId);
-
-        await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-
-        string? report = await db.CaseEntities!
-                .AsNoTracking()
-                .Where(c => c.Id == caseId)
-                .Select(c => c.RawReport)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-        return report;
-    }
 
 
 
@@ -368,40 +388,5 @@ public sealed class CaseDataGateway : ICaseDataGateway
         CaseEntity? caseRecord = await db.CaseEntities!.FirstOrDefaultAsync(c => c.Id == caseId, cancellationToken).ConfigureAwait(false);
 
         return caseRecord ?? throw new InvalidOperationException($"Case '{caseId}' not found.");
-    }
-
-
-
-
-
-    /// <summary>
-    ///     The <see cref="EF.Functions.Like" /> escape string used for search input.
-    /// </summary>
-    private const string LikeEscapePattern = "\\";
-
-
-
-
-
-    /// <summary>
-    ///     Builds a LIKE pattern that matches <paramref name="text" /> anywhere in a column, with the input
-    ///     treated literally.
-    /// </summary>
-    /// <param name="text">The text to search for, or <see langword="null" /> / empty for no text filter.</param>
-    /// <returns>The escaped contains pattern, or <see langword="null" /> when there is no text filter.</returns>
-    private static string? BuildContainsPattern(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        string escaped = text.Trim()
-                .Replace(@"\", @"\\")
-                .Replace("%", @"\%")
-                .Replace("_", @"\_")
-                .Replace("[", @"\[");
-
-        return $"%{escaped}%";
     }
 }

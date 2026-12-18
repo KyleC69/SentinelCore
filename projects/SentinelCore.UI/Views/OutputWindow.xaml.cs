@@ -1,6 +1,21 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.UI
+// File:         OutputWindow.xaml.cs
+// Author: Kyle L. Crowder
+// Build Num:  121707
+
+
+
 using System.Windows;
 
+
+
+
 namespace SentinelCore.UI.Views;
+
+
+
+
 
 /// <summary>
 ///     In-application replacement for the auto-activated console window of the
@@ -13,10 +28,24 @@ public partial class OutputWindow : Window
     // bound; once this cap is exceeded the oldest half is trimmed.
     private const int MaxBufferLength = 1_000_000;
 
+
+
+
+
+
+
+
     public OutputWindow()
     {
         InitializeComponent();
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Appends raw console text to the output pane. Must be invoked on the
@@ -49,6 +78,13 @@ public partial class OutputWindow : Window
         OutputTextBox.CaretIndex = OutputTextBox.Text.Length;
         OutputTextBox.ScrollToEnd();
     }
+
+
+
+
+
+
+
 
     private void OnClearClicked(object sender, RoutedEventArgs e)
     {

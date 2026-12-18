@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         CaseListViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
@@ -14,7 +14,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
-using SentinelCore.Contracts.Cfe;
+using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.UI.Models;
 using SentinelCore.UI.Services;
 

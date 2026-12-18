@@ -2,13 +2,15 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
+using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
 // RemediationEntity
@@ -24,7 +26,7 @@ public class RemediationEntityConfiguration : IEntityTypeConfiguration<Remediati
         builder.Property(x => x.Confidence).HasColumnName(@"Confidence").HasColumnType("float").IsRequired(false);
         builder.Property(x => x.Notes).HasColumnName(@"Notes").HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.CaseId).HasColumnName(@"CaseID").HasColumnType("int").IsRequired(false).HasDefaultValueSql(@"0");
-        builder.Property(x => x.AgentVerified).HasColumnName(@"AgentVerified").HasColumnType("bit").HasDefaultValueSql(@"CONVERT([bit],(0))");
+        builder.Property(x => x.AgentVerified).HasColumnName(@"AgentVerified").HasColumnType("bit").IsRequired(false);
         builder.Property(x => x.Impact).HasColumnName(@"Impact").HasColumnType("nvarchar(max)").IsRequired(false);
 
         // Foreign keys

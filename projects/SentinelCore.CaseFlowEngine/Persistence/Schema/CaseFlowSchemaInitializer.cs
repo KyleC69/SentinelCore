@@ -1,9 +1,20 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.CaseFlowEngine
+// File:         CaseFlowSchemaInitializer.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using SentinelCore.CaseFlowEngine.DBEntities;
+
+
+
 
 namespace SentinelCore.CaseFlowEngine.Persistence.Schema;
 
@@ -41,6 +52,9 @@ public sealed class CaseFlowSchemaInitializer : ICaseFlowSchemaInitializer
 {
     private readonly IDbContextFactory<SentinelCoreDBContext> _contextFactory;
     private readonly ILogger<CaseFlowSchemaInitializer> _logger;
+
+
+
 
 
 

@@ -38,12 +38,10 @@
             <StackPanel>
                 <TextBlock
                     Style="{StaticResource BodyText}"
-                    TextWrapping="Wrap"
                     Text="Runtime options that have no dedicated page. Model Configuration, Signal Whitelist, and MCP Servers keep their own surfaces." />
                 <TextBlock
                     Style="{StaticResource BodyText}"
                     Opacity="0.7"
-                    TextWrapping="Wrap"
                     Text="{Binding SettingsPath, StringFormat='Saved to {0}'}" />
             </StackPanel>
         </DockPanel>
@@ -62,7 +60,6 @@
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Database and Knowledge Base" />
                         <TextBlock
                             Style="{StaticResource BodyText}"
-                            TextWrapping="Wrap"
                             Opacity="0.75"
                             Text="Reserved. Connection strings are supplied by the environment and are never stored here. This area's settings will be designed with the knowledge-base work." />
                     </StackPanel>
@@ -77,7 +74,8 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Orchestration timeouts" />
-                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7" Text="Applies when the host restarts." />
+                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7"
+                                   Text="Applies when the host restarts." />
 
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
@@ -94,33 +92,44 @@
 
                             <StackPanel Grid.Row="0" Grid.Column="0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Agent call (minutes)" />
-                                <TextBox Text="{Binding AgentCallTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding AgentCallTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="2">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Agent initialization (minutes)" />
-                                <TextBox Text="{Binding AgentInitializationTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding AgentInitializationTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="4">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Classification (minutes)" />
-                                <TextBox Text="{Binding ClassificationTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding ClassificationTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
 
                             <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Run budget (minutes)" />
-                                <TextBox Text="{Binding ExecutionTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding ExecutionTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Run shutdown (seconds)" />
-                                <TextBox Text="{Binding RunShutdownTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding RunShutdownTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,12,0,0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Sub-workflow (minutes)" />
-                                <TextBox Text="{Binding SubWorkflowTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding SubWorkflowTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
 
                             <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,12,0,0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Run startup (minutes)" />
-                                <TextBox Text="{Binding RunStartupTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding RunStartupTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -135,7 +144,8 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Notifications" />
-                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding ShowStatusUpdates}" Content="Show progress and status notices" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding ShowStatusUpdates}"
+                                  Content="Show progress and status notices" />
                         <StackPanel Margin="0,10,0,0">
                             <TextBlock Style="{StaticResource BodyText}" Text="Lowest severity shown" />
                             <ComboBox
@@ -155,11 +165,15 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Safety Gate" />
-                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding SafetyStopOnFirstBlock}" Content="Stop evaluating rules at the first block" />
-                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding SafetyTreatRuleErrorsAsBlocks}" Content="Treat rule errors as blocks (fail closed)" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding SafetyStopOnFirstBlock}"
+                                  Content="Stop evaluating rules at the first block" />
+                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding SafetyTreatRuleErrorsAsBlocks}"
+                                  Content="Treat rule errors as blocks (fail closed)" />
                         <StackPanel Margin="0,10,0,0">
                             <TextBlock Style="{StaticResource BodyText}" Text="Warning escalation score threshold" />
-                            <TextBox Text="{Binding SafetyWarningEscalationScoreThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                            <TextBox
+                                Text="{Binding SafetyWarningEscalationScoreThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource FormTextBoxStyle}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -173,9 +187,12 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="RAG Search" />
-                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding RagSearchEnabled}" Content="Enable retrieval-augmented search" />
-                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding RagAutoInjectEnabled}" Content="Inject relevant context automatically" />
-                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding RagToolEnabled}" Content="Expose on-demand search as a tool" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding RagSearchEnabled}"
+                                  Content="Enable retrieval-augmented search" />
+                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding RagAutoInjectEnabled}"
+                                  Content="Inject relevant context automatically" />
+                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding RagToolEnabled}"
+                                  Content="Expose on-demand search as a tool" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -186,15 +203,18 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Max results" />
-                                <TextBox Text="{Binding RagMaxResults, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding RagMaxResults, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Max context (characters)" />
-                                <TextBox Text="{Binding RagMaxContextSize, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding RagMaxContextSize, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Relevance threshold (0-1)" />
-                                <TextBox Text="{Binding RagRelevanceThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox Text="{Binding RagRelevanceThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -209,7 +229,8 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Domain Knowledge" />
-                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding DomainKnowledgeEnabled}" Content="Enable domain knowledge search" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding DomainKnowledgeEnabled}"
+                                  Content="Enable domain knowledge search" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -218,11 +239,15 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Max results" />
-                                <TextBox Text="{Binding DomainKnowledgeMaxResults, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding DomainKnowledgeMaxResults, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Relevance threshold (0-1)" />
-                                <TextBox Text="{Binding DomainKnowledgeRelevanceThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding DomainKnowledgeRelevanceThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -237,8 +262,10 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Signal Whitelist options" />
-                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7" Text="The whitelist entries themselves stay on the Signal Whitelist page." />
-                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding WhitelistEnabled}" Content="Enable whitelist matching" />
+                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7"
+                                   Text="The whitelist entries themselves stay on the Signal Whitelist page." />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding WhitelistEnabled}"
+                                  Content="Enable whitelist matching" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -247,25 +274,22 @@
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0" Grid.Column="0">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Similarity threshold (0-1)" />
-                                <TextBox Text="{Binding WhitelistSimilarityThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding WhitelistSimilarityThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="2">
                                 <TextBlock Style="{StaticResource BodyText}" Text="Operator identity" />
-                                <TextBox Text="{Binding WhitelistOperatorIdentity, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0">
-                                <TextBlock Style="{StaticResource BodyText}" Text="Embedding endpoint" />
-                                <TextBox Text="{Binding WhitelistEmbeddingEndpoint, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0">
-                                <TextBlock Style="{StaticResource BodyText}" Text="Embedding model" />
-                                <TextBox Text="{Binding WhitelistEmbeddingModelId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FormTextBoxStyle}" />
+                                <TextBox
+                                    Text="{Binding WhitelistOperatorIdentity, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource FormTextBoxStyle}" />
                             </StackPanel>
                         </Grid>
+                        <TextBlock Style="{StaticResource BodyText}" Margin="0,12,0,0" Opacity="0.7"
+                                   Text="Signal embeddings are produced by the platform embedding model card; the card is configured on the Model Configuration page." />
                     </StackPanel>
                 </Border>
 
@@ -277,10 +301,14 @@
                         Padding="20"
                         Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Diagnostics and Provenance (read only)" />
-                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7" Text="These apply when the host starts, so they are shown rather than edited here." />
-                        <TextBlock Margin="0,10,0,0" Style="{StaticResource BodyText}" TextWrapping="Wrap" Text="{Binding DiagnosticsSummary}" />
-                        <TextBlock Margin="0,6,0,0" Style="{StaticResource BodyText}" TextWrapping="Wrap" Text="{Binding ProvenanceSummary}" />
+                        <TextBlock Style="{StaticResource SubtitleText}" Margin="0"
+                                   Text="Diagnostics and Provenance (read only)" />
+                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7"
+                                   Text="These apply when the host starts, so they are shown rather than edited here." />
+                        <TextBlock Margin="0,10,0,0" Style="{StaticResource BodyText}"
+                                   Text="{Binding DiagnosticsSummary}" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource BodyText}"
+                                   Text="{Binding ProvenanceSummary}" />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -297,7 +325,6 @@
             <TextBlock
                 Margin="0,10,0,0"
                 Style="{StaticResource BodyText}"
-                TextWrapping="Wrap"
                 Text="{Binding ResultMessage}"
                 Visibility="{Binding ShowResult, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>

@@ -2,14 +2,15 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+
 using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
 using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
-using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities;
 #nullable enable annotations

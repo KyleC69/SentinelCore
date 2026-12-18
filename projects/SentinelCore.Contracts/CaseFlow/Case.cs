@@ -2,12 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         Case.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
-
-
-
-using SentinelCore.Contracts.Cfe;
-
+// Build Num:  121706
 
 
 

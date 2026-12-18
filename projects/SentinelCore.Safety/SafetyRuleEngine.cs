@@ -1,13 +1,23 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Safety
 // File:         SafetyRuleEngine.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Abstractions;
-using SentinelCore.Contracts.Safety;
+
+
+
 
 namespace SentinelCore.Safety;
+
+
+
+
 
 /// <summary>
 ///     Orchestrates the evaluation of multiple <see cref="ISafetyRule" /> instances and aggregates their results.
@@ -20,6 +30,13 @@ public sealed class SafetyRuleEngine : ISafetyRuleEngine
     private readonly SafetyEngineOptions _options;
     private readonly ISystemReporter? _reporter;
     private readonly IReadOnlyList<ISafetyRule> _rules;
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="SafetyRuleEngine" />.
@@ -39,6 +56,13 @@ public sealed class SafetyRuleEngine : ISafetyRuleEngine
         _logger = logger;
         _reporter = reporter;
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Evaluates all rules against the given context and returns the aggregate result.

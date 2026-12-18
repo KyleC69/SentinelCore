@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SafetyEngineSettings.cs
 // Author: Kyle L. Crowder
-// Build Num:  121512
+// Build Num:  121706
 
 
 

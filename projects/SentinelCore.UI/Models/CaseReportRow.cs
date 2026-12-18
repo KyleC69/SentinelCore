@@ -2,13 +2,12 @@
 // Project:   SentinelCore.UI
 // File:         CaseReportRow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121526
+// Build Num:  121707
 
 
 
 using SentinelCore.CaseFlowEngine.Contracts;
-using SentinelCore.Contracts.Cfe;
-
+using SentinelCore.Contracts.CaseFlow;
 
 
 
@@ -36,7 +35,13 @@ public sealed record CaseReportRow(int CaseId, CaseStatus Status, DateTime Creat
     /// <summary>
     ///     The report-size text shown in the list, or an em dash when the case has no report.
     /// </summary>
-    public string ReportDisplay => HasReport ? $"{ReportCharacters:N0} characters" : "—";
+    public string ReportDisplay
+    {
+        get => HasReport ? $"{ReportCharacters:N0} characters" : "—";
+    }
+
+
+
 
 
 

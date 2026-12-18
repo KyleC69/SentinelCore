@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PersistReport.cs
 // Author: Kyle L. Crowder
-// Build Num:  121508
+// Build Num:  121706
 
 
 
@@ -135,6 +135,28 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
 
     /// <summary>
+    ///     Reports a report that was not persisted and yields the same text to the operator.
+    /// </summary>
+    /// <param name="context">The workflow context used for yielding the notice.</param>
+    /// <param name="text">The operator-facing explanation of why nothing was persisted.</param>
+    /// <param name="exception">The failure to log alongside the notice, when one caused it.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    private async ValueTask ReportFailureAsync(IWorkflowContext context, string text, Exception? exception, CancellationToken cancellationToken)
+    {
+        _reporter.ReportError(text, exception);
+
+        await context.YieldOutputAsync(new ChatMessage(ChatRole.System, text), cancellationToken).ConfigureAwait(false);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Resolves the case id the report belongs to, preferring the id the classifier published to shared state.
     /// </summary>
     /// <param name="objective">The objective whose reported case id is the fallback.</param>
@@ -162,27 +184,5 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
         }
 
         return declaresCaseId ? declaredCaseId : null;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Reports a report that was not persisted and yields the same text to the operator.
-    /// </summary>
-    /// <param name="context">The workflow context used for yielding the notice.</param>
-    /// <param name="text">The operator-facing explanation of why nothing was persisted.</param>
-    /// <param name="exception">The failure to log alongside the notice, when one caused it.</param>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    private async ValueTask ReportFailureAsync(IWorkflowContext context, string text, Exception? exception, CancellationToken cancellationToken)
-    {
-        _reporter.ReportError(text, exception);
-
-        await context.YieldOutputAsync(new ChatMessage(ChatRole.System, text), cancellationToken).ConfigureAwait(false);
     }
 }

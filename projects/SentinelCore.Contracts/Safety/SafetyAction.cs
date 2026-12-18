@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         SafetyAction.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     Represents the action a safety rule recommends for a given prompt.

@@ -10,27 +10,34 @@
 -- ============================================================================================
 
 IF OBJECT_ID(N'[dbo].[DomainKnowledgePage]', N'U') IS NULL
-BEGIN
-	CREATE TABLE [dbo].[DomainKnowledgePage] (
-		[DocumentId] int NOT NULL IDENTITY,
-		[DocLastUpdated] datetime2 NULL,
-		[GeneratedSummary] nvarchar(max) NULL,
-		[HeadingEmbedding] vector(1024) NULL,
-		[Headings] nvarchar(max) NULL,
-		[KeywordEmbedding] vector(1024) NULL,
-		[Keywords] nvarchar(max) NULL,
-		[PageUrl] nvarchar(450) NULL,
-		[SourceId] int NOT NULL,
-		[SummaryEmbedding] vector(1024) NULL,
-		CONSTRAINT [PK_WinDocsHub] PRIMARY KEY CLUSTERED ([DocumentId])
-	);
-END;
+    BEGIN
+        CREATE TABLE [dbo].[DomainKnowledgePage]
+        (
+            [DocumentId]       int           NOT NULL IDENTITY,
+            [DocLastUpdated]   datetime2     NULL,
+            [GeneratedSummary] nvarchar(max) NULL,
+            [HeadingEmbedding] vector(1024)  NULL,
+            [Headings]         nvarchar(max) NULL,
+            [KeywordEmbedding] vector(1024)  NULL,
+            [Keywords]         nvarchar(max) NULL,
+            [PageUrl]          nvarchar(450) NULL,
+            [SourceId]         int           NOT NULL,
+            [SummaryEmbedding] vector(1024)  NULL,
+            CONSTRAINT [PK_WinDocsHub] PRIMARY KEY CLUSTERED ([DocumentId])
+        );
+    END;
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_DomainKnowledgePage_DocLastUpdated' AND object_id = OBJECT_ID(N'[dbo].[DomainKnowledgePage]'))
-	CREATE INDEX [IX_DomainKnowledgePage_DocLastUpdated] ON [dbo].[DomainKnowledgePage] ([DocLastUpdated]);
+IF NOT EXISTS (SELECT 1
+               FROM sys.indexes
+               WHERE name = N'IX_DomainKnowledgePage_DocLastUpdated'
+                 AND object_id = OBJECT_ID(N'[dbo].[DomainKnowledgePage]'))
+CREATE INDEX [IX_DomainKnowledgePage_DocLastUpdated] ON [dbo].[DomainKnowledgePage] ([DocLastUpdated]);
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_WinDocsHub_PageURL' AND object_id = OBJECT_ID(N'[dbo].[DomainKnowledgePage]'))
-	CREATE UNIQUE INDEX [UQ_WinDocsHub_PageURL] ON [dbo].[DomainKnowledgePage] ([PageUrl]);
+IF NOT EXISTS (SELECT 1
+               FROM sys.indexes
+               WHERE name = N'UQ_WinDocsHub_PageURL'
+                 AND object_id = OBJECT_ID(N'[dbo].[DomainKnowledgePage]'))
+CREATE UNIQUE INDEX [UQ_WinDocsHub_PageURL] ON [dbo].[DomainKnowledgePage] ([PageUrl]);
 GO

@@ -2,16 +2,18 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.EntityFrameworkCore;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
+using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 // SignalWhitelistHit

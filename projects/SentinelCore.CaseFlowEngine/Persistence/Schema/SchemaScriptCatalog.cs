@@ -1,4 +1,16 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.CaseFlowEngine
+// File:         SchemaScriptCatalog.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
+
 using System.Reflection;
+using System.Text;
+
+
+
 
 namespace SentinelCore.CaseFlowEngine.Persistence.Schema;
 
@@ -33,12 +45,31 @@ internal static class SchemaScriptCatalog
 
 
 
-
-
     /// <summary>
     ///     Gets every embedded schema script, ordered by file name.
     /// </summary>
-    internal static IReadOnlyList<SchemaScript> All => CachedScripts.Value;
+    internal static IReadOnlyList<SchemaScript> All
+    {
+        get => CachedScripts.Value;
+    }
+
+
+
+
+
+
+
+
+    private static void Flush(StringBuilder current, List<string> batches)
+    {
+        string batch = current.ToString().Trim();
+        current.Clear();
+
+        if (batch.Length > 0)
+        {
+            batches.Add(batch);
+        }
+    }
 
 
 
@@ -91,7 +122,7 @@ internal static class SchemaScriptCatalog
     private static IReadOnlyList<string> SplitBatches(string script)
     {
         List<string> batches = [];
-        System.Text.StringBuilder current = new();
+        StringBuilder current = new();
 
         foreach (string line in script.Split('\n'))
         {
@@ -107,23 +138,5 @@ internal static class SchemaScriptCatalog
         Flush(current, batches);
 
         return batches;
-    }
-
-
-
-
-
-
-
-
-    private static void Flush(System.Text.StringBuilder current, List<string> batches)
-    {
-        string batch = current.ToString().Trim();
-        current.Clear();
-
-        if (batch.Length > 0)
-        {
-            batches.Add(batch);
-        }
     }
 }

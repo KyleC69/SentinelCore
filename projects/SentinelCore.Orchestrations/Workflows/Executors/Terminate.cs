@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         Terminate.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121706
 
 
 
@@ -25,11 +25,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 public sealed partial class Terminate(ISystemReporter reporter) : Executor<ChatMessage>("Terminate")
 {
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-
-
-
-
-
 
 
 

@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         ISafetyRule.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     A rule that evaluates a prompt for safety concerns.
@@ -15,6 +23,13 @@ public interface ISafetyRule
 
     /// <summary>The unique name of this rule.</summary>
     string Name { get; }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     Evaluates the given context and returns a result indicating whether the prompt

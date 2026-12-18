@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventTypes.cs
 // Author: Kyle L. Crowder
-// Build Num:  121623
+// Build Num:  121706
 
 
 
@@ -37,6 +37,9 @@ internal static class WorkflowEventTypes
 
 
 
+
+
+
     /// <summary>
     ///     Determines whether the event is a halt request. MAF keeps <c>RequestHaltEvent</c> internal to its
     ///     assembly, so the event is matched by the resolved type when available, with a type-name fallback.
@@ -49,6 +52,9 @@ internal static class WorkflowEventTypes
 
         return (RequestHaltEventType is not null && RequestHaltEventType.IsInstanceOfType(evt)) || string.Equals(evt.GetType().Name, "RequestHaltEvent", StringComparison.Ordinal);
     }
+
+
+
 
 
 

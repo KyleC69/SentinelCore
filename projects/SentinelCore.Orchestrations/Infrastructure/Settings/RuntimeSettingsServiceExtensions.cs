@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         RuntimeSettingsServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121510
+// Build Num:  121706
 
 
 
@@ -59,8 +59,8 @@ public static class RuntimeSettingsServiceExtensions
 
         string resolvedPath = ResolveSettingsPath(path);
 
-        services.AddSingleton<IRuntimeSettingsStore>(sp => new JsonRuntimeSettingsStore(resolvedPath, sp.GetRequiredService<ILogger<JsonRuntimeSettingsStore>>()));
-        services.AddSingleton<RuntimeSettingsService>();
+        // The resolved path is fixed at registration: one document, one file, one writer.
+        services.AddSingleton<RuntimeSettingsService>(sp => new RuntimeSettingsService(resolvedPath, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IServiceProvider>(), sp.GetRequiredService<ILogger<RuntimeSettingsService>>()));
 
         services.AddSingleton<IValidateOptions<OrchestrationOptions>, OrchestrationOptionsValidator>();
         services.AddSingleton<IValidateOptions<RagSearchOptions>, RagSearchOptionsValidator>();

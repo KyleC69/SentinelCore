@@ -8,8 +8,8 @@
     mc:Ignorable="d"
     d:DesignHeight="720" d:DesignWidth="1280"
     Background="{DynamicResource ChatBackground}"
-	Foreground="{StaticResource ChatTextPrimary}"
-    IsHitTestVisible="true" 
+    Foreground="{StaticResource ChatTextPrimary}"
+    IsHitTestVisible="true"
     FontFamily="Segoe UI">
 
 
@@ -141,14 +141,15 @@
                 CornerRadius="8">
                 <Grid>
                     <markdown:MarkdownView
-                            Markdown="{Binding ReportMarkdown}"
-                            WordWrap="True"
-                            Padding="16"
-                            VerticalScrollBarVisibility="Auto"
-                            HorizontalScrollBarVisibility="Disabled">
+                        Markdown="{Binding ReportMarkdown}"
+                        WordWrap="True"
+                        Padding="16"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
                         <markdown:MarkdownView.ThemeResources>
                             <!-- Scopes the library's shipped dark theme to the report pane. -->
-                            <ResourceDictionary Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
+                            <ResourceDictionary
+                                Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
                         </markdown:MarkdownView.ThemeResources>
                     </markdown:MarkdownView>
 
@@ -162,7 +163,6 @@
                             HorizontalAlignment="Center"
                             Style="{StaticResource SubtitleText}"
                             Margin="0,0,0,8"
-                            FontWeight="SemiBold"
                             Text="{Binding EmptyReportHeading}" />
                         <TextBlock
                             HorizontalAlignment="Center"

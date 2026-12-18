@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         ClassificationRequest.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121706
 
 
 

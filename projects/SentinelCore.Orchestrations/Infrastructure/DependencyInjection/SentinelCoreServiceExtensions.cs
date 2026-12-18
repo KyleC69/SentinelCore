@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SentinelCoreServiceExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121512
+// Build Num:  121706
 
 
 
@@ -29,6 +29,7 @@ using SentinelCore.Orchestrations.Agents.Core.Tools;
 using SentinelCore.Orchestrations.Agents.Middleware;
 using SentinelCore.Orchestrations.Application;
 using SentinelCore.Orchestrations.Infrastructure.Embeddings;
+using SentinelCore.Orchestrations.Infrastructure.Providers;
 using SentinelCore.Orchestrations.Infrastructure.Settings;
 using SentinelCore.Orchestrations.Mcp;
 using SentinelCore.Orchestrations.Rag;
@@ -108,21 +109,25 @@ public static class SentinelCoreServiceExtensions
         services.AddOptions<SentinelCoreSettings>();
         services.AddSingleton<SentinelCoreSettings>(sp => sp.GetRequiredService<IOptions<SentinelCoreSettings>>().Value);
 
-        // A fresh install has no saved catalog, so seed one profile per tier. These are defaults,
-        // not a second authority: a saved tier default overrides them, and a role profile overrides
-        // the tier. Without this the configuration gate would block every agent on first run.
-        services.Configure<SentinelCoreSettings>(settings =>
-        {
-            foreach (ModelTier tier in Enum.GetValues<ModelTier>())
-            {
-                settings.TierModels.TryAdd(tier, new ModelProfile(endpoint: "http://127.0.0.1:11434", modelId: "gemma4:cloud", temperature: 0.1f, provider: ModelProfile.ModelProvider.Ollama, alias: tier.ToString()));
-            }
-        });
+        // Cards are decisions, not defaults: no per-tier seeding exists. An unconfigured card is a
+        // gate condition the operator resolves on the Model Configuration page; the migrated configuration
+        // document supplies the cards for an upgrade, not the code.
 
         // -- Signal whitelist component --   nope broken by copilot
         // Entries stay with the whitelist facility; only its options share the settings document.
-        services.AddSingleton<ISignalEmbedder, OllamaSignalEmbedder>();
+        // The embedder resolves the platform's single embedding card and reports card health, which the
+        // model gate reads to raise system degradation.
+        services.AddSingleton<EmbeddingCardHealthMonitor>();
+        services.AddSingleton<IEmbeddingCardHealth>(sp => sp.GetRequiredService<EmbeddingCardHealthMonitor>());
+        services.AddSingleton<ISignalEmbedder, ModelCardSignalEmbedder>();
         services.AddTransient<IWhitelistAdminService, WhitelistAdminService>();
+
+        // -- Signal embedding backfill utility --
+        // One operator-invoked run fills the Embedding column of signals recorded without a vector. It
+        // shares the embedder with the whitelist facility, so its AI dependency stays on this side of the
+        // seam exactly as the whitelist admin surface keeps it.
+        services.AddTransient<ISignalEmbeddingBackfillService, SignalEmbeddingBackfillService>();
+
         services.AddSingleton<IWorkflowEventProcessor, WorkflowEventProcessor>();
 
         // -- Always-on core services --
@@ -137,7 +142,11 @@ public static class SentinelCoreServiceExtensions
 
 
         services.AddSingleton<IOrchestrationControl, OrchestrationControl>();
-        services.AddTransient<IChatClientFactory, SentinelChatClientFactory>();
+        // The provider factory is a single instance across both seams so the endpoint-keyed transport cache
+        // actually outlives individual resolutions; it keeps no scoped state.
+        services.AddSingleton<ModelProviderFactory>();
+        services.AddSingleton<IChatClientFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
+        services.AddSingleton<IEmbeddingGeneratorFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
         services.AddSingleton<ISentinelCoreEvents, SentinelCoreEvents>();
         services.AddSingleton<ISentinelAgentFactory, SentinelAgentFactory>();
         // Register the model resolver used by AgentProfileBuilder

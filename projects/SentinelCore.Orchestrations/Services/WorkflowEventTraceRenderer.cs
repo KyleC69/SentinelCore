@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         WorkflowEventTraceRenderer.cs
 // Author: Kyle L. Crowder
-// Build Num:  121702
+// Build Num:  121706
 
 
 

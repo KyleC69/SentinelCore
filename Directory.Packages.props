@@ -23,6 +23,7 @@
     <PackageVersion Include="Microsoft.Agents.AI.Mcp" Version="1.27.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Workflows.Generators" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0-preview1.26313.4" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />

@@ -2,15 +2,15 @@
 // Project:   SentinelCore.Contracts
 // File:         CaseStatus.cs
 // Author: Kyle L. Crowder
-// Build Num:  121021
+// Build Num:  121706
 
 
 
-//AGENTS - DO NOT MODIFY THIS FILE - SOURCE OF TRUTH: THERE ARE NO VALID STATUS BEYOND THIS FILE.
+//AGENTS - DO NOT MODIFY THIS FILE - SOURCE OF TRUTH: THERE ARE NO VALID STATES BEYOND THIS FILE.
 
 
 
-namespace SentinelCore.Contracts.Cfe;
+namespace SentinelCore.Contracts.CaseFlow;
 
 
 
@@ -18,15 +18,17 @@ namespace SentinelCore.Contracts.Cfe;
 
 /// <summary>
 ///     Status values for a case lifecycle.
-///     As a case flows through the system (workflow), it will transition through various statuses that represent its
-///     current state in the workflows lifecycle.
-///     If a workflow run is interupted for any reason (e.g. system crash, power outage, etc.), the case will not
-///     transition to the new status until the workflow is resumed and the case is processed again.
-///     This ensures that the case is always in a valid state and that no steps are skipped in the workflow.
+///     As a case flows through the system workflows, it will transition through various states that represent its
+///     last successful step. A case will only move to the next status when the step is successfully completed.
+///     If a step fails, the case will remain in its current status until the issue is resolved and the step can be
+///     retried.
+///     This ensures that the case is always in a valid state and can not be corrupted due to a system failure.
 /// </summary>
 public enum CaseStatus
 {
-
+    // This is the first status that a case will have when it is created. It indicates that the case has been AND a signal has been attached to the case.
+    // A case in this status typically means an analysis was attempted but did not finish
+    Initialized,
 
     /// <summary>
     ///     The case has entered the workflow pipeline and is being looked at.
@@ -36,48 +38,46 @@ public enum CaseStatus
 
     /// <summary>
     ///     The case is being analyzed for safety concerns and validity
-    ///     The InvestigationObjective object Is being generated
+    ///     **The InvestigationObjective object has been generated**
     /// </summary>
     Analysis,
 
     /// <summary>
     ///     The case has been passed to the investigation stage (Magentic Group Orchestration Team) and is being investigated.
+    ///     **The case has been investigated and the report has been generated**
     /// </summary>
     Investigation,
 
     /// <summary>
     ///     The case is being reviewed by the report writer (aggregation agent). The report writer is responsible for reviewing
     ///     all the findings and evidence collected and generates the final report.
+    ///     **The case report has been reviewed by the AI and verified to be complete and accurate**
     /// </summary>
     Review,
 
     /// <summary>
-    ///     THE CORE IS AWAITING FOR A HUMAN TO PROVIDE INPUT. THE CORE CANNOT PROCEED WITHOUT THIS INPUT.
-    ///     THIS STATUS IS USED WHEN THE CORE REQUIRES ADDITIONAL INFORMATION OR CLARIFICATION FROM A HUMAN OPERATOR BEFORE IT
-    ///     CAN CONTINUE WITH THE CASE.
-    ///     THE CASE WILL REMAIN IN THIS STATUS UNTIL THE REQUIRED INPUT IS PROVIDED. ONCE THE INPUT IS RECEIVED, THE CASE WILL
-    ///     RETURN TO INVESTIGATION STAGE.
-    ///     THIS STATUS IS CRITICAL FOR ENSURING THAT THE CORE DOES NOT MAKE INCORRECT ASSUMPTIONS OR DECISIONS WITHOUT HUMAN
-    ///     GUIDANCE.
-    ///     IT IS A SAFETY MECHANISM TO PREVENT ERRORS AND ENSURE ACCURACY IN THE CASE HANDLING PROCESS.
+    ///     This is a special failure mode that indicates that the case has been paused and is waiting for input from a human
+    ///     operator. The status of the investigation  report may indicate
+    ///     that more information is needed to get a better conclusion, it may be information that a tool does not provide or a
+    ///     massive tool outage.
+    ///     The case will be in this status until human intervention occurs and the status is updated.
     /// </summary>
     AwaitingInput,
 
     /// <summary>
-    ///     THIS STATUS INDICATES THAT THE CASE HAS BEEN ESCALATED FOR HUMAN ATTENTION. THIS COULD BE DUE TO A BLOCKED
-    ///     INVESTIGATION, A SAFETY RULE VIOLATION,
-    ///     OR ANY OTHER REASON THAT REQUIRES HUMAN INTERVENTION. THE CASE WILL REMAIN IN THIS STATUS UNTIL A HUMAN OPERATOR
-    ///     REVIEWS THE CASE AND TAKES APPROPRIATE ACTION.
+    ///     Another special status that indicates that the case has been escalated to a higher level of authority for review or
+    ///     action.
+    ///     This could be due to the complexity of the case, the severity of the findings, or other factors that require
+    ///     additional oversight.
     /// </summary>
     Escalated,
 
     /// <summary>
-    ///     THIS IS A CRITICAL STATUS INDICATING THAT A SERIOUS ISSUE HAS BEEN DETECTED AND REQUIRES IMMEDIATE HUMAN ATTENTION.
-    ///     THERE MAY BE AN UNEXPECTED CONDITION THAT COULD LEAD TO ERRORS OR HARM IF NOT ADDRESSED PROMPTLY.
-    ///     IT COULD BE AN IMMINENT FAILURE OF HARDWARE, A CRITICAL SAFETY VIOLATION, OR ANY OTHER URGENT MATTER THAT NEEDS TO
-    ///     BE RESOLVED IMMEDIATELY.
-    ///     THE CASE WILL REMAIN IN THIS STATUS UNTIL A HUMAN OPERATOR TAKES ACTION
-    ///     THIS WILL TRIGGER SOME FORM OF ALERT OR NOTIFICATION TO ENSURE THAT THE ISSUE IS ADDRESSED WITHOUT DELAY.
+    ///     The severity of the case or special conditions have triggered a Red Alert and the case has been flagged for
+    ///     immediate attention.
+    ///     This status indicates that the case requires urgent action and may be prioritized over other cases in the workflow.
+    ///     This is reserved for the most critical cases that require immediate attention and action.
+    ///     It could be an intrusion, a breach, or hardware failure is imminent.
     /// </summary>
     Alerted,
 

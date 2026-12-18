@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         AgentPresetDefinition.cs
 // Author: Kyle L. Crowder
-// Build Num:  121305
+// Build Num:  121706
 
 
 
@@ -63,17 +63,20 @@ public sealed record AgentPresetDefinition
 
     /// <summary>
     ///     Gets the model profile for this agent, which defines the specific model configuration to be used.
+    ///     A call site may bind one explicitly; otherwise the preset resolves its card by
+    ///     <see cref="ModelCardAlias" />, whose key names the entry in
+    ///     <see cref="SentinelCoreSettings.ModelCards" />.
     /// </summary>
     public ModelProfile? ModelProfile { get; set; }
 
-    public string? RoleInstructions { get; set; }
-
     /// <summary>
-    ///     Gets the model tier for this agent, used to select the default model
-    ///     from <see cref="SentinelCoreSettings" />. Tiers allows you to set different default models for different agent
-    ///     roles, and to change the default model for a role without changing the agent's preset.
+    ///     Gets the alias of the model card this preset binds through: the unique pointer used by the model
+    ///     resolver to select the preset's card. When null the resolver binds the preset by its canonical
+    ///     <see cref="AgentName" />. Multiple presets may share one alias to share one card.
     /// </summary>
-    public ModelTier Tier { get; set; } = ModelTier.Utility;
+    public string? ModelCardAlias { get; set; }
+
+    public string? RoleInstructions { get; set; }
 
 
 
@@ -127,7 +130,7 @@ public sealed record AgentPresetDefinition
                 Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch", "Knowledge"],
                 RoleInstructions = null,
-                Tier = ModelTier.Worker,
+                ModelCardAlias = "AdversarialAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -163,7 +166,7 @@ public sealed record AgentPresetDefinition
                 Description = "Report writing agent responsible for collecting and collating information while performing auxiliary tasks and supporting core workflow operations.",
                 ToolGroups = ["Utilities"],
                 RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
-                Tier = ModelTier.Utility,
+                ModelCardAlias = "AggregatorAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -188,7 +191,7 @@ public sealed record AgentPresetDefinition
                 AgentName = name ?? "ClassifierAgent",
                 Description = "Agent responsible for classifying inputs. Primary usage is in complex workflow switching.",
                 ToolGroups = [],
-                Tier = ModelTier.Utility,
+                ModelCardAlias = "ClassifierAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -217,7 +220,7 @@ public sealed record AgentPresetDefinition
                 AgentId = id ?? "TheCore",
                 Description = "Core reasoning agent responsible for advanced analytical tasks and operator support.",
                 ToolGroups = ["Internal", "WebResearch", "Knowledge", "CaseWork"],
-                Tier = ModelTier.Core,
+                ModelCardAlias = "TheCore",
                 UsePatternMemory = true,
                 UseLogging = true,
                 UseRagSearch = true,
@@ -243,7 +246,7 @@ public sealed record AgentPresetDefinition
                 Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
                 RoleInstructions = null,
-                Tier = ModelTier.Worker,
+                ModelCardAlias = "EvidenceCollectorAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -260,7 +263,11 @@ public sealed record AgentPresetDefinition
 
 
 
-    internal static AgentPresetDefinition FromName(AgentPreset presetName)
+    /// <summary>
+    ///     Builds the preset definition for a catalog entry. Public because the UI configuration gate and
+    ///     the model configuration page enumerate the same catalog the runtime resolves by.
+    /// </summary>
+    public static AgentPresetDefinition FromName(AgentPreset presetName)
     {
         return presetName switch
         {
@@ -299,7 +306,7 @@ public sealed record AgentPresetDefinition
                 AgentId = id ?? "GroupManagerAgent",
                 Description = "Manager/orchestrator agent responsible for coordinating Magentic Group Orchestration workflows.",
                 ToolGroups = [],
-                Tier = ModelTier.Manager,
+                ModelCardAlias = "ManagerAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = true,
@@ -334,7 +341,7 @@ public sealed record AgentPresetDefinition
                 AgentName = name ?? "ReportWriterAgent",
                 Description = "Agent responsible for compiling data and generating reports from unstructured data.",
                 ToolGroups = ["WebResearch", "Knowledge"],
-                Tier = ModelTier.Utility,
+                ModelCardAlias = "ReportWriterAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -361,7 +368,7 @@ public sealed record AgentPresetDefinition
                 ModelProfile = null,
                 Description = "Safety geared agent to operate within the system safties.",
                 ToolGroups = ["Hardening", "Identity", "Configuration", "Utilities"],
-                Tier = ModelTier.Utility,
+                ModelCardAlias = "SafetyAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -390,7 +397,7 @@ public sealed record AgentPresetDefinition
                 AgentName = name ?? "UtilityAgent",
                 Description = "Utility agent responsible for performing auxiliary tasks and supporting core workflow operations.",
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
-                Tier = ModelTier.Utility,
+                ModelCardAlias = "UtilityAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 RoleInstructions = AgentInstructionConstants.UTILITY_AGENT_INSTRUCTIONS,
@@ -416,7 +423,7 @@ public sealed record AgentPresetDefinition
                 Description = "All purpose expert Windows Forensic Investigator. " + "This agent is responsible for performing investigative tasks and supporting core workflow operations.",
                 ToolGroups = ["Execution", "Knowledge", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
                 RoleInstructions = null,
-                Tier = ModelTier.Worker,
+                ModelCardAlias = "GenericWorkerAgent",
                 UseLogging = true,
                 UsePatternMemory = false,
                 UseRagSearch = false,
@@ -425,4 +432,20 @@ public sealed record AgentPresetDefinition
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+    
 }

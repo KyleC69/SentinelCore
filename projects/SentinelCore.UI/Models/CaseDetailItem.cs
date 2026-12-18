@@ -2,11 +2,11 @@
 // Project:   SentinelCore.UI
 // File:         CaseDetailItem.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
-using SentinelCore.Contracts.Cfe;
+using SentinelCore.Contracts.CaseFlow;
 
 
 

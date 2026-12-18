@@ -1,7 +1,18 @@
+// Solution: SentinelCore
+// Project:   SentinelCore.RemoteKb
+// File:         RemoteKbSchemaInitializer.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+
+
+
 
 namespace SentinelCore.RemoteKb.Persistence.Schema;
 
@@ -39,6 +50,9 @@ public sealed class RemoteKbSchemaInitializer : IRemoteKbSchemaInitializer
 {
     private readonly IDbContextFactory<SentinelRAGDBContext> _contextFactory;
     private readonly ILogger<RemoteKbSchemaInitializer> _logger;
+
+
+
 
 
 

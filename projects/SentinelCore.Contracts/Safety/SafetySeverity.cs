@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         SafetySeverity.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     Represents the severity level of a safety rule violation.

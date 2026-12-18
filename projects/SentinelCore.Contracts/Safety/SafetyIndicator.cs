@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         SafetyIndicator.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     Represents a term or phrase that may trigger a safety assessment of a prompt before the prompt

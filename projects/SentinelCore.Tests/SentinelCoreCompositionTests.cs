@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Tests
 // File:         SentinelCoreCompositionTests.cs
 // Author: Kyle L. Crowder
-// Build Num:  121512
+// Build Num:  121706
 
 
 
@@ -13,6 +13,9 @@ using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Abstractions;
+using SentinelCore.Orchestrations.Abstractions;
+using SentinelCore.Orchestrations.Agents;
+using SentinelCore.Orchestrations.Agents.AgentPresets;
 using SentinelCore.Orchestrations.Infrastructure.DependencyInjection;
 
 
@@ -44,6 +47,10 @@ public sealed class SentinelCoreCompositionTests
 
 
 
+
+
+
+
     /// <summary>
     ///     Every Case Flow Engine service the host resolves must be registered by AddSentinelCore.
     /// </summary>
@@ -62,13 +69,17 @@ public sealed class SentinelCoreCompositionTests
 
             Type[] requiredServiceTypes =
             [
-                typeof(ICaseFlowSchemaInitializer),
-                typeof(ICaseFlowEngine),
-                typeof(ICaseDataGateway),
-                typeof(IEvidenceStore),
-                typeof(IPatternMemoryStore),
-                typeof(ISignalRepository),
-                typeof(IWhitelistStore)
+                    typeof(ICaseFlowSchemaInitializer),
+                    typeof(ICaseFlowEngine),
+                    typeof(ICaseDataGateway),
+                    typeof(IEvidenceStore),
+                    typeof(IPatternMemoryStore),
+                    typeof(ISignalRepository),
+                    typeof(IWhitelistStore),
+                    typeof(IModelResolver),
+                    typeof(IEmbeddingCardHealth),
+                    typeof(IEmbeddingGeneratorFactory),
+                    typeof(ISignalEmbedder)
             ];
 
             foreach (Type serviceType in requiredServiceTypes)
@@ -81,6 +92,10 @@ public sealed class SentinelCoreCompositionTests
             Environment.SetEnvironmentVariable(CaseFlowConnectionStringVariable, previous);
         }
     }
+
+
+
+
 
 
 
@@ -100,6 +115,84 @@ public sealed class SentinelCoreCompositionTests
             ServiceCollection services = new();
 
             Assert.ThrowsExactly<InvalidOperationException>(() => services.AddSentinelCore(new ConfigurationBuilder().Build()));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CaseFlowConnectionStringVariable, previous);
+        }
+    }
+
+
+
+
+
+    /// <summary>
+    ///     The provider factory owns both seams through one instance: chat and embedding construction
+    ///     share its endpoint-keyed transport cache, so retuning a card never multiplies connections.
+    /// </summary>
+    [TestMethod]
+    public void AddSentinelCore_ModelSeamsShareOneProviderFactory()
+    {
+        const string ConnectionString = "Server=(localdb)\\MSSQLLocalDB;Database=SentinelCoreComposition;Trusted_Connection=True;TrustServerCertificate=True";
+
+        string? previous = Environment.GetEnvironmentVariable(CaseFlowConnectionStringVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(CaseFlowConnectionStringVariable, ConnectionString);
+
+            ServiceCollection services = new();
+            // The host always registers logging before the platform; the same move mirrors that
+            // composition rather than inventing a hostless shape for the test.
+            services.AddLogging();
+            services.AddSentinelCore(new ConfigurationBuilder().Build());
+
+            // Act
+            using ServiceProvider provider = services.BuildServiceProvider();
+            IChatClientFactory chatSeam = provider.GetRequiredService<IChatClientFactory>();
+            IEmbeddingGeneratorFactory embeddingSeam = provider.GetRequiredService<IEmbeddingGeneratorFactory>();
+
+            // Assert
+            Assert.AreSame((object)chatSeam, embeddingSeam, "Both seams must resolve the same provider factory instance.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CaseFlowConnectionStringVariable, previous);
+        }
+    }
+
+
+
+
+
+    /// <summary>
+    ///     Cards are decisions, not defaults: a fresh registration resolves no card for any preset and no
+    ///     embedding card, so nothing can ever silently substitute an unconfigured capability.
+    /// </summary>
+    [TestMethod]
+    public void AddSentinelCore_CardAuthorityResolvesNothingWithoutCards()
+    {
+        const string ConnectionString = "Server=(localdb)\\MSSQLLocalDB;Database=SentinelCoreComposition;Trusted_Connection=True;TrustServerCertificate=True";
+
+        string? previous = Environment.GetEnvironmentVariable(CaseFlowConnectionStringVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(CaseFlowConnectionStringVariable, ConnectionString);
+
+            ServiceCollection services = new();
+            services.AddSentinelCore(new ConfigurationBuilder().Build());
+
+            // Act
+            using ServiceProvider provider = services.BuildServiceProvider();
+            IModelResolver resolver = provider.GetRequiredService<IModelResolver>();
+
+            // Assert
+            Assert.IsNull(resolver.ResolveEmbeddingCard(), "An unconfigured embedding card must resolve null, degrading loudly at the gate.");
+
+            foreach (AgentPreset preset in Enum.GetValues<AgentPreset>())
+            {
+                AgentPresetDefinition definition = AgentPresetDefinition.FromName(preset);
+                Assert.IsNull(resolver.ResolveByPreset(definition), $"The '{definition.AgentName}' preset must have no hidden fallback card.");
+            }
         }
         finally
         {

@@ -2,16 +2,18 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.EntityFrameworkCore;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
+using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 // RemediationEntity
@@ -39,9 +41,8 @@ public class RemediationEntity
     [Display(Name = "Case ID")]
     public int? CaseId { get; set; } // CaseID
 
-    [Required]
     [Display(Name = "Agent verified")]
-    public bool AgentVerified { get; set; } // AgentVerified
+    public bool? AgentVerified { get; set; } // AgentVerified
 
     [Display(Name = "Impact")]
     public string Impact { get; set; } // Impact

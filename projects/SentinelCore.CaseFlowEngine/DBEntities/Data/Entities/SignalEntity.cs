@@ -2,16 +2,19 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.Data.SqlTypes;
+using Microsoft.EntityFrameworkCore;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
+using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Contracts;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 // SignalEntity
@@ -49,6 +52,10 @@ public class SignalEntity
     [Required]
     [Display(Name = "Case ID")]
     public int CaseId { get; set; } // CaseId
+
+    [Column(TypeName = "vector(1024)")]
+    [Display(Name = "Embedding")]
+    public SqlVector<float>? Embedding { get; set; } // Embedding (length: 4104)
 
     // Reverse navigation
 

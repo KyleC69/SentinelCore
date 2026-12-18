@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SecurityGate.cs
 // Author: Kyle L. Crowder
-// Build Num:  121412
+// Build Num:  121706
 
 
 

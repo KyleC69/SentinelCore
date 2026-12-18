@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         SafetyEvaluationResult.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Contracts.Safety;
+
+
+
+
 
 /// <summary>
 ///     The aggregate result of evaluating all safety rules against a prompt.
@@ -19,6 +27,13 @@ public sealed class SafetyEvaluationResult
         TotalScore = totalScore;
         MatchedIndicators = matchedIndicators ?? Array.Empty<SafetyIndicator>();
     }
+
+
+
+
+
+
+
 
     /// <summary>
     ///     The blocking rule result if the prompt was blocked, or <c>null</c> if allowed.
@@ -48,6 +63,13 @@ public sealed class SafetyEvaluationResult
     /// <summary>The cumulative weighted score for the prompt across all evaluated rules.</summary>
     public int TotalScore { get; init; }
 
+
+
+
+
+
+
+
     /// <summary>
     ///     Creates a <see cref="SafetyEvaluationResult" /> from a list of rule results.
     ///     Determines the overall action based on the most severe result.
@@ -61,9 +83,7 @@ public sealed class SafetyEvaluationResult
         IReadOnlyList<SafetyIndicator> matchedIndicators = results.SelectMany(r => r.MatchedIndicators).DistinctBy(indicator => indicator.Term).ToList();
 
         bool isAllowed = blocking is null;
-        string summary = isAllowed
-            ? violations.Count == 0 ? "All safety rules passed." : $"Prompt allowed with {violations.Count} warning(s)."
-            : $"Prompt blocked by rule '{blocking!.RuleName}': {blocking.Reason}";
+        string summary = isAllowed ? violations.Count == 0 ? "All safety rules passed." : $"Prompt allowed with {violations.Count} warning(s)." : $"Prompt blocked by rule '{blocking!.RuleName}': {blocking.Reason}";
 
         return new(isAllowed, results, highestSeverity, summary, blocking, totalScore, matchedIndicators);
     }

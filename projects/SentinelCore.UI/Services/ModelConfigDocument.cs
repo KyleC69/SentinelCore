@@ -2,14 +2,13 @@
 // Project:   SentinelCore.UI
 // File:         ModelConfigDocument.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121707
 
 
 
 using System.Text.Json.Serialization;
 
 using SentinelCore.Contracts.Contracts;
-using SentinelCore.Orchestrations.Agents.AgentPresets;
 
 
 
@@ -21,23 +20,24 @@ namespace SentinelCore.UI.Services;
 
 
 /// <summary>
-///     Represents a configuration document for models, containing mappings
-///     between model tiers and their respective profiles.
+///     Represents the persisted configuration document for models, containing the card per preset
+///     (keyed by the alias the preset binds through) and the platform's single embedding card.
 /// </summary>
-/// <remarks>
-///     This class is used to store and manage model configuration data,
-///     including details about model tiers and their associated profiles.
-///     It is primarily utilized by services that handle model configuration
-///     persistence and retrieval.
-/// </remarks>
 public sealed class ModelConfigDocument
 {
 
     /// <summary>
-    ///     Model profiles keyed by <see cref="ModelTier" />. This is the single
-    ///     source of truth consulted by <see cref="SentinelCore.Orchestrations.Agents.IModelResolver" />
-    ///     when constructing agents from an <see cref="AgentPresetDefinition" />.
+    ///     Model cards keyed by the binding alias. This is the single source of truth consulted by
+    ///     <see cref="SentinelCore.Orchestrations.Agents.IModelResolver" /> when constructing agents, because
+    ///     the preset's own card wins only when a call site bound one explicitly.
     /// </summary>
-    [JsonPropertyName("tierModels")]
-    public IDictionary<ModelTier, ModelProfile> TierModels { get; set; } = new Dictionary<ModelTier, ModelProfile>();
+    [JsonPropertyName("modelCards")]
+    public IDictionary<string, ModelProfile> ModelCards { get; set; } = new Dictionary<string, ModelProfile>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The platform's single embedding card. It warrants the platform embedding dimension and serves
+    ///     every vector consumer; unset, the platform degrades.
+    /// </summary>
+    [JsonPropertyName("embeddingModel")]
+    public ModelProfile? EmbeddingModel { get; set; }
 }

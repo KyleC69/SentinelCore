@@ -1,61 +1,72 @@
-using System.Text;
+// Solution: SentinelCore
+// Project:   SentinelCore.Tests
+// File:         OutputWindowLoggerTests.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
+
+using System.Text.RegularExpressions;
+
 using Microsoft.Extensions.Logging;
+
 using SentinelCore.UI.Services;
 
+
+
+
 namespace SentinelCore.Tests;
+
+
+
+
 
 [TestClass]
 public sealed class OutputWindowLoggerTests
 {
-    [TestMethod]
-    public void Log_WritesFormattedLineContainingTimestampCategoryLevelAndMessage()
-    {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
-        var logger = provider.CreateLogger("Test.Category");
-
-        logger.Log(LogLevel.Information, default, "Signal classified successfully", exception: null, (state, ex) => state);
-
-        var output = seam.ToString();
-        StringAssert.Contains(output, "[Category]");
-        StringAssert.Contains(output, "INFO:");
-        StringAssert.Contains(output, "Signal classified successfully");
-        StringAssert.Matches(output, new System.Text.RegularExpressions.Regex(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}"));
-    }
 
     [TestMethod]
-    public void Log_AppendsExceptionDetailsWhenProvided()
+    public void BeginScope_ReturnsNull()
     {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
-        var logger = provider.CreateLogger("Test.Category");
-        var exception = new InvalidOperationException("pipeline stalled");
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
+        ILogger logger = provider.CreateLogger("Test.Category");
 
-        logger.Log(LogLevel.Error, default, "classification failed", exception, (state, ex) => state);
-
-        var output = seam.ToString();
-        StringAssert.Contains(output, "classification failed");
-        StringAssert.Contains(output, "System.InvalidOperationException: pipeline stalled");
+        Assert.IsNull(logger.BeginScope("scope state"));
     }
+
+
+
+
+
+
+
 
     [TestMethod]
-    public void Log_SkipsEmptyMessageWithoutException()
+    public void CreateLogger_ReturnsSameInstanceForSameCategory()
     {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
-        var logger = provider.CreateLogger("Test.Category");
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
 
-        logger.Log(LogLevel.Information, default, string.Empty, exception: null, (state, ex) => state);
+        ILogger first = provider.CreateLogger("Test.Category");
+        ILogger second = provider.CreateLogger("Test.Category");
 
-        Assert.AreEqual(string.Empty, seam.ToString());
+        Assert.AreSame(first, second);
     }
+
+
+
+
+
+
+
 
     [TestMethod]
     public void IsEnabled_ReturnsTrueForAllLevelsExceptNone()
     {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
-        var logger = provider.CreateLogger("Test.Category");
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
+        ILogger logger = provider.CreateLogger("Test.Category");
 
         foreach (LogLevel level in Enum.GetValues<LogLevel>())
         {
@@ -69,25 +80,67 @@ public sealed class OutputWindowLoggerTests
         }
     }
 
+
+
+
+
+
+
+
     [TestMethod]
-    public void CreateLogger_ReturnsSameInstanceForSameCategory()
+    public void Log_AppendsExceptionDetailsWhenProvided()
     {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
+        ILogger logger = provider.CreateLogger("Test.Category");
+        InvalidOperationException exception = new("pipeline stalled");
 
-        var first = provider.CreateLogger("Test.Category");
-        var second = provider.CreateLogger("Test.Category");
+        logger.Log(LogLevel.Error, default, "classification failed", exception, (state, ex) => state);
 
-        Assert.AreSame(first, second);
+        string output = seam.ToString();
+        StringAssert.Contains(output, "classification failed");
+        StringAssert.Contains(output, "System.InvalidOperationException: pipeline stalled");
     }
 
-    [TestMethod]
-    public void BeginScope_ReturnsNull()
-    {
-        var seam = new StringWriter();
-        using var provider = new OutputWindowLoggerProvider(seam);
-        var logger = provider.CreateLogger("Test.Category");
 
-        Assert.IsNull(logger.BeginScope("scope state"));
+
+
+
+
+
+
+    [TestMethod]
+    public void Log_SkipsEmptyMessageWithoutException()
+    {
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
+        ILogger logger = provider.CreateLogger("Test.Category");
+
+        logger.Log(LogLevel.Information, default, string.Empty, exception: null, (state, ex) => state);
+
+        Assert.AreEqual(string.Empty, seam.ToString());
+    }
+
+
+
+
+
+
+
+
+    [TestMethod]
+    public void Log_WritesFormattedLineContainingTimestampCategoryLevelAndMessage()
+    {
+        StringWriter seam = new();
+        using OutputWindowLoggerProvider provider = new(seam);
+        ILogger logger = provider.CreateLogger("Test.Category");
+
+        logger.Log(LogLevel.Information, default, "Signal classified successfully", exception: null, (state, ex) => state);
+
+        string output = seam.ToString();
+        StringAssert.Contains(output, "[Category]");
+        StringAssert.Contains(output, "INFO:");
+        StringAssert.Contains(output, "Signal classified successfully");
+        StringAssert.Matches(output, new Regex(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}"));
     }
 }

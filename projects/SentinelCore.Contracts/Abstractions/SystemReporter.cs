@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SystemReporter.cs
 // Author: Kyle L. Crowder
-// Build Num:  121201
+// Build Num:  121706
 
 
 
@@ -58,23 +58,6 @@ public sealed class SystemReporter : ISystemReporter
         _logger = factory.CreateLogger("SystemReporter");
         _publisher = publisher ?? throw new ArgumentException(nameof(publisher));
         _notifications = notifications;
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Gets a value indicating whether a notice of the given severity should reach the host.
-    /// </summary>
-    private bool ShouldPublish(NotificationSeverity severity)
-    {
-        NotificationOptions options = _notifications?.CurrentValue ?? new NotificationOptions();
-
-        return severity >= options.MinimumSeverity;
     }
 
 
@@ -200,6 +183,31 @@ public sealed class SystemReporter : ISystemReporter
 
 
     /// <summary>
+    ///     Raises a sentinel status event containing the specified message.
+    /// </summary>
+    /// <param name="message">The message to include in the sentinel status event.</param>
+    public void StatusUpdate(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        NotificationOptions options = _notifications?.CurrentValue ?? new NotificationOptions();
+
+        if (!options.ShowStatusUpdates || !ShouldPublish(NotificationSeverity.Info))
+        {
+            return;
+        }
+
+        _publisher.RaiseSentinelStatusEvent(new("System", message, ActivityType.System, "", "", 0));
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
     ///     Formats caller provenance as a compact origin suffix for log output,
     ///     or an empty string when caller information was not supplied.
     /// </summary>
@@ -221,20 +229,12 @@ public sealed class SystemReporter : ISystemReporter
 
 
     /// <summary>
-    ///     Raises a sentinel status event containing the specified message.
+    ///     Gets a value indicating whether a notice of the given severity should reach the host.
     /// </summary>
-    /// <param name="message">The message to include in the sentinel status event.</param>
-    public void StatusUpdate(string message)
+    private bool ShouldPublish(NotificationSeverity severity)
     {
-        ArgumentNullException.ThrowIfNull(message);
-
         NotificationOptions options = _notifications?.CurrentValue ?? new NotificationOptions();
 
-        if (!options.ShowStatusUpdates || !ShouldPublish(NotificationSeverity.Info))
-        {
-            return;
-        }
-
-        _publisher.RaiseSentinelStatusEvent(new("System", message, ActivityType.System, "", "", 0));
+        return severity >= options.MinimumSeverity;
     }
 }

@@ -40,11 +40,88 @@
             </StackPanel>
             <TextBlock
                 Style="{StaticResource BodyText}"
-                Text="One card per agent. Set the provider, model, and endpoint for each agent you want to enable — agents without configuration stay gated and their features will not run." />
+                Text="One card per preset, bound by its alias, plus the single embedding card. Set the provider, model, and endpoint for each preset you want to enable — presets without a card stay gated. The embedding card warrants the platform dimension (1024) shown read-only below; a model that emits another width degrades the system loudly." />
         </DockPanel>
 
-        <!-- Agent model cards -->
+        <!-- Preset model cards + embedding card -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Expander>
+                    <Border
+                        Background="{DynamicResource ChatSurface}"
+                        BorderBrush="{DynamicResource ChatBorder}"
+                        BorderThickness="1,3,1,1"
+                        CornerRadius="8"
+                        Padding="20"
+                        Margin="0,0,0,12"
+                        Tag="Embedding">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Style="{StaticResource SubtitleText}"
+                                    Margin="0"
+                                    Text="Embedding model — one card, platform-wide" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ChatStatusWarning}"
+                                    Text="Serves every vector consumer" />
+                            </Grid>
+                            <StackPanel Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource BodyText}" Text="Dimensions (fixed by the platform — the model must emit this width)" />
+                                <TextBox
+                                    IsReadOnly="True"
+                                    IsEnabled="False"
+                                    Background="{DynamicResource ChatSurface2}"
+                                    Text="1024"
+                                    Style="{StaticResource FormTextBoxStyle}" />
+                            </StackPanel>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Style="{StaticResource BodyText}" Text="Provider" />
+                                    <ComboBox
+                                        ItemsSource="{Binding DataContext.Providers, RelativeSource={RelativeSource AncestorType={x:Type Page}}}"
+                                        SelectedItem="{Binding EmbeddingCard.Provider}"
+                                        Style="{StaticResource FormComboBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource BodyText}" Text="Model ID" />
+                                    <TextBox
+                                        Text="{Binding EmbeddingCard.ModelId, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FormTextBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Style="{StaticResource BodyText}" Text="Endpoint" />
+                                    <TextBox
+                                        Text="{Binding EmbeddingCard.Endpoint, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FormTextBoxStyle}" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource BodyText}"
+                                           Text="API Key (optional — providers that require auth)" />
+                                <PasswordBox
+                                    LostFocus="OnApiKeyLostFocus"
+                                    Tag="{Binding EmbeddingCard}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Expander>
+                <!-- Preset cards continue below -->
             <ItemsControl ItemsSource="{Binding Cards}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate d:DataType="models:AgentModelCard">
@@ -192,6 +269,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
 
         <!-- Busy + result -->

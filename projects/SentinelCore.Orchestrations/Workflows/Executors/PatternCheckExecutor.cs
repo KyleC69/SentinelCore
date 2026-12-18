@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         PatternCheckExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121706
 
 
 
@@ -38,8 +38,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// <param name="reporter">The system reporter for logging.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class PatternCheckExecutor(ISystemReporter reporter)
-    : Executor<ChatMessage, ChatMessage>("PatternCheckExecutor", declareCrossRunShareable: true)
+public sealed partial class PatternCheckExecutor(ISystemReporter reporter) : Executor<ChatMessage, ChatMessage>("PatternCheckExecutor", declareCrossRunShareable: true)
 {
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.UI
 // File:         CoreChatViewModel.cs
 // Author: Kyle L. Crowder
-// Build Num:  121201
+// Build Num:  121707
 
 
 
@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
-using SentinelCore.Contracts.Cfe;
+using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Contracts.Events;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Models;
@@ -168,7 +168,7 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
     /// <exception cref="ArgumentNullException">
     ///     Thrown if any of the required parameters are <c>null</c>.
     /// </exception>
-    public CoreChatViewModel(IWorkflowEventProcessor workflowEventProcessor, IOrchestrationControl orchestrationControl, ISystemReporter reporter, ICaseFlowEngine caseFlowEngine, ILogger<CoreChatViewModel> logger, IDispatcherService dispatcher, IClipboardService clipboardService, ISentinelCoreEvents events, IModelConfigGate modelConfigGate, ISentinelSecurityService provenanceService, CancellationToken appShutdownToken)
+    public CoreChatViewModel(IWorkflowEventProcessor workflowEventProcessor, IOrchestrationControl orchestrationControl, ISystemReporter reporter, ICaseFlowEngine caseFlowEngine, ILogger<CoreChatViewModel> logger, IDispatcherService dispatcher, IClipboardService clipboardService, ISentinelCoreEvents events, IModelConfigGate modelConfigGate, IEmbeddingCardHealth embeddingHealth, ISentinelSecurityService provenanceService, CancellationToken appShutdownToken)
     {
         //  _orchestrationControl = orchestrationControl ?? throw new ArgumentNullException(nameof(orchestrationControl));
         _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
@@ -178,9 +178,12 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
         _modelConfigGate = modelConfigGate ?? throw new ArgumentNullException(nameof(modelConfigGate));
+        _embeddingHealth = embeddingHealth ?? throw new ArgumentNullException(nameof(embeddingHealth));
         _provenanceService = provenanceService ?? throw new ArgumentNullException(nameof(provenanceService));
         _appShutdownToken = appShutdownToken;
         _orchestrationControl = orchestrationControl;
+
+        _embeddingHealth.Changed += OnEmbeddingHealthChanged;
 
 
         _logger.LogInformation("CoreChatViewModel initialized.");
@@ -210,6 +213,27 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
     /// </summary>
     public IReadOnlyList<ChatType> ChatTypes { get; } = [ChatType.Chat, ChatType.Investigation];
 
+    private readonly IEmbeddingCardHealth _embeddingHealth;
+
+    /// <summary>
+    ///     Refreshes the degradation banner on the UI thread when the embedding card's health changes.
+    /// </summary>
+    private void OnEmbeddingHealthChanged(object? sender, EventArgs e)
+    {
+        if (_dispatcher.CheckAccess())
+        {
+            this.OnPropertyChanged(nameof(IsEmbeddingDegraded));
+            this.OnPropertyChanged(nameof(EmbeddingDegradationMessage));
+            return;
+        }
+
+        _ = _dispatcher.InvokeAsync(() =>
+        {
+            this.OnPropertyChanged(nameof(IsEmbeddingDegraded));
+            this.OnPropertyChanged(nameof(EmbeddingDegradationMessage));
+        });
+    }
+
 
 
     /// <summary>
@@ -219,6 +243,24 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
     public string ConfigGateMessage
     {
         get => _modelConfigGate.BuildGateMessage();
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the embedding card is unusable, driving the degradation banner.
+    /// The banner says which vector capabilities are suspended; investigation continues.
+    /// </summary>
+    public bool IsEmbeddingDegraded
+    {
+        get => _modelConfigGate.IsEmbeddingDegraded;
+    }
+
+    /// <summary>
+    ///     Gets the message describing the system degradation, or an empty string when the embedding card
+    ///     is usable. Bound to the degradation banner.
+    /// </summary>
+    public string EmbeddingDegradationMessage
+    {
+        get => _modelConfigGate.BuildDegradationMessage();
     }
 
     /// <summary>
@@ -255,6 +297,8 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
         }
 
         _disposed = true;
+
+        _embeddingHealth.Changed -= OnEmbeddingHealthChanged;
 
         // Cancel any in-flight orchestration
         _linkedCts?.Cancel();
@@ -294,6 +338,8 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
         RequestCaseCountsRefresh();
         this.OnPropertyChanged(nameof(IsConfigIncomplete));
         this.OnPropertyChanged(nameof(ConfigGateMessage));
+        this.OnPropertyChanged(nameof(IsEmbeddingDegraded));
+        this.OnPropertyChanged(nameof(EmbeddingDegradationMessage));
         SendCommand.NotifyCanExecuteChanged();
     }
 

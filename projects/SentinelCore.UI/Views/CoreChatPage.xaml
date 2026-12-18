@@ -104,9 +104,10 @@
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Disabled"
                                           WordWrap="True">
-                        <mdv:MarkdownView.ThemeResources>
-                            <ResourceDictionary Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
-                        </mdv:MarkdownView.ThemeResources>
+                            <mdv:MarkdownView.ThemeResources>
+                                <ResourceDictionary
+                                    Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
+                            </mdv:MarkdownView.ThemeResources>
                         </mdv:MarkdownView>
                     </Grid>
                 </Border>
@@ -297,9 +298,9 @@
             </Grid>
         </Border>
 
-        <!-- ── Configuration gate banner ─────────────────────────────── -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource ChatSurface}"
+        <!-- Degradation + gate banners share row 1: both may be visible at once. -->
+        <StackPanel Grid.Row="1">
+        <Border Background="{DynamicResource ChatSurface}"
                 BorderBrush="{DynamicResource ChatStatusWarning}"
                 BorderThickness="0,0,0,1"
                 Padding="14,8"
@@ -309,6 +310,20 @@
                        FontSize="12"
                        TextWrapping="Wrap" />
         </Border>
+
+        <!-- ─ Degradation banner: vector capabilities suspended ────── -->
+        <Border
+                Background="{DynamicResource ChatSurface}"
+                BorderBrush="{DynamicResource ChatStatusError}"
+                BorderThickness="0,0,0,1"
+                Padding="14,8"
+                Visibility="{Binding IsEmbeddingDegraded, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding EmbeddingDegradationMessage}"
+                       Foreground="{DynamicResource ChatStatusError}"
+                       FontSize="12"
+                       TextWrapping="Wrap" />
+        </Border>
+        </StackPanel>
 
         <!-- ── Message Feed ───────────────────────────────────────────── -->
         <ListBox x:Name="MessagesListBox"

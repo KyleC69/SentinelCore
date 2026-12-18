@@ -2,13 +2,14 @@
 // ReSharper disable All
 global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
-using SentinelCore.Contracts.CaseFlow;
-using SentinelCore.Contracts.Cfe;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
+using SentinelCore.Contracts.CaseFlow;
 
 namespace SentinelCore.CaseFlowEngine.DBEntities.Data.Config;
 // CaseEntity
@@ -36,6 +37,7 @@ public class CaseEntityConfiguration : IEntityTypeConfiguration<CaseEntity>
 
         builder.HasIndex(x => x.CreatedAt).HasDatabaseName("IX_CaseEntities_CreatedAt");
         builder.HasIndex(x => x.SignalEntityId).HasDatabaseName("IX_CaseEntity").IsUnique();
+        builder.HasIndex(x => x.InvestigationOutcomeId).HasDatabaseName("IX_CaseEntity_InvestigationOutcomeId");
         builder.HasIndex(x => x.PatternMemoryEntityId).HasDatabaseName("IX_CaseEntity_PatternMemoryEntityId").IsUnique().HasFilter(@"([PatternMemoryEntityId] IS NOT NULL)");
     }
 }

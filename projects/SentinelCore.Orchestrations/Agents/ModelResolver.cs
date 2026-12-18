@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         ModelResolver.cs
 // Author: Kyle L. Crowder
-// Build Num:  121010
+// Build Num:  121706
 
 
 
@@ -22,9 +22,7 @@ namespace SentinelCore.Orchestrations.Agents;
 
 
 /// <summary>
-///     Resolves a <see cref="ModelProfile" /> for a logical agent name.
-///     The logic mirrors the previous implementation in <see cref="AgentProfileBuilder" />
-///     but is extracted to a dedicated service so it can be reused and unit‑tested.
+///     Resolves the model card for an agent preset and the platform's single embedding card.
 /// </summary>
 public interface IModelResolver
 {
@@ -32,11 +30,26 @@ public interface IModelResolver
 
 
     /// <summary>
-    ///     Resolves a model based on the <see cref="ModelTier" /> defined in an <see cref="AgentPresetDefinition" />.
-    ///     This is the preferred path for new code – it selects the appropriate model from
-    ///     <see cref="SentinelCoreSettings" /> according to the tier (Core, Manager, Utility, GroupWorker).
+    ///     Resolves the model card for a preset. The preset's own explicit profile wins; otherwise the card
+    ///     is looked up in <see cref="SentinelCoreSettings.ModelCards" /> by the preset's
+    ///     <see cref="AgentPresetDefinition.ModelCardAlias" />, bound by the canonical agent name when the
+    ///     alias is unset. An unconfigured preset resolves <c>null</c> — a gate condition, never a hidden
+    ///     fallback.
     /// </summary>
-    ModelProfile? ResolveByTier(ModelTier tier);
+    /// <param name="preset">The preset whose card is resolved.</param>
+    /// <returns>The bound card, or <c>null</c> when the preset has no card.</returns>
+    ModelProfile? ResolveByPreset(AgentPresetDefinition preset);
+
+
+
+
+
+    /// <summary>
+    ///     Resolves the platform's single embedding card from
+    ///     <see cref="SentinelCoreSettings.EmbeddingModel" />.
+    /// </summary>
+    /// <returns>The embedding card, or <c>null</c> when the platform has no embedding card.</returns>
+    ModelProfile? ResolveEmbeddingCard();
 }
 
 
@@ -61,37 +74,28 @@ public sealed class ModelResolver : IModelResolver
     {
         Throw.IfNull(options);
         _options = options.Value;
-    }
-
-
-
-
-
-
-
-
-    public IDictionary<ModelTier, ModelProfile> Tiers
+    }    /// <inheritdoc />
+    public ModelProfile? ResolveByPreset(AgentPresetDefinition preset)
     {
+        ArgumentNullException.ThrowIfNull(preset);
 
-        set => _options.TierModels = value;
-    }
-
-
-
-
-
-
-
-
-    public ModelProfile? ResolveByTier(ModelTier tier)
-    {
-        // Map tier to the appropriate model configuration from settings.
-        if (_options.TierModels.ContainsKey(tier))
+        if (preset.ModelProfile is not null)
         {
-            return _options.TierModels[tier];
+            return preset.ModelProfile;
         }
 
-        // If the tier is not found, return null or throw an exception based on your preference.
-        return null;
+        string alias = preset.ModelCardAlias ?? preset.AgentName;
+
+        return _options.ModelCards.TryGetValue(alias, out ModelProfile? card) ? card : null;
+    }
+
+
+
+
+
+    /// <inheritdoc />
+    public ModelProfile? ResolveEmbeddingCard()
+    {
+        return _options.EmbeddingModel;
     }
 }

@@ -2,6 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         RuntimeSettingsDocument.cs
 // Author: Kyle L. Crowder
+// Build Num:  121706
 
 
 
@@ -30,19 +31,19 @@ namespace SentinelCore.Orchestrations.Infrastructure.Settings;
 public sealed class RuntimeSettingsDocument
 {
 
-    public OrchestrationOptions Orchestration { get; set; } = new();
-
     public DiagnosticsOptions Diagnostics { get; set; } = new();
-
-    public NotificationOptions Notifications { get; set; } = new();
-
-    public RagSearchOptions Rag { get; set; } = new();
 
     public DomainKnowledgeOptions DomainKnowledge { get; set; } = new();
 
-    public SignalWhitelistOptions SignalWhitelist { get; set; } = new();
+    public NotificationOptions Notifications { get; set; } = new();
+
+    public OrchestrationOptions Orchestration { get; set; } = new();
+
+    public SentinelSecurityOptions Provenance { get; set; } = new();
+
+    public RagSearchOptions Rag { get; set; } = new();
 
     public SafetyEngineOptions Safety { get; set; } = new();
 
-    public SentinelSecurityOptions Provenance { get; set; } = new();
+    public SignalWhitelistOptions SignalWhitelist { get; set; } = new();
 }

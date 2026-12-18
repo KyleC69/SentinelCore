@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         RagSearchOptions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121510
+// Build Num:  121706
 
 
 

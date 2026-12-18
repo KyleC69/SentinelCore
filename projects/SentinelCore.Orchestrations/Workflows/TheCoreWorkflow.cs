@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         TheCoreWorkflow.cs
 // Author: Kyle L. Crowder
-// Build Num:  121703
+// Build Num:  121706
 
 
 
@@ -318,7 +318,7 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
         // its disposal, so the parent graph only ever sees a ClassificationRequest in and a ChatMessage
         // report out. Binding the sub-workflow directly as a parent executor instead lets the parent's
         // routing decide when the sub-run is driven, which is what left the team with an empty task.
-        Workflow evidenceGatheringWorkflow = new EvidenceGatheringSubWorkflowBuilder(_managerAgent, _evidenceCollectorAgent, _adversarialAgent, _researcherAgent, _finalReportWriterAgent).BuildEvidenceGatheringWorkflow();
+        Workflow evidenceGatheringWorkflow = await new EvidenceGatheringSubWorkflowBuilder(_agentFactory).BuildEvidenceGatheringWorkflow();
         SubWorkflowExecutor subWorkflowExecutor = new(evidenceGatheringWorkflow, Reporter, EventProcessor, _orchestrationOptions);
         SignalClassifierExecutor classifierExecutor = new(_classifierAgent, Reporter, _engine);
         DirectAnswerExecutor directAnswerAgentExec = new(_theCoreAgent, _theCoreSession, Reporter, _orchestrationOptions);

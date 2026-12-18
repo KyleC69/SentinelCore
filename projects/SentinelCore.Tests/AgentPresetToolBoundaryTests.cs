@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Tests
 // File:         AgentPresetToolBoundaryTests.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121706
 
 
 
@@ -38,23 +38,13 @@ public sealed class AgentPresetToolBoundaryTests
 {
     private static readonly string[] CaseToolNames =
     [
-        "sc_internal_case_create",
-        "sc_internal_case_insert_report",
-        "sc_internal_case_insert_pattern_summaries"
+            "sc_internal_case_create",
+            "sc_internal_case_insert_report",
+            "sc_internal_case_insert_pattern_summaries"
     ];
 
 
 
-
-
-    /// <summary>
-    ///     The Report Writer preset resolves tool groups that claim no case lifecycle tool.
-    /// </summary>
-    [TestMethod]
-    public void ReportWriterPreset_ResolvedGroups_ClaimNoCaseTool()
-    {
-        AssertResolvedGroupsClaimNoCaseTool(AgentPreset.ReportWriterAgent);
-    }
 
 
 
@@ -69,6 +59,31 @@ public sealed class AgentPresetToolBoundaryTests
     {
         AssertResolvedGroupsClaimNoCaseTool(AgentPreset.AggregatorAgent);
     }
+
+
+
+
+
+
+
+
+    private static void AssertResolvedGroupsClaimNoCaseTool(AgentPreset reportAuthorPreset)
+    {
+        AgentPresetDefinition reportAuthor = AgentPresetDefinition.FromName(reportAuthorPreset);
+        IReadOnlyList<AgentToolGroup> resolvedGroups = AgentToolGroupCatalog.Resolve(reportAuthor.ToolGroups);
+
+        Assert.IsTrue(resolvedGroups.Count > 0, $"The '{reportAuthorPreset}' preset resolved no tool group; the boundary test needs at least one bound group to be meaningful.");
+
+        foreach (string caseToolName in CaseToolNames)
+        {
+            AgentToolGroup? claimingGroup = resolvedGroups.FirstOrDefault(group => group.Claims(caseToolName));
+
+            Assert.IsNull(claimingGroup, $"The '{reportAuthorPreset}' preset must not claim the case tool '{caseToolName}', but the resolved group '{claimingGroup?.Name}' claims it.");
+        }
+    }
+
+
+
 
 
 
@@ -95,18 +110,15 @@ public sealed class AgentPresetToolBoundaryTests
 
 
 
-    private static void AssertResolvedGroupsClaimNoCaseTool(AgentPreset reportAuthorPreset)
+
+
+
+    /// <summary>
+    ///     The Report Writer preset resolves tool groups that claim no case lifecycle tool.
+    /// </summary>
+    [TestMethod]
+    public void ReportWriterPreset_ResolvedGroups_ClaimNoCaseTool()
     {
-        AgentPresetDefinition reportAuthor = AgentPresetDefinition.FromName(reportAuthorPreset);
-        IReadOnlyList<AgentToolGroup> resolvedGroups = AgentToolGroupCatalog.Resolve(reportAuthor.ToolGroups);
-
-        Assert.IsTrue(resolvedGroups.Count > 0, $"The '{reportAuthorPreset}' preset resolved no tool group; the boundary test needs at least one bound group to be meaningful.");
-
-        foreach (string caseToolName in CaseToolNames)
-        {
-            AgentToolGroup? claimingGroup = resolvedGroups.FirstOrDefault(group => group.Claims(caseToolName));
-
-            Assert.IsNull(claimingGroup, $"The '{reportAuthorPreset}' preset must not claim the case tool '{caseToolName}', but the resolved group '{claimingGroup?.Name}' claims it.");
-        }
+        AssertResolvedGroupsClaimNoCaseTool(AgentPreset.ReportWriterAgent);
     }
 }

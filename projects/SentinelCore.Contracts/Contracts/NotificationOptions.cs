@@ -2,6 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         NotificationOptions.cs
 // Author: Kyle L. Crowder
+// Build Num:  121706
 
 
 

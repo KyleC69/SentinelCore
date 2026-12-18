@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         DiagnosticsOptions.cs
 // Author: Kyle L. Crowder
-// Build Num:  121418
+// Build Num:  121706
 
 
 

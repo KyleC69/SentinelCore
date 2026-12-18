@@ -2,7 +2,7 @@
 // Project:   SentinelCore.CaseFlowEngine
 // File:         RemediationEntityExtensions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121706
 
 
 
@@ -27,15 +27,15 @@ public static class RemediationEntityExtensions
     {
         return new()
         {
-            Id = dto.Id,
-            CaseId = dto.CaseID,
-            AgentVerified = false,
-            Summary = dto.Summary,
-            Command = dto.Command,
-            Confidence = dto.Confidence,
-            Impact = dto.Impact,
-            CaseEntity = null,
-            Notes = dto.Notes
+                Id = dto.Id,
+                CaseId = dto.CaseID,
+                AgentVerified = false,
+                Summary = dto.Summary,
+                Command = dto.Command,
+                Confidence = dto.Confidence,
+                Impact = dto.Impact,
+                CaseEntity = null,
+                Notes = dto.Notes
         };
     }
 }

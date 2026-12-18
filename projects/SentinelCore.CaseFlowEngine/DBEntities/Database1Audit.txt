@@ -7,7 +7,6 @@ FakeDbSet.cs
 Data\Entities\ArtifactEntity.cs
 Data\Entities\CaseEntity.cs
 Data\Entities\EvidenceEntity.cs
-Data\Entities\InvestigationObjective.cs
 Data\Entities\PatternMemoryEntity.cs
 Data\Entities\RemediationEntity.cs
 Data\Entities\SignalEntity.cs
@@ -16,7 +15,6 @@ Data\Entities\SignalWhitelistHitEntity.cs
 Data\Config\ArtifactEntityConfiguration.cs
 Data\Config\CaseEntityConfiguration.cs
 Data\Config\EvidenceEntityConfiguration.cs
-Data\Config\InvestigationObjectiveConfiguration.cs
 Data\Config\PatternMemoryEntityConfiguration.cs
 Data\Config\RemediationEntityConfiguration.cs
 Data\Config\SignalEntityConfiguration.cs

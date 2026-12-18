@@ -1,16 +1,25 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Safety
 // File:         SafetyServiceExtensions.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using SentinelCore.Contracts.Abstractions;
-using SentinelCore.Contracts.Contracts;
-using SentinelCore.Contracts.Safety;
 using SentinelCore.Safety.Rules;
 
+
+
+
 namespace SentinelCore.Safety.DependencyInjection;
+
+
+
+
 
 /// <summary>
 ///     Extension methods for registering the SentinelCore safety engine and its default rules.
@@ -41,6 +50,13 @@ public static class SafetyServiceExtensions
 
         return services;
     }
+
+
+
+
+
+
+
 
     private static void RegisterDefaultRules(IServiceCollection services, SafetyEngineOptions settings)
     {

@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         SubWorkflowExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121701
+// Build Num:  121706
 
 
 
@@ -179,7 +179,6 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
 
         try
         {
-
             await using StreamingRun run = await InProcessExecution.RunStreamingAsync(workflow, inbound, cancellationToken: runCts.Token).ConfigureAwait(false);
 
             // The Magentic orchestrator disables its automatic turn token, so the team stays idle until one arrives.
@@ -189,17 +188,27 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
                 return null;
             }
 
-
             await foreach (WorkflowEvent evt in run.WatchStreamAsync(false, runCts.Token).ConfigureAwait(false))
             {
-                _eventProcessor.CaptureFinal = true;
-                _eventProcessor.Render(evt);
+                // Participant payloads derive from WorkflowOutputEvent, so they are classified before it.
+                if (evt is AgentResponseUpdateEvent or AgentResponseEvent)
+                {
+                    continue;
+                }
 
-            }
+                if (evt is WorkflowOutputEvent output)
+                {
+                    // Intermediate-tagged payloads are progress, never the team's final answer.
+                    if (!output.HasTag(OutputTag.Intermediate) && output.Is<List<ChatMessage>>(out List<ChatMessage>? messages))
+                    {
+                        report = ExtractReportText(messages) ?? report;
+                    }
 
-            if (_eventProcessor.FinalReport is not null)
-            {
-                Debug.Print(_eventProcessor.FinalReport);
+                    continue;
+                }
+
+                // Errors, warnings, and pending-input pauses keep the parent run's severity and formatting rules.
+                eventProcessor.ProcessEvent(evt);
             }
         }
         catch (OperationCanceledException) when (runCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

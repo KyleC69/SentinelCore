@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Orchestrations
 // File:         DirectAnswerExecutor.cs
 // Author: Kyle L. Crowder
-// Build Num:  121412
+// Build Num:  121706
 
 
 
@@ -25,9 +25,9 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 public sealed partial class DirectAnswerExecutor(AIAgent agent, AgentSession session, ISystemReporter reporter, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("DirectAnswer")
 {
     private readonly AIAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
+    private readonly IOptionsMonitor<OrchestrationOptions> _orchestration = orchestration ?? throw new ArgumentNullException(nameof(orchestration));
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
     private readonly AgentSession _session = session ?? throw new ArgumentNullException(nameof(session));
-    private readonly IOptionsMonitor<OrchestrationOptions> _orchestration = orchestration ?? throw new ArgumentNullException(nameof(orchestration));
 
 
 

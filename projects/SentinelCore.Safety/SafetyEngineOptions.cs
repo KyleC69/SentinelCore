@@ -1,8 +1,16 @@
 // Solution: SentinelCore
 // Project:   SentinelCore.Safety
 // File:         SafetyEngineOptions.cs
+// Author: Kyle L. Crowder
+// Build Num:  121706
+
+
 
 namespace SentinelCore.Safety;
+
+
+
+
 
 /// <summary>
 ///     Runtime options for the inbound safety rule engine. This is the only safety options type:

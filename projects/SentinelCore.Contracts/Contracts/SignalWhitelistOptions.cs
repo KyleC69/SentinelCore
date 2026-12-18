@@ -2,7 +2,7 @@
 // Project:   SentinelCore.Contracts
 // File:         SignalWhitelistOptions.cs
 // Author: Kyle L. Crowder
-// Build Num:  120221
+// Build Num:  121706
 
 
 
@@ -28,24 +28,6 @@ namespace SentinelCore.Contracts.Contracts;
 /// </remarks>
 public sealed class SignalWhitelistOptions
 {
-
-
-
-    /// <summary>
-    ///     Gets or sets the endpoint of the Ollama instance that hosts the embedding model.
-    /// </summary>
-    public string EmbeddingEndpoint { get; set; } = "http://127.0.0.1:11434";
-
-
-
-    /// <summary>
-    ///     Gets or sets the identifier of the embedding model used to vectorise signals.
-    /// </summary>
-    /// <remarks>
-    ///     Vectors produced by different models are not comparable. Entries stored with a different model
-    ///     identifier are ignored during matching and reported as a miss.
-    /// </remarks>
-    public string EmbeddingModelId { get; set; } = "nomic-embed-text";
 
     /// <summary>
     ///     Gets or sets a value indicating whether the whitelist gate suppresses matching signals.

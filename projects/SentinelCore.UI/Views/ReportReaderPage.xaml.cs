@@ -2,12 +2,11 @@
 // Project:   SentinelCore.UI
 // File:         ReportReaderPage.xaml.cs
 // Author: Kyle L. Crowder
-// Build Num:  121526
+// Build Num:  121707
 
 
 
 using SentinelCore.UI.ViewModels;
-
 
 
 
