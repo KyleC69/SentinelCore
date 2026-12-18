@@ -33,16 +33,14 @@ public sealed record AgentPresetDefinition
 
     /// <summary>
     ///     Gets the unique, stable identifier for the agent. Suitable for lookup
-    ///     and event routing. Must be globally unique. Each role preset has these set but can be overridden
+    ///     and event routing. Must be globally unique.
     /// </summary>
-    public required string AgentId { get; set; }
+    public required string AgentId { get; init; }
 
     /// <summary>
-    ///     Gets the unique agent name identifier. This must match the name used
+    ///     Gets the unique agent name identifier.
     /// </summary>
-    public required string AgentName { get; set; }
-
-    public AIContextProvider? ChatProvider { get; init; }
+    public required string AgentName { get; init; }
 
     /// <summary>
     ///     The innermost core system instructions are always applied, these must not be overridden ever.
@@ -55,11 +53,11 @@ public sealed record AgentPresetDefinition
     ///     Without these the agent is more likely to hallucinate, may stall, and may make decisions that are inconsistent with
     ///     the platform's intended use.
     /// </summary>
-    public string? DefaultSystemInstructions { get; set; }
+    public string? DefaultSystemInstructions { get; init; }
 
 
 
-    public required string Description { get; set; }
+    public required string Description { get; init; }
 
     /// <summary>
     ///     Gets the model profile for this agent, which defines the specific model configuration to be used.
@@ -76,7 +74,7 @@ public sealed record AgentPresetDefinition
     /// </summary>
     public string? ModelCardAlias { get; set; }
 
-    public string? RoleInstructions { get; set; }
+    public string? RoleInstructions { get; init; }
 
 
 
@@ -92,35 +90,6 @@ public sealed record AgentPresetDefinition
     /// </remarks>
     public IReadOnlyList<string> ToolGroups { get; init; } = [];
 
-    public bool UseChatHistory { get; init; }
-
-
-
-    public bool UseContextEnrichers { get; init; }
-
-    /// <summary>
-    ///     Gets whether logging middleware should be applied to this agent's chat client.
-    /// </summary>
-    public bool UseLogging { get; init; } = true;
-
-    /// <summary>
-    ///     Gets whether pattern memory injection should be enabled for this agent.
-    ///     Pattern memory is only applied to the Core agent.
-    /// </summary>
-    public bool UsePatternMemory { get; init; }
-
-    /// <summary>
-    ///     Gets whether RAG search tools should be included for this agent.
-    /// </summary>
-    public bool UseRagSearch { get; init; }
-
-
-
-
-
-
-
-
     private static AgentPresetDefinition AdversarialRole(string? name = null, string? id = null)
     {
         return new()
@@ -131,11 +100,6 @@ public sealed record AgentPresetDefinition
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch", "Knowledge"],
                 RoleInstructions = null,
                 ModelCardAlias = "AdversarialAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -167,11 +131,6 @@ public sealed record AgentPresetDefinition
                 ToolGroups = ["Utilities"],
                 RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
                 ModelCardAlias = "AggregatorAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -192,10 +151,6 @@ public sealed record AgentPresetDefinition
                 Description = "Agent responsible for classifying inputs. Primary usage is in complex workflow switching.",
                 ToolGroups = [],
                 ModelCardAlias = "ClassifierAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
                 RoleInstructions = AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -221,10 +176,6 @@ public sealed record AgentPresetDefinition
                 Description = "Core reasoning agent responsible for advanced analytical tasks and operator support.",
                 ToolGroups = ["Internal", "WebResearch", "Knowledge", "CaseWork"],
                 ModelCardAlias = "TheCore",
-                UsePatternMemory = true,
-                UseLogging = true,
-                UseRagSearch = true,
-                UseContextEnrichers = true,
                 RoleInstructions = AgentInstructionConstants.SENTINEL_CORE_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -247,11 +198,6 @@ public sealed record AgentPresetDefinition
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
                 RoleInstructions = null,
                 ModelCardAlias = "EvidenceCollectorAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = false,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -307,11 +253,6 @@ public sealed record AgentPresetDefinition
                 Description = "Manager/orchestrator agent responsible for coordinating Magentic Group Orchestration workflows.",
                 ToolGroups = [],
                 ModelCardAlias = "ManagerAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = true,
-                UseContextEnrichers = false,
-                UseChatHistory = true,
                 RoleInstructions = AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -342,11 +283,6 @@ public sealed record AgentPresetDefinition
                 Description = "Agent responsible for compiling data and generating reports from unstructured data.",
                 ToolGroups = ["WebResearch", "Knowledge"],
                 ModelCardAlias = "ReportWriterAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = false,
                 RoleInstructions = AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -369,10 +305,6 @@ public sealed record AgentPresetDefinition
                 Description = "Safety geared agent to operate within the system safties.",
                 ToolGroups = ["Hardening", "Identity", "Configuration", "Utilities"],
                 ModelCardAlias = "SafetyAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
                 RoleInstructions = AgentInstructionConstants.SAFETY_AGENT_INSTRUCTIONS,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
@@ -398,11 +330,7 @@ public sealed record AgentPresetDefinition
                 Description = "Utility agent responsible for performing auxiliary tasks and supporting core workflow operations.",
                 ToolGroups = ["Execution", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
                 ModelCardAlias = "UtilityAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
                 RoleInstructions = AgentInstructionConstants.UTILITY_AGENT_INSTRUCTIONS,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }
@@ -424,11 +352,6 @@ public sealed record AgentPresetDefinition
                 ToolGroups = ["Execution", "Knowledge", "Persistence", "Forensics", "MemoryInspection", "Identity", "NetworkAccess", "Cryptography", "Hardening", "Configuration", "Hardware", "Utilities", "WebResearch"],
                 RoleInstructions = null,
                 ModelCardAlias = "GenericWorkerAgent",
-                UseLogging = true,
-                UsePatternMemory = false,
-                UseRagSearch = false,
-                UseContextEnrichers = false,
-                UseChatHistory = false,
                 DefaultSystemInstructions = AgentInstructionConstants.CURRENT_PLATFORM_DOMAIN_S
         };
     }

@@ -148,6 +148,10 @@ public static class SentinelCoreServiceExtensions
         services.AddSingleton<IChatClientFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
         services.AddSingleton<IEmbeddingGeneratorFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
         services.AddSingleton<ISentinelCoreEvents, SentinelCoreEvents>();
+        // The local tool catalog defers materialization until first use: the spawn-agent tool is
+        // itself one of the registered local tools and it consumes the agent factory, so the factory
+        // must be constructible before its tools are.
+        services.AddSingleton<ILocalToolCatalog>(sp => new LocalToolCatalog(() => sp.GetServices<AITool>()));
         services.AddSingleton<ISentinelAgentFactory, SentinelAgentFactory>();
         // Register the model resolver used by AgentProfileBuilder
         services.AddSingleton<IModelResolver, ModelResolver>();

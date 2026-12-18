@@ -31,9 +31,9 @@ namespace SentinelCore.UI.ViewModels;
 ///     <para>
 ///         Models, Signal Whitelist entries, and MCP servers keep their own pages. This page owns the
 ///         options that had no home: orchestration budgets, notifications, safety, RAG, domain
-///         knowledge, and the whitelist component's options (Enabled, threshold, operator identity),
-///         plus a read-only view of provenance and diagnostics because those apply at host
-///         or service construction.
+///         knowledge, the whitelist component's options (Enabled, threshold, operator identity),
+///         and the diagnostics switches. Provenance stays a read-only view of provenance because
+///         it applies at service construction.
 ///     </para>
 ///     <para>
 ///         The Database and Knowledge Base area is reserved; its design is pending, so the page shows
@@ -51,7 +51,7 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
 
     [ObservableProperty] private int _classificationTimeoutMinutes = 10;
 
-    [ObservableProperty] private string _diagnosticsSummary = string.Empty;
+    [ObservableProperty] private bool _chatClientLoggingEnabled = true;
 
     [ObservableProperty] private bool _domainKnowledgeEnabled = true;
 
@@ -66,6 +66,10 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
     private readonly ILogger<SettingsViewModel> _logger;
 
     [ObservableProperty] private NotificationSeverity _minimumSeverity = NotificationSeverity.Info;
+
+    [ObservableProperty] private bool _openTelemetryLoggingEnabled = true;
+
+    [ObservableProperty] private bool _openTelemetryTracingEnabled = true;
 
     [ObservableProperty] private string _provenanceSummary = string.Empty;
 
@@ -207,7 +211,9 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             WhitelistOperatorIdentity = document.SignalWhitelist.OperatorIdentity;
             WhitelistSimilarityThreshold = document.SignalWhitelist.SimilarityThreshold;
 
-            DiagnosticsSummary = $"Chat client logging: {(document.Diagnostics.ChatClientLoggingEnabled ? "on" : "off")} · " + $"OpenTelemetry tracing: {(document.Diagnostics.OpenTelemetryTracingEnabled ? "on" : "off")} · " + $"OpenTelemetry logs: {(document.Diagnostics.OpenTelemetryLoggingEnabled ? "on" : "off")}";
+            ChatClientLoggingEnabled = document.Diagnostics.ChatClientLoggingEnabled;
+            OpenTelemetryTracingEnabled = document.Diagnostics.OpenTelemetryTracingEnabled;
+            OpenTelemetryLoggingEnabled = document.Diagnostics.OpenTelemetryLoggingEnabled;
 
             ProvenanceSummary = $"Replay cache: {document.Provenance.MaxReplayCacheSize} entries · " + $"timestamp tolerance: {document.Provenance.TimestampTolerance.TotalMinutes:0} minutes · " + $"quarantine: {document.Provenance.QuarantineDirectory}. The signing key is install material and is never shown.";
 
@@ -268,6 +274,10 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             document.SignalWhitelist.Enabled = WhitelistEnabled;
             document.SignalWhitelist.OperatorIdentity = WhitelistOperatorIdentity;
             document.SignalWhitelist.SimilarityThreshold = WhitelistSimilarityThreshold;
+
+            document.Diagnostics.ChatClientLoggingEnabled = ChatClientLoggingEnabled;
+            document.Diagnostics.OpenTelemetryTracingEnabled = OpenTelemetryTracingEnabled;
+            document.Diagnostics.OpenTelemetryLoggingEnabled = OpenTelemetryLoggingEnabled;
 
             SettingsSaveResult result = _settings.SaveDocument(document);
 

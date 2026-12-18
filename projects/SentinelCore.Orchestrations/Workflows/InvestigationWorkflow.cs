@@ -78,8 +78,8 @@ public class InvestigationWorkflow : WorkflowBase
     [Experimental("MAAI001")]
     public async Task<Workflow> BuildWorkflowAsync()
     {
-        agent = await _factory.CreateAgentAsync(AgentPreset.ClassifierAgent);
-        AIAgent caseReportWriter = await _factory.CreateAgentAsync(AgentPreset.AggregatorAgent, "CaseReportAuthor", "Aggregates the results from all workers and generates the final case report.", AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS);
+        agent = await _factory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.ClassifierAgent });
+        AIAgent caseReportWriter = await _factory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.AggregatorAgent, AgentName = "CaseReportAuthor", AgentDescription = "Aggregates the results from all workers and generates the final case report." });
 
         CaseIntakeExecutor intakeExecutor = new();
         SignalClassifierExecutor classifierExecutor = new SignalClassifierExecutor(agent, _reporter, _cfe);

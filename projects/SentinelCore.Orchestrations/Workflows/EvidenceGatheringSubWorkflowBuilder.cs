@@ -58,30 +58,21 @@ public sealed class EvidenceGatheringSubWorkflowBuilder
 
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EvidenceGatheringSubWorkflowBuilder" /> class with the
-    ///     investigation team's participants, which must already exist.
+    ///     Initializes a new instance of the <see cref="EvidenceGatheringSubWorkflowBuilder" /> class.
     /// </summary>
-    /// <param name="managerAgent">The Magentic orchestrator that coordinates the team.</param>
-    /// <param name="evidenceCollectorAgent">The agent that collects evidence for the investigation.</param>
-    /// <param name="adversarialAgent">The agent that challenges the collected evidence.</param>
-    /// <param name="researcherAgent">The agent that researches and fact-checks the investigation.</param>
-    /// <param name="finalReportWriterAgent">The agent that aggregates the team's results into the final case report.</param>
-    /// <exception cref="ArgumentNullException">Thrown when any participant is <c>null</c>.</exception>
+    /// <param name="agentFactory">The agent factory that builds the team's participants in <see cref="CreateAgentsAsync" />.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="agentFactory" /> is <c>null</c>.</exception>
     public EvidenceGatheringSubWorkflowBuilder(ISentinelAgentFactory agentFactory)
     {
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
-
-        // Fail fast with named errors instead of passing nullable participants into the team.
-
-
     }
 
     internal async Task CreateAgentsAsync()
     {
-        _managerAgent = await _agentFactory.CreateAgentAsync(AgentPreset.ManagerAgent, "ManagerCoordinator", "Coordinates the investigation team and monitors progress", AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS);
-        _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(AgentPreset.EvidenceCollectorRole, "EvidenceCollector", "Collects evidence for the investigation", AgentInstructionConstants.EVIDENCE_COLLECTOR);
-        _adversarialAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AdversarialAgent, "AdversarialAnalyst", "The challenger of the collected evidence", AgentInstructionConstants.ADVERSARIAL_AGENT);
-        _researcherAgent = await _agentFactory.CreateAgentAsync(AgentPreset.WorkerAgent, "Researcher", "Conducts research related to the investigation and fact checker.", AgentInstructionConstants.TEAM_RESEARCHER);
+        _managerAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.ManagerAgent, AgentName = "ManagerCoordinator", AgentDescription = "Coordinates the investigation team and monitors progress" });
+        _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.EvidenceCollectorRole, AgentName = "EvidenceCollector", AgentDescription = "Collects evidence for the investigation", TaskInstructions = AgentInstructionConstants.EVIDENCE_COLLECTOR });
+        _adversarialAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.AdversarialAgent, AgentName = "AdversarialAnalyst", AgentDescription = "The challenger of the collected evidence", TaskInstructions = AgentInstructionConstants.ADVERSARIAL_AGENT });
+        _researcherAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.WorkerAgent, AgentName = "Researcher", AgentDescription = "Conducts research related to the investigation and fact checker.", TaskInstructions = AgentInstructionConstants.TEAM_RESEARCHER });
 
     }
 

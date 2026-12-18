@@ -403,18 +403,19 @@ public sealed class TheCoreWorkflow : WorkflowBase, IOrchestration
 
         // ── Build main workflow agents ─────────────────────────────────────────────────────────
         // Long term context enriched with extended knowledge and memory is the Core agent's persistent session.
-        _theCoreAgent = await _agentFactory.CreateAgentAsync(AgentPreset.CoreAgent, token);
+        _theCoreAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.CoreAgent }, token);
 
         _theCoreSession = await _theCoreAgent.CreateSessionAsync(token);
 
         // ── Build MAG sub-workflow agents ─────────────────────────────────────────────────────
-
-        _classifierAgent = await _agentFactory.CreateAgentAsync(AgentPreset.ClassifierAgent, "SignalClassifier", "Classifies the signal and produces an investigation objective", AgentInstructionConstants.SENTINELCORE_OBJECTIVE_GEN);
-        _managerAgent = await _agentFactory.CreateAgentAsync(AgentPreset.ManagerAgent, "ManagerCoordinator", "Coordinates the investigation team and monitors progress", AgentInstructionConstants.MAG_MANAGER_INSTRUCTIONS);
-        _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(AgentPreset.EvidenceCollectorRole, "EvidenceCollector", "Collects evidence for the investigation", AgentInstructionConstants.EVIDENCE_COLLECTOR);
-        _adversarialAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AdversarialAgent, "AdversarialAnalyst", "The challenger of the collected evidence", AgentInstructionConstants.ADVERSARIAL_AGENT);
-        _researcherAgent = await _agentFactory.CreateAgentAsync(AgentPreset.WorkerAgent, "Researcher", "Conducts research related to the investigation and fact checker.", AgentInstructionConstants.TEAM_RESEARCHER);
-        _finalReportWriterAgent = await _agentFactory.CreateAgentAsync(AgentPreset.AggregatorAgent, "CaseReportAuthor", "Aggregates the results from all workers and generates the final case report.", AgentInstructionConstants.AGGREGATOR_INSTRUCTIONS);
+        // The presets carry each role's instructions, so the requests override only the display
+        // name and description; task instructions are appended only where they add new text.
+        _classifierAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.ClassifierAgent, AgentName = "SignalClassifier", AgentDescription = "Classifies the signal and produces an investigation objective" }, token);
+        _managerAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.ManagerAgent, AgentName = "ManagerCoordinator", AgentDescription = "Coordinates the investigation team and monitors progress" }, token);
+        _evidenceCollectorAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.EvidenceCollectorRole, AgentName = "EvidenceCollector", AgentDescription = "Collects evidence for the investigation", TaskInstructions = AgentInstructionConstants.EVIDENCE_COLLECTOR }, token);
+        _adversarialAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.AdversarialAgent, AgentName = "AdversarialAnalyst", AgentDescription = "The challenger of the collected evidence", TaskInstructions = AgentInstructionConstants.ADVERSARIAL_AGENT }, token);
+        _researcherAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.WorkerAgent, AgentName = "Researcher", AgentDescription = "Conducts research related to the investigation and fact checker.", TaskInstructions = AgentInstructionConstants.TEAM_RESEARCHER }, token);
+        _finalReportWriterAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.AggregatorAgent, AgentName = "CaseReportAuthor", AgentDescription = "Aggregates the results from all workers and generates the final case report." }, token);
 
         //Participants must be verified and created before the sub-workflow is built.
         //The sub-workflow is built here, but it is not executed directly.

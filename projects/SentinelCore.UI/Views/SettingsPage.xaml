@@ -293,7 +293,27 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Read-only: diagnostics and provenance -->
+                <!-- Diagnostics: switches persisted on the runtime settings document -->
+                <Border Background="{DynamicResource ChatSurface}"
+                        BorderBrush="{DynamicResource ChatBorder}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="20"
+                        Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SubtitleText}" Margin="0" Text="Diagnostics" />
+                        <TextBlock Style="{StaticResource BodyText}" Opacity="0.7"
+                                   Text="Chat-client logging and agent tracing apply to agents built after saving. OpenTelemetry log export applies after a host restart." />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding ChatClientLoggingEnabled}"
+                                  Content="Enable chat-client logging" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding OpenTelemetryTracingEnabled}"
+                                  Content="Enable OpenTelemetry tracing on agents" />
+                        <CheckBox Margin="0,10,0,0" IsChecked="{Binding OpenTelemetryLoggingEnabled}"
+                                  Content="Enable OpenTelemetry log export (requires a restart)" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Read-only: provenance -->
                 <Border Background="{DynamicResource ChatSurface}"
                         BorderBrush="{DynamicResource ChatBorder}"
                         BorderThickness="1"
@@ -302,12 +322,10 @@
                         Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Style="{StaticResource SubtitleText}" Margin="0"
-                                   Text="Diagnostics and Provenance (read only)" />
+                                   Text="Provenance (read only)" />
                         <TextBlock Style="{StaticResource BodyText}" Opacity="0.7"
-                                   Text="These apply when the host starts, so they are shown rather than edited here." />
+                                   Text="Provenance applies at service construction, so it is shown rather than edited here." />
                         <TextBlock Margin="0,10,0,0" Style="{StaticResource BodyText}"
-                                   Text="{Binding DiagnosticsSummary}" />
-                        <TextBlock Margin="0,6,0,0" Style="{StaticResource BodyText}"
                                    Text="{Binding ProvenanceSummary}" />
                     </StackPanel>
                 </Border>

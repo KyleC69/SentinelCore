@@ -6,11 +6,6 @@
 
 
 
-using Microsoft.Extensions.Logging;
-
-
-
-
 namespace SentinelCore.Contracts.Contracts;
 
 
@@ -24,23 +19,8 @@ namespace SentinelCore.Contracts.Contracts;
 public sealed class SentinelCoreSettings
 {
 
-    /// <summary>
-    ///     Enables the trace diagnostic <see cref="IChatClient" /> logging wrapper for MAF framework in
-    ///     <c>SentinelAgentFactory</c>.
-    /// </summary>
-    public bool ChatClientLoggingEnabled { get; set; } = true;
-
-    /// <summary>
-    ///     Enables OpenTelemetry log export in the host logging pipeline.
-    /// </summary>
-    public bool OpenTelemetryLoggingEnabled { get; set; } = true;
-
-    /// <summary>
-    ///     Enables OpenTelemetry tracing on agents through <c>UseOpenTelemetry</c>.
-    /// </summary>
-    public bool OpenTelemetryTracingEnabled { get; set; } = true;
-
-
+    // The diagnostics switches live on the runtime settings document's Diagnostics section:
+    // see DiagnosticsOptions, the one authority for that fact.
 
     /// <summary>
     ///     The orchestration pattern used to coordinate agents.
@@ -83,14 +63,4 @@ public sealed class SentinelCoreSettings
     ///     Unset or unusable, the platform degrades — vector capabilities suspend, investigation continues.
     /// </summary>
     public ModelProfile? EmbeddingModel { get; set; }
-
-    /// <summary>
-    ///     Legacy flag preserved for compatibility. Maps to <see cref="ChatClientLoggingEnabled" />.
-    /// </summary>
-    public bool TraceEnabled { get; set; } = true;
-
-    /// <summary>
-    ///     Minimum log level emitted when agent tracing is enabled.
-    /// </summary>
-    public LogLevel TraceLogLevel { get; set; } = LogLevel.Trace;
 }

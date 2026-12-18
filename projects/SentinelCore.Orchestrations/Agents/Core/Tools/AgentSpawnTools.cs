@@ -8,8 +8,6 @@
 
 using System.ComponentModel;
 
-using Microsoft.Extensions.DependencyInjection;
-
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
@@ -40,16 +38,16 @@ namespace SentinelCore.Orchestrations.Agents.Core.Tools;
 ///         toolset.
 ///     </para>
 ///     <para>
-///         The agent factory is resolved lazily from the service provider inside the tool method to avoid a
-///         construction cycle: the factory depends on the registered <see cref="AITool" /> instances, one of which
-///         is this tool.
+///         The agent factory is injected directly: the factory materializes the local tool catalog
+///         (which contains this very tool) on first use rather than at construction, so the tool
+///         and the factory can be resolved without a construction cycle.
 ///     </para>
 /// </remarks>
 public sealed class AgentSpawnTools
 {
-    private readonly ISystemReporter _reporter;
+    private readonly ISentinelAgentFactory _agentFactory;
 
-    private readonly IServiceProvider _services;
+    private readonly ISystemReporter _reporter;
 
     /// <summary>
     ///     Instructions appended to the spawned agent's preset instructions that scope it to its one-shot task.
@@ -66,11 +64,12 @@ public sealed class AgentSpawnTools
     /// <summary>
     ///     Initializes a new instance of the <see cref="AgentSpawnTools" /> class.
     /// </summary>
-    /// <param name="services">The service provider used to resolve the agent factory lazily at invocation time.</param>
-    public AgentSpawnTools(IServiceProvider services, ISystemReporter reporter)
+    /// <param name="agentFactory">The factory the tool builds its one-shot utility agents through.</param>
+    /// <param name="reporter">The system reporter the tool reports through.</param>
+    public AgentSpawnTools(ISentinelAgentFactory agentFactory, ISystemReporter reporter)
     {
-        _reporter = reporter;
-        _services = services;
+        _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
+        _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
     }
 
 
@@ -112,10 +111,9 @@ public sealed class AgentSpawnTools
         try
         {
             _reporter.ReportDebug("Spawning utility agent");
-            ISentinelAgentFactory factory = _services.GetRequiredService<ISentinelAgentFactory>();
             string agentName = $"UtilityAgent-{Guid.NewGuid().ToString("N")[..8]}";
 
-            AIAgent worker = await factory.CreateAgentAsync(AgentPreset.UtilityAgent, agentName, "Transient utility agent spawned for a single ad-hoc task; not retained after the task completes.", CurationInstructions, AgentToolSelection.FromGroups(groups)).ConfigureAwait(false);
+            AIAgent worker = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.UtilityAgent, AgentName = agentName, AgentDescription = "Transient utility agent spawned for a single ad-hoc task; not retained after the task completes.", TaskInstructions = CurationInstructions, ToolSelection = AgentToolSelection.FromGroups(groups) }, cancellationToken).ConfigureAwait(false);
             _reporter.ReportDebug("Beginning task for TheCore...");
             AgentResponse response = await worker.RunAsync(task, cancellationToken: cancellationToken).ConfigureAwait(false);
 

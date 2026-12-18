@@ -192,7 +192,7 @@ public sealed partial class SafetyExecutor(ISafetyRuleEngine engine, SafetyEngin
     {
         try
         {
-            AIAgent reviewAgent = await _agentFactory.CreateAgentAsync(AgentPreset.SafetyAgent, cancellationToken).ConfigureAwait(false);
+            AIAgent reviewAgent = await _agentFactory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.SafetyAgent }, cancellationToken).ConfigureAwait(false);
 
             List<ChatMessage> reviewPrompt = BuildReviewPrompt(message, result);
             AgentResponse reviewResponse = await reviewAgent.RunAsync(reviewPrompt, null, null, cancellationToken).WaitAsync(_orchestration.CurrentValue.AgentCallTimeout, cancellationToken).ConfigureAwait(false);

@@ -49,11 +49,8 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 | --- | --- |
 | [Case Flow Engine](CaseFlowEngineComponent-Design.md) | Case lifecycle ownership, state transitions, persistence, and evidence ownership |
 | [Safety Engine](SafetyEngineComponent-Design.md) | Why the platform screens inbound input, and what it refuses to trade away to do it |
-| [Fan-In Inlet](FanInInlet-Design.md) | Admitting authorized automated systems without becoming a second pipeline — design only |
 | [Operator Attention](OperatorAttention-Design.md) | Making a case that needs a human reach that human, accountably — design only |
-| [Retry and Freeze](RetryAndFreeze-Design.md) | Retrying a cleared signal without losing the evidence it replaced — design only |
 | [MCP Server Registry](McpServerRegistryComponent-Design.md) | MCP definitions, transports, lifecycle, and persistence ownership |
-| [Runtime Settings](RuntimeSettings-Design.md) | One authority for runtime options, organized around the facilities that own each surface — design only |
 
 ## Protocol
 
@@ -62,9 +59,7 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 | [Safety Engine](SafetyEngine-Protocol.md) | Screening, verdict, routing, failure, and recording invariants |
 | [Case Flow Engine](CaseFlowEngine-Protocol.md) | Ownership, transition, integrity, persistence, and UI invariants |
 | [MCP Server Registry](McpServerRegistry-Protocol.md) | Separation, lifecycle, failure, persistence, and agent-binding invariants |
-| [Fan-In Inlet](FanInInlet-Protocol.md) | Admission, pipeline, authority, capacity, and operational invariants — design only |
 | [Operator Attention](OperatorAttention-Protocol.md) | Urgency, acknowledgement, snooze, discovery, and presentation invariants — design only |
-| [Retry and Freeze](RetryAndFreeze-Protocol.md) | Re-entry, lifecycle, preservation, record, and dispatch invariants — design only |
 
 ## Reference
 
@@ -92,9 +87,7 @@ Architecture decision records live in `docs/ADR/`, numbered `NNNN-title.md`, and
 
 | Record | Status | Decision |
 | --- | --- | --- |
-| [0001](ADR/0001-explicit-executor-egress.md) | REJECTED-REVOKED | Explicit executor egress — history only |
-| [0002](ADR/0002-key-identified-provenance.md) | WITHDRAWN | Key-identified provenance — withdrawn before acceptance |
-| [0003](ADR/0003-runtime-settings-consolidation.md) | ACCEPTED | Runtime settings consolidated onto the configuration pipeline: one document, one writer, one authority |
+
 
 ## Evidence convention
 

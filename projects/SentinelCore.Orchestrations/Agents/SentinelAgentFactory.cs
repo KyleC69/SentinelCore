@@ -10,12 +10,13 @@ using System.Diagnostics.CodeAnalysis;
 
 using Microsoft.Extensions.Logging;
 
+using Microsoft.Extensions.Options;
+
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
 using SentinelCore.Orchestrations.Abstractions;
 using SentinelCore.Orchestrations.Agents.AgentPresets;
-using SentinelCore.Orchestrations.Agents.Middleware;
 
 
 
@@ -35,10 +36,11 @@ namespace SentinelCore.Orchestrations.Agents;
 ///     Provides functionality to create and configure instances of <see cref="AIAgent" />
 ///     based on the provided <see cref="AgentProfile" /> or preset name.
 ///     <para>
-///         This factory is the canonical composition boundary for the chat client,
-///         context providers, tools, and agent options. It applies optional chat-client
-///         logging and OpenTelemetry instrumentation according to <see cref="SentinelCoreSettings" />
-///         and configures pattern memory and MAF context compaction from the agent preset.
+///         This factory is the canonical composition boundary for the chat client, tools, and
+///         agent options. It applies optional chat-client logging and OpenTelemetry instrumentation
+///         according to the Diagnostics section of the runtime settings document
+///         (<see cref="DiagnosticsOptions" />), read when each agent is built, and composes tools,
+///         instructions and response format from the agent preset and the call site's request.
 ///     </para>
 ///     <para>
 ///         Instructions are composed at construction from the preset (default system + role instructions) plus
@@ -49,30 +51,17 @@ namespace SentinelCore.Orchestrations.Agents;
 public sealed class SentinelAgentFactory : ISentinelAgentFactory
 {
 
-    private bool EnableChatClientLogging = true;
-    private bool EnableOpenTelemetryTracing = false;
-    private readonly Dictionary<string, string> _builtAgents = new(StringComparer.Ordinal);
-    private readonly Lock _builtAgentsLock = new();
-    private IReadOnlyList<AITool> _builtToolCache;
+    private volatile IReadOnlyList<AITool> _builtToolCache;
     private readonly IChatClientFactory _chatClientFactory;
-    private readonly IReadOnlyList<AITool> _localTools;
+    private readonly IOptionsMonitor<DiagnosticsOptions> _diagnosticsMonitor;
+    private readonly ILocalToolCatalog _localToolCatalog;
     private readonly ILogger<SentinelAgentFactory> _logger;
     private readonly ILoggerFactory _loggerFactory;
-
-
     private readonly IModelResolver _modelResolver;
-
-    private readonly IPatternMatcher _patternMatcher;
     private readonly IMcpServerRegistry _registry;
 
 
 
-    /// <summary>
-    ///     The name prefix shared by every case lifecycle tool registered in the local tool catalog
-    ///     (<c>sc_internal_case_create</c>, <c>sc_internal_case_insert_report</c> and
-    ///     <c>sc_internal_case_insert_pattern_summaries</c>).
-    /// </summary>
-    private const string CaseToolNamePrefix = "sc_internal_";
 
 
 
@@ -86,35 +75,35 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// </summary>
     /// <param name="chatClientFactory">Factory for creating chat clients from model profiles.</param>
     /// <param name="modelResolver">Resolves the model profile for a preset's model tier.</param>
-    /// <param name="patternMatcher">The pattern matcher used by the Core agent's pattern-memory context provider.</param>
-    /// <param name="loggerFactory">The logger factory used by client-level and pattern-memory logging.</param>
+    /// <param name="loggerFactory">The logger factory used by client-level logging.</param>
     /// <param name="registry">The MCP server registry for managing MCP server instances.</param>
-    /// <param name="localTools">
+    /// <param name="localToolCatalog">
     ///     The in-process tools registered in dependency injection that agents can bind alongside
-    ///     MCP-server tools.
+    ///     MCP-server tools. The catalog is materialized on first use, so its tools never have to
+    ///     exist when the factory is constructed.
     /// </param>
-    /// <param name="settings">Runtime SentinelCore settings that control logging and telemetry switches.</param>
+    /// <param name="diagnostics">
+    ///     Runtime settings monitor for the diagnostics section: its switches are read when each
+    ///     agent is built, so a change saved on the Settings page applies to agents built afterwards.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any required dependency is <c>null</c>.</exception>
-    public SentinelAgentFactory(IChatClientFactory chatClientFactory, IModelResolver modelResolver, IPatternMatcher patternMatcher, ILoggerFactory loggerFactory, IMcpServerRegistry registry, IEnumerable<AITool> localTools, SentinelCoreSettings settings)
+    public SentinelAgentFactory(IChatClientFactory chatClientFactory, IModelResolver modelResolver, ILoggerFactory loggerFactory, IMcpServerRegistry registry, ILocalToolCatalog localToolCatalog, IOptionsMonitor<DiagnosticsOptions> diagnostics)
     {
         _chatClientFactory = chatClientFactory ?? throw new ArgumentNullException(nameof(chatClientFactory));
         _modelResolver = modelResolver ?? throw new ArgumentNullException(nameof(modelResolver));
-        _patternMatcher = patternMatcher ?? throw new ArgumentNullException(nameof(patternMatcher));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _logger = loggerFactory.CreateLogger<SentinelAgentFactory>();
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        ArgumentNullException.ThrowIfNull(localTools);
-        _localTools = [.. localTools];
+        _localToolCatalog = localToolCatalog ?? throw new ArgumentNullException(nameof(localToolCatalog));
+        _diagnosticsMonitor = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
 
-        SentinelCoreSettings runtimeSettings = settings ?? throw new ArgumentNullException(nameof(settings));
-        EnableChatClientLogging = runtimeSettings.ChatClientLoggingEnabled;
-        EnableOpenTelemetryTracing = runtimeSettings.OpenTelemetryTracingEnabled;
-
+        // MCP tools only here: the local tool catalog is materialized on first use (see the
+        // ILocalToolCatalog remarks) because the spawn-agent tool consumes this very factory.
         _builtToolCache = _registry.GetToolsFromCache();
         _registry.ToolCacheChanged += OnToolCacheChanged;
 
-        List<string> toolNames = [.. _builtToolCache.Select(tool => tool.Name), .. _localTools.Select(tool => tool.Name)];
-        _logger.LogInformation("SentinelAgentFactory initialized with {ToolCount} tool(s): {ToolNames}", toolNames.Count, string.Join(", ", toolNames));
+        List<string> toolNames = [.. _builtToolCache.Select(tool => tool.Name)];
+        _logger.LogInformation("SentinelAgentFactory initialized with {ToolCount} MCP tool(s): {ToolNames}", toolNames.Count, string.Join(", ", toolNames));
         ReportNonConformingTools(toolNames);
     }
 
@@ -126,213 +115,23 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Creates an agent from the preset's default configuration: default name, description and preset tool groups.
+    ///     Creates an agent from the construction request: the preset supplies the role, instructions
+    ///     and default tool groups, and the request's optional members override the details the call
+    ///     site controls (name, description, task instructions, tool selection, response format).
     /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role, instructions and default tool groups.</param>
+    /// <param name="request">The construction request describing the preset and the call-site overrides.</param>
     /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the preset has no usable model card (a blocking gate condition) or when a
+    ///     tool selection names an unregistered tool group.
+    /// </exception>
     [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, CancellationToken cancellationToken = default)
+    public async Task<AIAgent> CreateAgentAsync(AgentCreationRequest request, CancellationToken cancellationToken = default)
     {
-        // 2‑parameter overload forwards to the 3‑parameter overload with no task instructions.
-        return await CreateAgentAsync(presetName, (string?)null, cancellationToken).ConfigureAwait(false);
-    }
+        ArgumentNullException.ThrowIfNull(request);
 
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset's default configuration, appending task-specific instructions.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role, instructions and default tool groups.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="cancellationToken">A token to cancel the construction.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string? taskInstructions, CancellationToken cancellationToken = default)
-    {
-        // 3‑parameter overload forwards to the 4‑parameter overload with no JSON schema.
-        return await CreateAgentAsync(presetName, taskInstructions, null, cancellationToken).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset's default configuration, appending task-specific instructions and
-    ///     constraining responses to a JSON schema.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role, instructions and default tool groups.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="forJsonSchema">The JSON response format to enforce; may be <c>null</c> for free-form text.</param>
-    /// <param name="token">A token to cancel the construction.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string? taskInstructions, ChatResponseFormatJson? forJsonSchema, CancellationToken token)
-    {
-        // Resolve the preset definition from the enum
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-        // Forward to core implementation that performs all setup. The preset's default tool groups apply.
-        return await CreateAgentCoreAsync(preset, taskInstructions, null, forJsonSchema, token).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset's default configuration with an explicit name and description, appending
-    ///     task-specific instructions.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and default tool groups.</param>
-    /// <param name="agentName">The display name to give the agent instance, overriding the preset default.</param>
-    /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, string taskInstructions)
-    {
-        // Resolve the preset definition from the enum
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-        //edit the preset with the provided name and description
-        preset.AgentName = agentName;
-        preset.Description = agentDescription;
-
-
-        return await CreateAgentCoreAsync(preset, taskInstructions, null, null, CancellationToken.None).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset's default configuration with an explicit name and description.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and default tool groups.</param>
-    /// <param name="agentName">The display name to give the agent instance, overriding the preset default.</param>
-    /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription)
-    {
-        AgentPresetDefinition presetDefinition = AgentPresetDefinition.FromName(presetName);
-        presetDefinition.AgentName = agentName;
-        presetDefinition.Description = agentDescription;
-
-        return await CreateAgentCoreAsync(presetDefinition, null, null, null, CancellationToken.None).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset with an explicit tool selection overriding the preset's tool groups.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and instructions.</param>
-    /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
-    /// <param name="cancellationToken">A token to cancel the construction.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, AgentToolSelection toolSelection, CancellationToken cancellationToken = default)
-    {
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-
-        return await CreateAgentCoreAsync(preset, null, toolSelection, null, cancellationToken).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset with an explicit tool selection, appending task-specific instructions and
-    ///     optionally constraining responses to a JSON schema.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and instructions.</param>
-    /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="forJsonSchema">The JSON response format to enforce; may be <c>null</c> for free-form text.</param>
-    /// <param name="cancellationToken">A token to cancel the construction.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, AgentToolSelection toolSelection, string? taskInstructions, ChatResponseFormat? forJsonSchema = null, CancellationToken cancellationToken = default)
-    {
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-
-        return await CreateAgentCoreAsync(preset, taskInstructions, toolSelection, forJsonSchema, cancellationToken).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset with an explicit name, description and tool selection.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and instructions.</param>
-    /// <param name="agentName">The display name to give the agent instance, overriding the preset default.</param>
-    /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
-    /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, AgentToolSelection toolSelection)
-    {
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-        preset.AgentName = agentName;
-        preset.Description = agentDescription;
-
-        return await CreateAgentCoreAsync(preset, null, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Creates an agent from the preset with an explicit name, description, tool selection and task instructions.
-    /// </summary>
-    /// <param name="presetName">The preset that supplies the agent's role and instructions.</param>
-    /// <param name="agentName">The display name to give the agent instance, overriding the preset default.</param>
-    /// <param name="agentDescription">The description to give the agent instance, overriding the preset default.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="toolSelection">The toolset to bind, replacing the preset's tool groups.</param>
-    /// <returns>The constructed agent.</returns>
-    [Experimental("MAAI001")]
-    public async Task<AIAgent> CreateAgentAsync(AgentPreset presetName, string agentName, string agentDescription, string? taskInstructions, AgentToolSelection toolSelection)
-    {
-        AgentPresetDefinition preset = AgentPresetDefinition.FromName(presetName);
-        preset.AgentName = agentName;
-        preset.Description = agentDescription;
-
-        return await CreateAgentCoreAsync(preset, taskInstructions, toolSelection, null, CancellationToken.None).ConfigureAwait(false);
+        return await CreateAgentCoreAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -354,7 +153,9 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     {
         _builtToolCache = _registry.GetToolsFromCache();
 
-        List<string> catalogNames = [.. _builtToolCache.Select(tool => tool.Name), .. _localTools.Select(tool => tool.Name)];
+        IReadOnlyList<AITool> localTools = _localToolCatalog.GetLocalTools();
+
+        List<string> catalogNames = [.. _builtToolCache.Select(tool => tool.Name), .. localTools.Select(tool => tool.Name)];
         _logger.LogInformation("Tool cache refreshed: {ToolCount} tool(s) available: {ToolNames}", catalogNames.Count, string.Join(", ", catalogNames));
         ReportNonConformingTools(catalogNames);
     }
@@ -367,59 +168,20 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Adds context providers specified by the agent preset.
-    /// </summary>
-    /// <param name="preset">The preset that determines which optional context providers apply.</param>
-    /// <param name="contextProviders">The context-provider collection for the agent being constructed.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is <c>null</c>.</exception>
-    private void AddPresetContextProviders(AgentPresetDefinition preset, List<AIContextProvider?>? contextProviders)
-    {
-        ArgumentNullException.ThrowIfNull(preset);
-        contextProviders ??= [];
-
-        /*
-         TEMPORARILY DISABLED UNTIL PATTERN MEMORY IS STABLE
-
-                if (preset.UsePatternMemory)
-                {
-                    contextProviders.Add(new PatternMemoryInjector(_patternMatcher, _loggerFactory.CreateLogger<PatternMemoryInjector>()));
-                }
-
-             //   PipelineCompactionStrategy pipeline = new(new ToolResultCompactionStrategy(CompactionTriggers.TokensExceed(0x200)), new SlidingWindowCompactionStrategy(CompactionTriggers.TurnsExceed(25)), new TruncationCompactionStrategy(CompactionTriggers.TokensExceed(0x128000)));
-
-             //   contextProviders.Add(new CompactionProvider(pipeline));
-        */
-        if (preset.UseContextEnrichers)
-        {
-            // Add context enrichers here
-        }
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     Constructs the final <see cref="AIAgent" /> from the configured chat client, resolved toolset, task
-    ///     instructions and context providers.
+    ///     Constructs the final <see cref="AIAgent" /> from the configured chat client, resolved
+    ///     toolset, composed instructions and response format.
     /// </summary>
     /// <param name="preset">The preset that supplies the agent identity and default tool groups.</param>
+    /// <param name="modelProfile">The resolved model profile whose tuning parameters apply.</param>
     /// <param name="chatClient">The configured chat client that serves model requests.</param>
     /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
     /// <param name="chatResponseFormat">The JSON response format to enforce, or <c>null</c> for free-form text.</param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="contextProviders">The context providers that enrich agent invocations.</param>
+    /// <param name="instructions">The composed system instructions.</param>
     /// <returns>A fully configured <see cref="ChatClientAgent" />.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the tool selection kind is not supported.</exception>
-    private ChatClientAgent BuildChatClientAgent(AgentPresetDefinition preset, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string? taskInstructions, List<AIContextProvider?>? contextProviders = null)
+    private ChatClientAgent BuildChatClientAgent(AgentPresetDefinition preset, ModelProfile modelProfile, IChatClient chatClient, AgentToolSelection? toolSelection, ChatResponseFormat? chatResponseFormat, string instructions)
     {
         IReadOnlyList<AITool> tools = ResolveTools(preset, toolSelection);
-
-
-        string instructions = string.Concat(preset.DefaultSystemInstructions, preset.RoleInstructions, taskInstructions); //Setting instructions at system level adds strength to them making them less likely to be ignored by agent, user level chat messages are suggestions in comparison.
 
         ReasoningOptions options = new() { Effort = ReasoningEffort.Medium, Output = ReasoningOutput.Summary };
 
@@ -427,17 +189,17 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
         ChatOptions chatOptions = new()
         {
-                //is the conversationID arbitrary? Is it use internally at all?
+                // A fresh conversation id is minted per agent; the id is not carried across agents or runs.
                 ConversationId = Guid.NewGuid().ToString("N"),
                 Instructions = instructions,
-                Temperature = preset.ModelProfile?.Temperature,
-                MaxOutputTokens = preset.ModelProfile?.MaxOutputTokens ?? 45000,
-                TopP = preset.ModelProfile?.TopP ?? .10f,
-                TopK = preset.ModelProfile?.TopK ?? 30,
+                Temperature = modelProfile.Temperature,
+                MaxOutputTokens = modelProfile.MaxOutputTokens ?? 45000,
+                TopP = modelProfile.TopP,
+                TopK = modelProfile.TopK,
                 FrequencyPenalty = null,
                 PresencePenalty = null,
                 Seed = 69,
-                ModelId = preset.ModelProfile?.ModelId,
+                ModelId = modelProfile.ModelId,
                 StopSequences = null,
                 AllowMultipleToolCalls = true,
                 ToolMode = ChatToolMode.Auto,
@@ -492,6 +254,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
     /// </exception>
     private Dictionary<string, AITool> BuildToolCatalog()
     {
+        IReadOnlyList<AITool> localTools = _localToolCatalog.GetLocalTools();
         Dictionary<string, AITool> catalog = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (AITool tool in _builtToolCache)
@@ -504,7 +267,7 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
             }
         }
 
-        foreach (AITool tool in _localTools)
+        foreach (AITool tool in localTools)
         {
             if (!catalog.TryAdd(tool.Name, tool))
             {
@@ -524,73 +287,89 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Shared implementation for creating an <see cref="AIAgent" /> from a preset definition.
-    ///     Handles model resolution, chat client construction with logging, toolset resolution, and optional context
-    ///     providers.
+    ///     Shared implementation for creating an <see cref="AIAgent" /> from a construction request:
+    ///     preset resolution, name and description overrides, model resolution, chat client
+    ///     construction with logging, instruction composition, toolset resolution, and diagnostics.
     /// </summary>
-    /// <param name="preset">
-    ///     The preset definition that determines the agent's role and default configuration; name and
-    ///     description may already be overridden by the call site.
-    /// </param>
-    /// <param name="taskInstructions">Task-specific instructions appended to the preset instructions; may be <c>null</c>.</param>
-    /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
-    /// <param name="forJsonSchema">The JSON response format to enforce, or <c>null</c> for free-form text.</param>
-    /// <param name="token">A token to cancel the construction.</param>
+    /// <param name="request">The construction request describing the preset and the call-site overrides.</param>
+    /// <param name="cancellationToken">A token to cancel the construction.</param>
     /// <returns>The constructed agent.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the preset has no usable model card (a blocking gate condition) or when a
+    ///     tool selection names an unregistered tool group.
+    /// </exception>
     [Experimental("MAAI001")]
-    private async Task<AIAgent> CreateAgentCoreAsync(AgentPresetDefinition preset, string? taskInstructions, AgentToolSelection? toolSelection, ChatResponseFormat? forJsonSchema, CancellationToken token = default)
+    private async Task<AIAgent> CreateAgentCoreAsync(AgentCreationRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(preset);
+        AgentPresetDefinition preset = AgentPresetDefinition.FromName(request.Preset);
 
-        // Resolve the appropriate model profile based on the preset's tier
-        preset.ModelProfile = _modelResolver.ResolveByPreset(preset);
-
-
-
-        // Build the base chat client and wrap with logging middleware
-        IChatClient chatclient = _chatClientFactory.CreateChatClient(preset.ModelProfile);
-
-
-        // Prepare context providers when the preset requests any enrichers.
-        List<AIContextProvider?> providers = null!;
-        if (preset.UseContextEnrichers || preset.UsePatternMemory || preset.UseRagSearch)
+        // Overrides are applied as record edits; the resolved preset is never mutated in place.
+        if (request.AgentName is not null || request.AgentDescription is not null)
         {
-            providers = [];
-            AddPresetContextProviders(preset, providers);
+            preset = preset with
+            {
+                    AgentName = request.AgentName ?? preset.AgentName,
+                    Description = request.AgentDescription ?? preset.Description
+            };
         }
 
+        // Cards are decisions, not defaults: a preset without a usable card is a blocking gate
+        // condition the operator resolves on the Model Configuration page, never a hidden fallback.
+        ModelProfile modelProfile = _modelResolver.ResolveByPreset(preset)
+                ?? throw new InvalidOperationException($"The preset '{preset.AgentName}' has no usable model card. Bind a card to the binding key '{preset.ModelCardAlias ?? preset.AgentName}' on the Model Configuration page before this agent can be constructed.");
 
-        _logger.LogInformation("Creating agent '{AgentName}' with tool selection {ToolSelection}.", preset.AgentName, toolSelection?.ToString() ?? "preset default");
+        IChatClient chatClient = _chatClientFactory.CreateChatClient(modelProfile);
 
+        // System-level instructions carry more weight in the reasoning than user-level chat messages,
+        // which are suggestions in comparison.
+        string instructions = ComposeInstructions(preset.DefaultSystemInstructions, preset.RoleInstructions, request.TaskInstructions);
 
-        //Do Not loose these diagnostic opt-in switches
+        _logger.LogInformation("Creating agent '{AgentName}' with tool selection {ToolSelection}.", preset.AgentName, request.ToolSelection?.ToString() ?? "preset default");
 
-        
+        // Diagnostic opt-in switches come from the Diagnostics section of the runtime settings
+        // document and are read at each creation, so a change saved on the Settings page applies
+        // to every agent built from here on.
+        DiagnosticsOptions diagnostics = _diagnosticsMonitor.CurrentValue;
+
         AIAgent builtAgent;
-        if (EnableChatClientLogging)
+        if (diagnostics.ChatClientLoggingEnabled)
         {
             // =====  USE ONLY FOR TESTING AGENT BEHAVIOR, NOT FOR PRODUCTION LOGGING =====
-            IChatClient loggingClient = chatclient.AsBuilder().UseLogging(_loggerFactory).Build();
-            // Build and cast to the public interface type.
-            builtAgent = BuildChatClientAgent(preset, loggingClient, toolSelection, forJsonSchema, taskInstructions, providers);
+            IChatClient loggingClient = chatClient.AsBuilder().UseLogging(_loggerFactory).Build();
+            builtAgent = BuildChatClientAgent(preset, modelProfile, loggingClient, request.ToolSelection, request.ResponseFormat, instructions);
         }
         else
         {
-            // Build and cast to the public interface type.
-            builtAgent = BuildChatClientAgent(preset, chatclient, toolSelection, forJsonSchema, taskInstructions, providers);
+            builtAgent = BuildChatClientAgent(preset, modelProfile, chatClient, request.ToolSelection, request.ResponseFormat, instructions);
         }
 
-
-
-        if (EnableOpenTelemetryTracing)
+        if (diagnostics.OpenTelemetryTracingEnabled)
         {
             builtAgent = builtAgent.AsBuilder().UseOpenTelemetry().Build();
-
         }
-
 
         _logger.LogInformation("Agent '{AgentName}' created successfully.", preset.AgentName);
         return builtAgent;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Composes the agent's system instructions from the segments the preset declares and the
+    ///     task segment the call site appends. Null and whitespace segments are dropped, and the
+    ///     remaining segments are joined with an explicit newline so a segment can never merge into
+    ///     the words of the one before it.
+    /// </summary>
+    private static string ComposeInstructions(string? defaultSystemInstructions, string? roleInstructions, string? taskInstructions)
+    {
+        string[] segments = [defaultSystemInstructions, roleInstructions, taskInstructions];
+
+        return string.Join("\n", segments.Where(segment => !string.IsNullOrWhiteSpace(segment)));
     }
 
 
