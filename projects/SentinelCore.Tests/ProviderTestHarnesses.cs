@@ -93,7 +93,10 @@ public sealed class StubEmbeddingGenerator : IEmbeddingGenerator<string, Embeddi
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Runs the configured per-call hook, then produces one vector per input according to the stub's
+    ///     configured behaviour, and returns them as <see cref="GeneratedEmbeddings{Embedding{float}}" />.
+    /// </summary>
     public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
     {
         int callIndex = Interlocked.Increment(ref _calls);
@@ -112,14 +115,14 @@ public sealed class StubEmbeddingGenerator : IEmbeddingGenerator<string, Embeddi
 
 
 
-    /// <inheritdoc />
+    /// <summary>The stub exposes no optional services.</summary>
     public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
 
 
 
 
-    /// <inheritdoc />
+    /// <summary>Nothing to release; the stub owns no resources.</summary>
     public void Dispose()
     {
     }
@@ -192,7 +195,9 @@ public sealed class StubEmbeddingGeneratorFactory(IEmbeddingGenerator<string, Em
 
 
 
-    /// <inheritdoc />
+    /// <summary>Counts the build request and returns the single deterministic stub, regardless of the card.</summary>
+    /// <param name="model">The model card; not inspected by the stub.</param>
+    /// <returns>The prebuilt stub generator.</returns>
     public IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(ModelProfile model)
     {
         Interlocked.Increment(ref _builds);

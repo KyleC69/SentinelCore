@@ -74,7 +74,15 @@ public sealed class ModelResolver : IModelResolver
     {
         Throw.IfNull(options);
         _options = options.Value;
-    }    /// <inheritdoc />
+    }
+
+    /// <summary>
+    ///     Resolves the preset's card: the preset's own explicit profile wins; otherwise the card bound by
+    ///     the preset's alias — its canonical name when the alias is unset — is looked up in the settings'
+    ///     model cards. An unconfigured preset resolves <c>null</c>, the gate condition, never a fallback.
+    /// </summary>
+    /// <param name="preset">The preset whose card is resolved.</param>
+    /// <returns>The bound card, or <c>null</c> when the preset has no card.</returns>
     public ModelProfile? ResolveByPreset(AgentPresetDefinition preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
@@ -93,7 +101,11 @@ public sealed class ModelResolver : IModelResolver
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Resolves the platform's single embedding card from the settings, or <c>null</c> when none is
+    ///     configured.
+    /// </summary>
+    /// <returns>The embedding card, or <c>null</c> when the platform has no embedding card.</returns>
     public ModelProfile? ResolveEmbeddingCard()
     {
         return _options.EmbeddingModel;

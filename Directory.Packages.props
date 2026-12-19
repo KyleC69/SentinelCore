@@ -19,8 +19,7 @@
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.29.0" />
-    <!-- Held at 1.27.0: no stable release published on nuget.org (alpha builds only). -->
-    <PackageVersion Include="Microsoft.Agents.AI.Mcp" Version="1.27.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Mcp" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Workflows.Generators" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
@@ -103,7 +102,6 @@
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.15" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
-    <!-- Held at 1.0.0: not published on nuget.org. -->
-    <PackageVersion Include="ColorJsonProvider" Version="1.0.0" />
+
   </ItemGroup>
 </Project>

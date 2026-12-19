@@ -77,7 +77,13 @@ public sealed class ModelCatalogOptionsValidator
 /// </summary>
 public sealed class OrchestrationOptionsValidator : IValidateOptions<OrchestrationOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms every orchestration budget is positive; a non-positive budget would make a run or an
+    ///     agent call expire immediately.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result naming every out-of-range budget, or success.</returns>
     public ValidateOptionsResult Validate(string? name, OrchestrationOptions options)
     {
         List<string> failures = [];
@@ -119,7 +125,13 @@ public sealed class OrchestrationOptionsValidator : IValidateOptions<Orchestrati
 /// </summary>
 public sealed class RagSearchOptionsValidator : IValidateOptions<RagSearchOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms the RAG caps are positive and the relevance threshold stays within 0–1: a negative
+    ///     result count or an out-of-range threshold would silently disable or over-inject context.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result naming every invalid value, or success.</returns>
     public ValidateOptionsResult Validate(string? name, RagSearchOptions options)
     {
         List<string> failures = [];
@@ -152,7 +164,13 @@ public sealed class RagSearchOptionsValidator : IValidateOptions<RagSearchOption
 /// </summary>
 public sealed class SafetyEngineOptionsValidator : IValidateOptions<SafetyEngineOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms the warning-escalation score threshold is not negative; a negative threshold would
+    ///     escalate every scored message.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result when the threshold is negative, otherwise success.</returns>
     public ValidateOptionsResult Validate(string? name, SafetyEngineOptions options)
     {
         List<string> failures = [];
@@ -176,7 +194,13 @@ public sealed class SafetyEngineOptionsValidator : IValidateOptions<SafetyEngine
 /// </summary>
 public sealed class SentinelSecurityOptionsValidator : IValidateOptions<SentinelSecurityOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms the provenance invariants the module cannot honor silently: the replay cache retains
+    ///     at least one nonce and the timestamp tolerance is positive.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result naming every violated invariant, or success.</returns>
     public ValidateOptionsResult Validate(string? name, SentinelSecurityOptions options)
     {
         List<string> failures = [];
@@ -209,7 +233,13 @@ public sealed class SentinelSecurityOptionsValidator : IValidateOptions<Sentinel
 /// </summary>
 public sealed class DomainKnowledgeOptionsValidator : IValidateOptions<DomainKnowledgeOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms the knowledge-index caps are positive, the relevance threshold stays within 0–1, and
+    ///     the per-page keyword cap is positive.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result naming every invalid value, or success.</returns>
     public ValidateOptionsResult Validate(string? name, DomainKnowledgeOptions options)
     {
         List<string> failures = [];
@@ -242,7 +272,13 @@ public sealed class DomainKnowledgeOptionsValidator : IValidateOptions<DomainKno
 /// </summary>
 public sealed class SignalWhitelistOptionsValidator : IValidateOptions<SignalWhitelistOptions>
 {
-    /// <inheritdoc />
+    /// <summary>
+    ///     Confirms the whitelist similarity threshold stays within 0–1, the range a cosine score can
+    ///     produce.
+    /// </summary>
+    /// <param name="name">The options name being validated; not further inspected.</param>
+    /// <param name="options">The candidate options section.</param>
+    /// <returns>A failure result when the threshold is out of range, otherwise success.</returns>
     public ValidateOptionsResult Validate(string? name, SignalWhitelistOptions options)
     {
         List<string> failures = [];

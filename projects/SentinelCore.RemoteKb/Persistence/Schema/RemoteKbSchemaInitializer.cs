@@ -82,7 +82,13 @@ public sealed class RemoteKbSchemaInitializer : IRemoteKbSchemaInitializer
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Runs every embedded, idempotent remote-knowledge script in the catalog, in order, inside one
+    ///     transaction: the commit lands only after all batches have applied, so a failure rolls the
+    ///     whole run back and no partially applied shape is left behind.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the run.</param>
+    /// <returns>A task that completes when the schema is known to be current.</returns>
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
         await using SentinelRAGDBContext context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);

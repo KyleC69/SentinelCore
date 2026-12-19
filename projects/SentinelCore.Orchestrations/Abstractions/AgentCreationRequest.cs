@@ -57,8 +57,8 @@ public sealed record AgentCreationRequest
     public string? TaskInstructions { get; init; }
 
     /// <summary>
-    ///     Gets the toolset to bind in place of the preset's tool groups, or <c>null</c> to bind the
-    ///     preset's default groups.
+    ///     An array of tool groups that override the preset's default tool groups, or <c>null</c> to keep the
+    ///     preset's default tool groups.
     /// </summary>
     public AgentToolSelection? ToolSelection { get; init; }
 

@@ -21,7 +21,7 @@ The final catalog is built when an agent is constructed, not when a server defin
 
 ## Tool groups
 
-Tool groups are derived from names, not a per-tool allowlist. Every conforming group name owns a unique prefix:
+Tool groups are defined in this document. Tool names must conform to the prefixes assigned to those group names. This allows the tooling component to expand and change requiring no changes to the agent code. The prefix is a structural requirement for group ownership and is enforced by the agent factory. If a tool name falls outside of the defined expected prefix they will be ignored and logged as an error. The prefix is defined as:
 
 ```text
 sc_<lowercase-group-name>_
@@ -83,7 +83,7 @@ A call-site selection replaces a preset's default groups; it does not add to the
 | Utility | Utility | Utilities |
 | Aggregator | Utility | Internal, Utilities |
 
-`SentinelAgentFactory` enforces that a Manager is never built with tools, regardless of overrides.
+
 
 ## Tool cache refresh
 
@@ -115,17 +115,5 @@ New destructive/remediating capabilities require a separate human-approval desig
 
 For an MCP tool:
 
-1. choose the owning `sc_<group>_` prefix;
-2. expose it from a registered MCP server;
-3. ensure list-tools returns it;
-4. confirm the required agents include that group;
-5. verify startup manifest and timeout behavior.
-
-For a local tool:
-
-1. implement a concrete boundary service;
-2. register a real `AIFunction` via `AIFunctionFactory.Create`;
-3. give it a unique conforming name;
-4. add it to the desired preset groups;
-5. avoid registering metadata-only `AITool` stubs that cannot be invoked.
+Tools are dynamically discovered at startup from the MCP Server.
 

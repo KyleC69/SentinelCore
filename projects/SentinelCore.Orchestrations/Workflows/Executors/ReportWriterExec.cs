@@ -27,19 +27,15 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 
 
 /// <summary>
-///     Parent-graph report author. Consumes the investigation objective carrying the evidence team's assembled
-///     findings and runs the case report writer agent over them to compose the final case report.
+///     This executor is a workaround for a problem with the Magentic workflow engine: If you attempt to use WithOutputFrom() to a
+///     Magentic orchestration, the workflow loses both output channels. The behavior has been witnessed first hand and verified by Windows Copilot.
+///     Copilot has decompiled source and traced the call stack and found that the WithOutputFrom() method is not implemented correctly. A true workaround has not been found.
+///
+///     This is only a workaround in the sense that I am still having the report writer create the final report. I am finding it necessary to use the transcript of the orchestration to build the for the final report.
+/// Intermediate output is not yet fully implemented in 
+///     to allow the report writer to reason over all the transcript and not the clinical report produced by the manager. The instruction set in use is very sensitive and is not an option to change the instruction set. The workaround is to create a new executor that wraps the Magentic orchestration and returns the output from the Magentic orchestration.
+///     The transcript of the orchestration is difficult to extract and is requiring manual intervention.. The workaround is to extract and reassemble from raw events.
 /// </summary>
-/// <remarks>
-///     The report writer owns no case surfaces: it composes the report from the team's output only, carries no
-///     case tools, and never binds a case — the case identity remains the run's shared state, read by
-///     <see cref="PersistReport" />. The authored report is placed on the objective's
-///     <see cref="InvestigationObjective.CaseReport" /> and travels to <see cref="PersistReport" /> on the dispatched
-///     message: the typed base sends the returned value, so a report written only to a deserialized copy would be
-///     discarded before persistence could see it. When authoring cannot proceed, the inbound message is returned
-///     unchanged - the team's findings - so a case still reaches persistence and, except where its step yields the
-///     explanation itself, never ends without either a stored report or an explanation.
-/// </remarks>
 /// <param name="caseReportWriter">The case report writer agent that composes the final case report from the team's findings.</param>
 /// <param name="reporter">The system reporter for logging and status updates.</param>
 /// <param name="orchestration">The orchestration options carrying the agent call budget.</param>
@@ -48,7 +44,7 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     <paramref name="orchestration" /> is <see langword="null" />.
 /// </exception>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class ReportWriterExecutor(AIAgent caseReportWriter, ISystemReporter reporter, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("ReportWriterExec")
+public sealed partial class ReportWriterExec(AIAgent caseReportWriter, ISystemReporter reporter, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("ReportWriterExec")
 {
     private readonly AIAgent _caseReportWriter = caseReportWriter ?? throw new ArgumentNullException(nameof(caseReportWriter));
     private readonly IOptionsMonitor<OrchestrationOptions> _orchestration = orchestration ?? throw new ArgumentNullException(nameof(orchestration));

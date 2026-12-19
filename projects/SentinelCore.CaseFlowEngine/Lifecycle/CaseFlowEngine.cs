@@ -358,6 +358,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
 
             // A new case requires only its signal. Pattern memory is produced after the case
             // concludes, so the case is inserted with PatternMemoryEntityId left null.
+            // See case status enum file for status definitions. The initial status is "Initialized" (0).
             CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Initialized, CreatedAt = DateTime.Now };
 
             // Save the parent with the child attached

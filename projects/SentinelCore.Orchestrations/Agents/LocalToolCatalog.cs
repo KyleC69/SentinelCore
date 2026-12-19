@@ -30,7 +30,11 @@ internal sealed class LocalToolCatalog(Func<IEnumerable<AITool>> source) : ILoca
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Returns the invocable <see cref="AITool" /> services registered in dependency injection,
+    ///     materialized once on first use and served from cache afterwards, in registration order.
+    /// </summary>
+    /// <returns>The local tools in registration order. Never <c>null</c>.</returns>
     public IReadOnlyList<AITool> GetLocalTools()
     {
         return _tools.Value;

@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Orchestrations
 // File:         AISystemsInitialization.cs
 // Author: Kyle L. Crowder
@@ -54,7 +54,8 @@ public sealed class AISystemsInitialization
 
 
     /// <summary>
-    ///     Ensures all registered MCP servers are started before the orchestration executes.
+    ///     Starts every registered MCP server before the orchestration initializes. A server that fails to
+    ///     start is reported and skipped; initialization proceeds either way.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>

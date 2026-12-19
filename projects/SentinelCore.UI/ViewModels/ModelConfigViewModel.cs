@@ -266,7 +266,7 @@ public sealed partial class ModelConfigViewModel : ObservableObject, INavigation
     ///     was left unset. A preset without a matching key stays gated, which is the intended outcome.
     /// </summary>
     /// <param name="card">The card being saved.</param>
-    /// <returns>The binding key, never empty — an incomplete alias falls back to the card's name.</returns>
+    /// <returns>The binding key: the alias when set, otherwise the card's name; empty when the card carries neither.</returns>
     private static string BindingKey(AgentModelCard card)
     {
         return string.IsNullOrWhiteSpace(card.Alias) ? card.AgentName ?? string.Empty : card.Alias;

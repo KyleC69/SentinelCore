@@ -54,7 +54,9 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     The model id of the last vector the card accepted, or an empty string until one has passed.
+    /// </summary>
     public string ModelId
     {
         get { lock (_lock) { return _hasHealthySignal ? _modelId : string.Empty; } }
@@ -64,7 +66,10 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Whether the card can serve vectors: true only after a vector has passed and no problem is
+    ///     recorded, so a never-exercised card is unknown rather than healthy.
+    /// </summary>
     public bool IsKnownHealthy
     {
         get { lock (_lock) { return _hasHealthySignal && _problem is null; } }
@@ -74,7 +79,7 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>The problem that currently blocks the card, or <c>null</c> when none is known.</summary>
     public string? Problem
     {
         get { lock (_lock) { return _problem; } }
@@ -84,7 +89,7 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>When the card's health last changed, as a UTC timestamp.</summary>
     public DateTime? CheckedAtUtc
     {
         get { lock (_lock) { return _checkedAtUtc; } }
@@ -96,14 +101,18 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>Raised when a report actually changes the card's state; repeats of the same state stay silent.</summary>
     public event EventHandler? Changed;
 
 
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Records a vector the platform accepts: sets the model, clears the problem, timestamps the
+    ///     change, and raises <see cref="Changed" /> once when the state actually changed.
+    /// </summary>
+    /// <param name="modelId">The identifier of the embedding model that produced the vector.</param>
     public void ReportHealthy(string modelId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
@@ -130,7 +139,11 @@ public sealed class EmbeddingCardHealthMonitor : IEmbeddingCardHealth
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Records why the card cannot serve vectors: a repeat of the same problem stays silent, and a
+    ///     new problem raises <see cref="Changed" /> exactly once.
+    /// </summary>
+    /// <param name="problem">The operator-readable problem.</param>
     public void ReportProblem(string problem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(problem);

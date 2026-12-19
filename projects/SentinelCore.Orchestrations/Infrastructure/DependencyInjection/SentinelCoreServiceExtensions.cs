@@ -224,9 +224,10 @@ public static class SentinelCoreServiceExtensions
     /// <param name="services">The <see cref="IServiceCollection" /> to which the tools will be added.</param>
     /// <returns>The updated <see cref="IServiceCollection" /> with the local agent tools registered.</returns>
     /// <remarks>
-    ///     Only invocable tools may be registered here, which means every registration must derive from
-    ///     <see cref="AIFunction" />. Plain <see cref="AITool" /> metadata stubs cannot be invoked by an agent
-    ///     and must never be exposed through this catalog.
+    ///     Only invocable tools are registered here: every registration creates its tool through
+    ///     AIFunctionFactory.Create, so each derives from <see cref="AIFunction" />. Plain
+    ///     <see cref="AITool" /> metadata stubs cannot be invoked by an agent and are not registered in
+    ///     this catalog.
     /// </remarks>
     [Experimental("MEAI001")]
     private static IServiceCollection RegisterLocalAgentTools(IServiceCollection services)

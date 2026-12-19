@@ -44,8 +44,8 @@ public sealed record AgentPresetDefinition
 
     /// <summary>
     ///     The innermost core system instructions are always applied, these must not be overridden ever.
-    ///     They are to be attached at the base chat client level and are not to be overridden by any other system
-    ///     instructions. They carry the most weight in the reasoning.
+    ///     They compose the leading segment of the agent's composed system instructions, before the role
+    ///     and task segments, so no other instruction text precedes them. They carry the most weight in the reasoning.
     ///     These are intentionally broad but targeted to ground the agent in how the platform is currently configured and what
     ///     it is expected to do.
     ///     This improves the agent's ability to reason about the platform and its capabilities, and to make decisions that are
@@ -84,9 +84,9 @@ public sealed record AgentPresetDefinition
     /// <remarks>
     ///     Group names are resolved against <see cref="Abstractions.AgentToolGroupCatalog" /> when the agent is
     ///     built. An unknown name is a preset defect and throws. The reserved alias 'All' expands to every
-    ///     registered group. An empty list is legal and binds no tools; the
-    ///     Manager relies on this because the manager must never carry tools. A call-site
-    ///     <see cref="Abstractions.AgentToolSelection" /> replaces this default entirely rather than adding to it.
+    ///     registered group. An empty list is legal and binds no tools, which is how tool-free roles such as
+    ///     the Manager are declared. A call-site <see cref="Abstractions.AgentToolSelection" />
+    ///     replaces this default entirely rather than adding to it.
     /// </remarks>
     public IReadOnlyList<string> ToolGroups { get; init; } = [];
 
@@ -117,8 +117,9 @@ public sealed record AgentPresetDefinition
     /// </summary>
     /// <remarks>
     ///     The aggregator instantiates the team's final report author in the group orchestration workflow. The report
-    ///     author composes the report from the team's output and must never carry the case lifecycle tools; case
-    ///     surfaces are owned by the Core and the Case Flow Engine.
+    ///     author composes the report from the team's output and carries no case lifecycle tools: its declared
+    ///     tool groups exclude the CaseWork group the case tools belong to; case surfaces are owned by the
+    ///     Core and the Case Flow Engine.
     /// </remarks>
     /// <returns></returns>
     private static AgentPresetDefinition AggregatorRole()
@@ -210,9 +211,17 @@ public sealed record AgentPresetDefinition
 
 
     /// <summary>
-    ///     Builds the preset definition for a catalog entry. Public because the UI configuration gate and
-    ///     the model configuration page enumerate the same catalog the runtime resolves by.
+    /// Creates an <see cref="AgentPresetDefinition"/> instance based on the specified <paramref name="presetName"/>.
     /// </summary>
+    /// <param name="presetName">
+    /// The <see cref="AgentPreset"/> value representing the type of agent preset to create.
+    /// </param>
+    /// <returns>
+    /// An <see cref="AgentPresetDefinition"/> corresponding to the specified <paramref name="presetName"/>.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the specified <paramref name="presetName"/> is not a valid <see cref="AgentPreset"/> value.
+    /// </exception>
     public static AgentPresetDefinition FromName(AgentPreset presetName)
     {
         return presetName switch
@@ -240,10 +249,22 @@ public sealed record AgentPresetDefinition
 
 
     /// <summary>
-    ///     Factory method for Manager/orchestrator agents.
-    ///     Manager agents use the manager model and logging only.
-    ///     The Manager must not have tools.
+    /// Factory method for creating a Manager/orchestrator agent preset definition.
     /// </summary>
+    /// <param name="name">
+    /// Optional name for the Manager agent. Defaults to "GroupManagerAgent" if not provided.
+    /// </param>
+    /// <param name="id">
+    /// Optional identifier for the Manager agent. Defaults to "GroupManagerAgent" if not provided.
+    /// </param>
+    /// <returns>
+    /// An instance of <see cref="AgentPresetDefinition"/> configured as a Manager/orchestrator agent.
+    /// </returns>
+    /// <remarks>
+    /// Manager agents are responsible for coordinating Magnetic Group Orchestration workflows. 
+    /// They use the manager model and logging only. The preset declares no tool groups, so an
+    /// agent built from it without a call-site tool selection binds none.
+    /// </remarks>
     public static AgentPresetDefinition ManagerRole(string? name = null, string? id = null)
     {
         return new()
@@ -266,14 +287,19 @@ public sealed record AgentPresetDefinition
 
 
     /// <summary>
-    ///     Defines the report writer role for an agent, responsible for compiling data and generating reports from
-    ///     unstructured data.
+    /// Defines the report writer role for an agent, responsible for compiling data and generating reports from
+    /// unstructured data.
     /// </summary>
+    /// <param name="name">Optional custom name for the report writer agent. Defaults to "ReportWriterAgent" if not provided.</param>
+    /// <param name="id">Optional custom identifier for the report writer agent. Defaults to "ReportWriterAgent" if not provided.</param>
+    /// <returns>
+    /// An instance of <see cref="AgentPresetDefinition"/> configured for the report writer role.
+    /// </returns>
     /// <remarks>
-    ///     The report writer composes the report from the team's output and must never carry the case lifecycle
-    ///     tools; case surfaces are owned by the Core and the Case Flow Engine.
+    /// The report writer composes the report from the team's output and carries no case lifecycle tools: its
+    /// declared tool groups (WebResearch, Knowledge) exclude the CaseWork group the case tools belong to;
+    /// case surfaces are owned by the Core and the Case Flow Engine.
     /// </remarks>
-    /// <returns></returns>
     private static AgentPresetDefinition ReportWriterRole(string? name = null, string? id = null)
     {
         return new()
@@ -318,9 +344,23 @@ public sealed record AgentPresetDefinition
 
 
     /// <summary>
-    ///     Factory method for General-purpose utility agents.
-    ///     Utility agents use the utility model and logging.
+    /// Factory method for creating a general-purpose utility agent preset definition.
     /// </summary>
+    /// <param name="name">
+    /// Optional name for the utility agent. If not provided, defaults to "UtilityAgent".
+    /// </param>
+    /// <param name="id">
+    /// Optional identifier for the utility agent. If not provided, defaults to "UtilityAgent".
+    /// </param>
+    /// <returns>
+    /// An <see cref="AgentPresetDefinition"/> instance configured for a utility agent.
+    /// </returns>
+    /// <remarks>
+    /// Utility agents are designed to perform auxiliary tasks and support core workflow operations.
+    /// They utilize the utility model and logging, and are equipped with a comprehensive set of tool groups
+    /// including execution, persistence, forensics, memory inspection, identity, network access, cryptography,
+    /// hardening, configuration, hardware, utilities, and web research.
+    /// </remarks>
     public static AgentPresetDefinition UtilityRole(string? name = null, string? id = null)
     {
         return new()

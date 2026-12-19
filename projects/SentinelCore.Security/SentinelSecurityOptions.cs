@@ -39,9 +39,8 @@ public sealed class SentinelSecurityOptions
 
     /// <summary>
     ///     Gets or sets the secure directory where quarantined messages are persisted as
-    ///     JSON files. The directory ACL grants access to the process identity only;
-    ///     processes running under different accounts should configure distinct
-    ///     directories.
+    ///     JSON files. The directory ACL grants access to the account the program runs as;
+    ///     processes running under different accounts should configure distinct directories.
     /// </summary>
     /// <remarks>
     ///     The quarantine store enforces this value at construction: it must not be

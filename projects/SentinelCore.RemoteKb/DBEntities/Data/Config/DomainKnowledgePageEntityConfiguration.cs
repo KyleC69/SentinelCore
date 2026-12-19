@@ -52,7 +52,12 @@ public sealed class DomainKnowledgePageEntityConfiguration : IEntityTypeConfigur
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Maps the knowledge page entity to the <c>dbo.DomainKnowledgePage</c> table: the clustered
+    ///     <c>DocumentId</c> key, each property's column name and type, and the three vector columns whose
+    ///     width is composed from the contract dimension constant.
+    /// </summary>
+    /// <param name="builder">The entity type builder EF supplies.</param>
     public void Configure(EntityTypeBuilder<DomainKnowledgePageEntity> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

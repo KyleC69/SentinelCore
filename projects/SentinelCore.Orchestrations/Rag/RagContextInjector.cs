@@ -21,9 +21,9 @@ namespace SentinelCore.Orchestrations.Rag;
 
 
 /// <summary>
-///     Automatically injects relevant knowledge base content into agent context when queries appear relevant.
-///     This middleware component checks if a query matches indexed content and injects top-K results
-///     as context to enhance agent reasoning.
+///     A context-provider seam for injecting knowledge-base content into agent context when a query is
+///     relevant to indexed content. Injection is not implemented yet: both provider hooks pass through
+///     unchanged until the MAF context API is finalized.
 /// </summary>
 public sealed class RagContextInjector : MessageAIContextProvider
 {

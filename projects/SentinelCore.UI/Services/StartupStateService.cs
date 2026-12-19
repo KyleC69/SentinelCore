@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.UI
 // File:         StartupStateService.cs
 // Author: Kyle L. Crowder
@@ -19,8 +19,9 @@ namespace SentinelCore.UI.Services;
 
 
 /// <summary>
-///     Runs at startup to check the state of key areas to ensure application is running at optimum settings
-///     Will also need to create a periodic version to kicked off with Sentinel Service (Hot Performance Checks)
+///     Runs at startup to log the outcome of its configured checks. The individual checks are currently
+///     placeholders that only log; they are planned to become real probes and a periodic version
+///     kicked off with Sentinel Service (Hot Performance Checks).
 /// </summary>
 internal class StartupStateService : IHostedService
 {
@@ -92,8 +93,7 @@ internal class StartupStateService : IHostedService
     ///     A <see cref="Task" /> that represents the asynchronous Stop operation.
     /// </returns>
     /// <remarks>
-    ///     This method is responsible for executing any necessary cleanup or shutdown logic to ensure
-    ///     the application stops gracefully.
+    ///     Signals shutdown; no cleanup or shutdown logic is executed here today.
     /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -158,7 +158,7 @@ internal class StartupStateService : IHostedService
 
 
     /// <summary>
-    ///     Performs a series of checks to ensure the application is in an optimal state at startup.
+    ///     Runs the placeholder checks; each one currently logs its outcome without probing anything.
     /// </summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     public async Task CheckStartupStateAsync()

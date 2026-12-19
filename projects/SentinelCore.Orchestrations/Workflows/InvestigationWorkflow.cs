@@ -10,6 +10,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using Microsoft.Extensions.Options;
 
+using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
@@ -41,6 +42,7 @@ public class InvestigationWorkflow : WorkflowBase
     private readonly ISentinelAgentFactory _factory;
     private readonly IOptionsMonitor<OrchestrationOptions> _orchestrationOptions;
     private readonly IExecutorFactory _executorFactory;
+    private readonly ICaseDataGateway _caseData;
 
 
 
@@ -49,8 +51,10 @@ public class InvestigationWorkflow : WorkflowBase
 
 
 
-    public InvestigationWorkflow(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, ISentinelAgentFactory sentinelAgentFactory, IOptionsMonitor<OrchestrationOptions> orchestrationOptions, ICaseFlowEngine caseEngine, IExecutorFactory executorFactory) : base(reporter, eventProcessor, orchestrationOptions.CurrentValue)
+    public InvestigationWorkflow(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor,ICaseDataGateway caseDataGateway, ISentinelAgentFactory sentinelAgentFactory, IOptionsMonitor<OrchestrationOptions> orchestrationOptions, ICaseFlowEngine caseEngine, IExecutorFactory executorFactory) : base(reporter, eventProcessor, orchestrationOptions.CurrentValue)
     {
+
+        _caseData =caseDataGateway;
         _reporter = reporter;
         _cfe = caseEngine;
         _factory = sentinelAgentFactory;
@@ -65,8 +69,8 @@ public class InvestigationWorkflow : WorkflowBase
 
 
 
-    public string Description { get; }
-    public string Name { get; }
+    public string Description { get; } = "Forensic Investigation Team Workflow";
+    public string Name { get; } = "ForensicInvestigationTeam";
 
 
 
@@ -80,25 +84,35 @@ public class InvestigationWorkflow : WorkflowBase
     {
         agent = await _factory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.ClassifierAgent });
         AIAgent caseReportWriter = await _factory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.AggregatorAgent, AgentName = "CaseReportAuthor", AgentDescription = "Aggregates the results from all workers and generates the final case report." });
+        AIAgent reviewerAIAgent = await _factory.CreateAgentAsync(new AgentCreationRequest { Preset = AgentPreset.UtilityAgent, AgentName = "ReviewerAgent", AgentDescription = "Reviews the case report for accuracy and completeness." });
 
         CaseIntakeExecutor intakeExecutor = new();
         SignalClassifierExecutor classifierExecutor = new SignalClassifierExecutor(agent, _reporter, _cfe);
-        var evidenceTeam = new EvidenceGatheringSubWorkflowBuilder(_factory);
         ExecutorCollection executors = _executorFactory.CreateAllExecutors();
+        ReportWriterExec writerExec = new ReportWriterExec(caseReportWriter, _reporter, _orchestrationOptions);
+        PersistReport persistReportExec = new PersistReport(_reporter,_caseData);
+        
+
+        // -------  SUB-WORKFLOW  MAGENTIC GROUP----------------
+        EvidenceGatheringSubWorkflowBuilder evidenceTeam = new EvidenceGatheringSubWorkflowBuilder(_factory);
         Workflow subWorkflow = await evidenceTeam.BuildEvidenceGatheringWorkflow().ConfigureAwait(false);
         ExecutorBinding subbinder = subWorkflow.BindAsExecutor("InvestigationSubWorkflow");
-        ReportWriterExecutor writerExec = new ReportWriterExecutor(caseReportWriter, _reporter, _orchestrationOptions);
+        QualityControl qcExec = new QualityControl(reviewerAIAgent, _cfe);
+
+
+
 
 
 
 
 
         WorkflowBuilder builder = new(intakeExecutor);
-                builder.AddEdge(intakeExecutor, classifierExecutor);
-        builder.AddEdge(classifierExecutor, subbinder);
-        builder.AddEdge(subbinder, writerExec);
-        builder.AddEdge(writerExec, executors.PersistReportExecutor);
-
+                builder.AddEdge(intakeExecutor, classifierExecutor);         // Classifier
+        builder.AddEdge(classifierExecutor, subbinder);                     // Subworkflow Magentic Group
+        builder.AddEdge(subbinder, writerExec);                             // /report writer.
+        builder.AddEdge(writerExec, persistReportExec);       // Persist Report
+        builder.AddEdge(persistReportExec,qcExec); // Quality Control
+        builder.AddEdge(qcExec,null);
         return builder.Build();
     }
 

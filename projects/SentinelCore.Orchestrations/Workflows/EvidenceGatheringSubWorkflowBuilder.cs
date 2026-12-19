@@ -112,12 +112,18 @@ public sealed class EvidenceGatheringSubWorkflowBuilder
         Throw.IfNull(_researcherAgent,nameof(_researcherAgent));
         
         //-------------------  Magentic Group workflow  -------------------
-        // No output designation is applied: designating a participant replaces the orchestration's default
-        // output sources, and the orchestrator is the executor that yields the team's final answer as a
-        // List<ChatMessage>. With a designation present the orchestrator is not an output source, so its
-        // terminal payload is dropped silently and the run completes with no report at all.
+        // No output designation is applied (verified against Microsoft.Agents.AI.Workflows 1.29.0 IL):
+        // - WithOutputFrom and WithIntermediateOutputFrom share one memoized designation map on
+        //   OrchestrationBuilderBase; ApplyOutputDesignations skips applyDefaults whenever the map is
+        //   non-null, so ANY explicit designation (intermediate included) suppresses BOTH Magentic
+        //   defaults. The orchestrator is then no longer an output source, its final List<ChatMessage>
+        //   yield is never emitted, and the run completes with no report at all.
+        // - The short-circuit is permanent: designations resolve through the participant map only, and
+        //   the manager/orchestrator binding is not addressable, so re-designating it throws
+        //   "not a participant in this Magentic workflow".
+
         Workflow workflow = new MagenticWorkflowBuilder(_managerAgent)
-                .AddParticipants(_evidenceCollectorAgent, _adversarialAgent, _researcherAgent)
+                .AddParticipants([_evidenceCollectorAgent, _adversarialAgent, _researcherAgent])
                 .WithName("ForensicsInvestigationTeamWorkflow")
                 .WithDescription(
                         "A powerful manager coordinates the investigation team and monitors the activities and progress of the evidence collector, adversarial analyst, and researcher.")

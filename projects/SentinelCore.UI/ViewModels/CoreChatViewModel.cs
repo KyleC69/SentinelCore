@@ -399,13 +399,17 @@ public sealed partial class CoreChatViewModel : ObservableObject, IDisposable, I
     /// </summary>
     /// <remarks>
     ///     This method must be executed on the UI thread to ensure proper synchronization with UI-bound properties.
+    ///     The Open tile shares its count with the Initialized intake state: the distinction between the two
+    ///     statuses is internal case tracking, and both represent cases awaiting analysis.
     /// </remarks>
     /// <param name="counts">
     ///     A read-only dictionary containing the case counts categorized by their respective <see cref="CaseStatus" />.
     /// </param>
     private void ApplyCaseCounts(IReadOnlyDictionary<CaseStatus, int> counts)
     {
-        OpenCount = counts.TryGetValue(CaseStatus.Open, out int open) ? open : 0;
+        counts.TryGetValue(CaseStatus.Open, out int open);
+        counts.TryGetValue(CaseStatus.Initialized, out int initialized);
+        OpenCount = open + initialized;
         InvestigationCount = counts.TryGetValue(CaseStatus.Investigation, out int investigation) ? investigation : 0;
         EscalatedCount = counts.TryGetValue(CaseStatus.Escalated, out int escalated) ? escalated : 0;
         AlertedCount = counts.TryGetValue(CaseStatus.Alerted, out int alerted) ? alerted : 0;

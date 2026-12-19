@@ -68,7 +68,13 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Lists the previously recorded signals the operator may whitelist, newest first, flagged with
+    ///     their current whitelist state; a delegation to the store.
+    /// </summary>
+    /// <param name="maxResults">The maximum number of candidates to return.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The candidate signals, flagged with their current whitelist state.</returns>
     public Task<IReadOnlyList<WhitelistCandidate>> GetCandidatesAsync(int maxResults = 250, CancellationToken cancellationToken = default)
     {
         return _store.GetCandidatesAsync(maxResults, cancellationToken);
@@ -81,7 +87,9 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
-    /// <inheritdoc />
+    /// <summary>Lists the operator's current whitelist entries, newest first; a delegation to the store.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The operator's whitelist entries.</returns>
     public Task<IReadOnlyList<SignalWhitelistEntry>> GetEntriesAsync(CancellationToken cancellationToken = default)
     {
         return _store.GetEntriesAsync(cancellationToken);
@@ -94,7 +102,10 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
-    /// <inheritdoc />
+    /// <summary>Removes the whitelist entry with the given record identifier and logs the removal.</summary>
+    /// <param name="signalWhitelistId">The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> to remove.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> when an entry was removed.</returns>
     public async Task<bool> RemoveAsync(int signalWhitelistId, CancellationToken cancellationToken = default)
     {
         bool removed = await _store.RemoveAsync(signalWhitelistId, cancellationToken).ConfigureAwait(false);
@@ -114,7 +125,16 @@ public sealed class WhitelistAdminService : IWhitelistAdminService
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Adds the candidate to the whitelist, embedding its text once here on the operator's behalf and
+    ///     persisting the vector with its model id. An embedding failure is logged and the entry is stored
+    ///     exact-text-only, so whitelisting never depends on the embedding model being reachable.
+    /// </summary>
+    /// <param name="candidate">The candidate signal to whitelist.</param>
+    /// <param name="notes">The operator-supplied reason the signal is benign.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The created whitelist entry.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="candidate" /> is <c>null</c>.</exception>
     public async Task<SignalWhitelistEntry> WhitelistSignalAsync(WhitelistCandidate candidate, string notes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(candidate);

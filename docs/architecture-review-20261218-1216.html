@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Architecture review for SentinelCore</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+</script>
+<style>
+  .seam { stroke-dasharray: 4 4; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+  .faded { opacity: 0.45; }
+  .modulelbl { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+<!-- ===================== HEADER ===================== -->
+<header class="space-y-3">
+  <h1 class="font-serif text-3xl font-semibold">Architecture review — SentinelCore</h1>
+  <p class="text-sm text-slate-500">18 December 2026 · scope weighted by commit history (last 30 commits, most-touched files)</p>
+  <div class="flex flex-wrap gap-4 text-xs text-slate-600 pt-1">
+	<span class="inline-flex items-center gap-2"><span class="inline-block w-4 h-3 border border-slate-400 bg-white rounded-sm"></span> module</span>
+	<span class="inline-flex items-center gap-2"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#64748b" stroke-width="1.5" class="seam"/></svg> seam</span>
+	<span class="inline-flex items-center gap-2"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#dc2626" stroke-width="2"/></svg> leakage</span>
+	<span class="inline-flex items-center gap-2"><span class="inline-block w-4 h-3 deep rounded-sm"></span> deep module</span>
+  </div>
+  <p class="text-xs text-slate-500">ADR-0001 (explicit executor egress) is <span class="font-semibold">REJECTED-REVOKED</span>; no candidate below re-proposes an egress envelope.</p>
+</header>
+
+<!-- ===================== CANDIDATES ===================== -->
+<section id="candidates" class="space-y-10">
+
+<!-- ============ CANDIDATE 1 ============ -->
+<article id="c1" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+  <div class="flex items-start justify-between gap-4">
+	<h2 class="font-serif text-xl font-semibold">1 · Make the workflow graph compose in one place</h2>
+	<div class="flex gap-2 shrink-0">
+	  <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+	  <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">in-process</span>
+	</div>
+  </div>
+  <p class="font-mono text-sm text-slate-700 leading-relaxed">
+	Orchestrations/Workflows/TheCoreWorkflow.cs:313–360 · Infrastructure/DependencyInjection/ExecutorFactory.cs:54–108 · Infrastructure/DependencyInjection/ExecutorRegistration.cs:30–38 · Workflows/Executors/*.cs
+  </p>
+
+  <div class="grid grid-cols-2 gap-4">
+	<!-- BEFORE: mermaid -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">Before — routing knowledge smeared across three lists</p>
+	  <pre class="mermaid" style="max-height:320px">
+flowchart LR
+  EX["One new executor: [SendsMessage] / [YieldsOutput] / base class"]
+  TW["TheCoreWorkflow · edges (10) + WithOutputFrom (8)"]
+  EF["ExecutorFactory · ExecutorCollection (9 members)"]
+  ER["ExecutorRegistration · DI lists 8 types"]
+  EX -->|"feeds"| TW
+  EX -->|"feeds"| EF
+  EX -->|"feeds"| ER
+  TW -.red:"must stay in sync".-> EF
+  EF -.red:"must stay in sync".-> ER
+	  </pre>
+	</div>
+	<!-- AFTER: hand-built deep box -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">After — graph composition is one deep module</p>
+	  <div class="h-[320px] flex flex-col justify-center gap-3 px-2">
+		<div class="border-2 border-slate-400 rounded-lg bg-white p-3 text-center text-sm bg-stone-50">
+		  <span class="modulelbl">New executor: one edit point</span>
+		</div>
+		<div class="flex justify-center">
+		  <svg width="60" height="30"><line x1="30" y1="0" x2="30" y2="24" stroke="#0f172a" stroke-width="2.5" marker-end="url(#ah1)"/><defs><marker id="ah1" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#0f172a"/></marker></defs></svg>
+		</div>
+		<div class="deep rounded-xl border-4 border-slate-900 p-4 text-white">
+		  <div class="modulelbl font-semibold text-white">Workflow graph composition</div>
+		  <div class="mt-2 space-y-1 text-xs">
+			<div class="faded border border-slate-600 rounded px-2 py-1">executor inventory</div>
+			<div class="faded border border-slate-600 rounded px-2 py-1">typed edges + route predicates</div>
+			<div class="faded border border-slate-600 rounded px-2 py-1">operator-output participation</div>
+			<div class="faded border border-slate-600 rounded px-2 py-1">DI registration falls out of the same seam</div>
+		  </div>
+		</div>
+		<div class="text-center text-xs text-slate-500">interface: "give me the composed The Core graph"</div>
+	  </div>
+	</div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+	<p><span class="font-semibold">Problem:</span> the workflow graph is a shallow module — its interface (what callers must know to add or change one routing step) spans three independently maintained lists plus per-executor attributes, while the graph code itself is small.</p>
+	<p><span class="font-semibold">Solution:</span> one graph-composition module owns executor inventory, edges, and output participation; adding a step is one edit at one seam, and registration becomes a consequence instead of a chore.</p>
+  </div>
+  <ul class="grid md:grid-cols-2 gap-x-8 gap-y-1 text-sm list-disc list-inside text-slate-700">
+	<li>locality: routing bugs land in one module</li>
+	<li>leverage: one seam serves every graph change</li>
+	<li>deletion test passes: the three lists vanish</li>
+	<li>routing testable at one interface</li>
+	<li>hot spot: 10 of 25 most-touched files sit here</li>
+  </ul>
+</article>
+
+<!-- ============ CANDIDATE 2 ============ -->
+<article id="c2" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+  <div class="flex items-start justify-between gap-4">
+	<h2 class="font-serif text-xl font-semibold">2 · One module translates workflow events into operator output</h2>
+	<div class="flex gap-2 shrink-0">
+	  <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+	  <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">in-process</span>
+	</div>
+  </div>
+  <p class="font-mono text-sm text-slate-700 leading-relaxed">
+	Orchestrations/Workflows/WorkflowBase.cs (ProcessResults prints to Console) · Application/OrchestrationControl.cs:77–113 · Services/WorkflowEventProcessor.cs:83–136 · Services/WorkflowEventTraceRenderer.cs:626
+  </p>
+
+  <div class="grid grid-cols-2 gap-4">
+	<!-- BEFORE: cross-section -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-2">Before — three formatting paths over one stream</p>
+	  <div class="space-y-2 pt-2">
+		<div class="h-10 border-l-4 border-red-400 bg-red-50 rounded-r flex items-center px-3 text-sm">
+		  <span>WorkflowBase · formats + prints to <span class="font-mono">Console</span></span>
+		</div>
+		<div class="h-10 border-l-4 border-slate-300 bg-white rounded-r flex items-center px-3 text-sm">
+		  <span>WorkflowEventProcessor · formats status/chat</span>
+		</div>
+		<div class="h-10 border-l-4 border-slate-300 bg-white rounded-r flex items-center px-3 text-sm">
+		  <span>WorkflowEventTraceRenderer · trace <span class="font-mono">Render</span></span>
+		</div>
+		<div class="border-t border-slate-200 pt-2 text-xs text-slate-500 text-center">every event crosses all three</div>
+	  </div>
+	</div>
+	<!-- AFTER: one thick band -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-2">After — one deep translator, consumers stay at the seam</p>
+	  <div class="space-y-2 pt-2">
+		<div class="deep rounded-lg p-4 border-4 border-slate-900 text-white">
+		  <div class="modulelbl font-semibold text-white">Event translation</div>
+		  <div class="mt-1 faded text-xs">status · chat fragments · trace · diagnostics</div>
+		</div>
+		<div class="grid grid-cols-2 gap-2 text-xs text-center">
+		  <div class="border border-slate-300 rounded p-2 bg-stone-50">Operator UI</div>
+		  <div class="border border-slate-300 rounded p-2 bg-stone-50">Trace export</div>
+		</div>
+	  </div>
+	</div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+	<p><span class="font-semibold">Problem:</span> output knowledge leaks across seams — <span class="font-mono">IWorkflowEventProcessor</span> exists, but <span class="font-mono">ProcessResults</span> still formats and prints events itself, so operator-visible behaviour lives in three modules and a dead-console path.</p>
+	<p><span class="font-semibold">Solution:</span> one module owns every operator-visible translation of a workflow event; the stream stays the seam, the parallel formatter and the console path go.</p>
+  </div>
+  <ul class="grid md:grid-cols-2 gap-x-8 gap-y-1 text-sm list-disc list-inside text-slate-700">
+	<li>locality: status/chat/trace changes in one place</li>
+	<li>delete a shallow console formatter</li>
+	<li>output behaviour verifiable at one interface</li>
+	<li>UI is hot: CoreChatViewModel, App.xaml.cs churn</li>
+  </ul>
+</article>
+
+<!-- ============ CANDIDATE 3 ============ -->
+<article id="c3" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+  <div class="flex items-start justify-between gap-4">
+	<h2 class="font-serif text-xl font-semibold">3 · Give the Operator Console a seam</h2>
+	<div class="flex gap-2 shrink-0">
+	  <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+	  <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">ports &amp; adapters</span>
+	</div>
+  </div>
+  <p class="font-mono text-sm text-slate-700 leading-relaxed">
+	UI/ViewModels/CoreChatViewModel.cs:20–171 · ViewModels/CaseDetailViewModel.cs:14–68 · ViewModels/SettingsViewModel.cs:15–127 · ViewModels/SignalWhitelistViewModel.cs:17 · Services/SentinelCoreUIServiceExtensions.cs — App.xaml.cs:26–38 is the hot composition side
+  </p>
+
+  <div class="grid grid-cols-2 gap-4">
+	<!-- BEFORE: mermaid -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">Before — ViewModels reach past every seam</p>
+	  <pre class="mermaid" style="max-height:320px">
+flowchart LR
+  VMs["Operator ViewModels"]
+  ORCH["Orchestration types"]
+  CFE["ICaseFlowEngine"]
+  SEC["Provenance service"]
+  SET["RuntimeSettingsService"]
+  EMB["Embedding health · events · reporter"]
+  VMs -->|"read past the seam"| ORCH
+  VMs -->|"case internals leak up"| CFE
+  VMs -->|"trust material in UI layer"| SEC
+  VMs -.-> SET
+  VMs -.-> EMB
+	  </pre>
+	</div>
+	<!-- AFTER: hand-built -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">After — one Operator Console module</p>
+	  <div class="h-[320px] flex flex-col justify-center gap-3 px-2">
+		<div class="grid grid-cols-4 gap-2 text-xs text-center">
+		  <div class="border-2 border-slate-400 rounded-lg bg-stone-50 p-2">Chat</div>
+		  <div class="border-2 border-slate-400 rounded-lg bg-stone-50 p-2">Case detail</div>
+		  <div class="border-2 border-slate-400 rounded-lg bg-stone-50 p-2">Settings</div>
+		  <div class="border-2 border-slate-400 rounded-lg bg-stone-50 p-2">Whitelist</div>
+		</div>
+		<div class="flex justify-center">
+		  <svg width="60" height="30"><line x1="30" y1="0" x2="30" y2="24" stroke="#0f172a" stroke-width="2.5" marker-end="url(#ah3)"/><defs><marker id="ah3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#0f172a"/></marker></defs></svg>
+		</div>
+		<div class="deep rounded-xl border-4 border-slate-900 p-4 text-white">
+		  <div class="modulelbl font-semibold text-white">Operator Console</div>
+		  <div class="text-xs mt-0.5">interface: operator use-cases returning UI-ready outcomes</div>
+		  <div class="mt-2 grid grid-cols-2 gap-1 text-xs faded">
+			<div class="border border-slate-600 rounded px-2 py-1">Signal submission</div>
+			<div class="border border-slate-600 rounded px-2 py-1">Case + attention</div>
+			<div class="border border-slate-600 rounded px-2 py-1">Settings</div>
+			<div class="border border-slate-600 rounded px-2 py-1">Whitelist</div>
+		  </div>
+		</div>
+		<div class="text-center text-xs text-slate-500">adapters: each ViewModel binds one use-case group</div>
+	  </div>
+	</div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+	<p><span class="font-semibold">Problem:</span> ViewModels learn orchestration types, <span class="font-mono">ICaseFlowEngine</span>, provenance, embedding health and events directly — the UI adapter reads past every seam, so orchestration renames and case internals reach XAML.</p>
+	<p><span class="font-semibold">Solution:</span> an Operator Console module exposes operator use-cases and returns UI-ready outcomes; ViewModels become thin adapters at that seam, and orchestration/case knowledge is absorbed into its implementation.</p>
+  </div>
+  <ul class="grid md:grid-cols-2 gap-x-8 gap-y-1 text-sm list-disc list-inside text-slate-700">
+	<li>leverage: one interface, many ViewModels</li>
+	<li>locality: orchestration churn stops reaching XAML</li>
+	<li>ViewModels testable without MAF graphs</li>
+	<li>dual adapters possible: real + in-memory for tests</li>
+  </ul>
+</article>
+
+<!-- ============ CANDIDATE 4 ============ -->
+<article id="c4" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+  <div class="flex items-start justify-between gap-4">
+	<h2 class="font-serif text-xl font-semibold">4 · Advance a Case by intent, with one status writer</h2>
+	<div class="flex gap-2 shrink-0">
+	  <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+	  <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">in-process</span>
+	</div>
+  </div>
+  <p class="font-mono text-sm text-slate-700 leading-relaxed">
+	CaseFlowEngine/Lifecycle/CaseFlowEngine.cs:34–198 · Lifecycle/ICaseFlowEngine.cs · Persistence/CaseEntityExtensions.cs:67 · Persistence/SignalMappingExtensions.cs:37–55 · graph executors calling <span class="font-mono">AdvanceCaseAsync</span>
+  </p>
+
+  <div class="grid grid-cols-2 gap-4">
+	<!-- BEFORE: hand-built scatter of writers -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-2">Before — status writes escape the engine</p>
+	  <div class="h-[280px] relative">
+		<div class="absolute inset-x-4 top-20 bottom-6 deep rounded-xl border-4 border-slate-900 p-3 text-white">
+		  <div class="modulelbl font-semibold text-white">Case Flow Engine</div>
+		  <div class="faded text-xs mt-1">transition table · 11 statuses · persistence</div>
+		</div>
+		<div class="absolute left-0 top-2 w-44 border-2 border-red-400 bg-red-50 rounded-lg p-2 text-xs">
+		  Signal mapper sets initial status + <span class="font-mono">CaseId</span>
+		</div>
+		<div class="absolute right-0 top-2 w-44 border-2 border-red-400 bg-red-50 rounded-lg p-2 text-xs">
+		  Entity extension assigns status
+		</div>
+		<div class="absolute left-6 bottom-2 w-60 border-2 border-red-400 bg-red-50 rounded-lg p-2 text-xs">
+		  Callers pick any target status via <span class="font-mono">AdvanceCaseAsync(caseId, status)</span>
+		</div>
+		<svg class="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+		  <line x1="22%" y1="18%" x2="40%" y2="42%" stroke="#dc2626" stroke-width="2" class="seam"/>
+		  <line x1="78%" y1="18%" x2="60%" y2="42%" stroke="#dc2626" stroke-width="2" class="seam"/>
+		  <line x1="35%" y1="88%" x2="42%" y2="58%" stroke="#dc2626" stroke-width="2" class="seam"/>
+		</svg>
+	  </div>
+	</div>
+	<!-- AFTER: intent interface -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-2">After — the engine stays the only writer</p>
+	  <div class="h-[280px] flex flex-col justify-center gap-2 px-2">
+		<div class="border border-slate-300 rounded-lg p-3 bg-stone-50 text-xs">
+		  <div class="modulelbl text-slate-500">interface (all a caller knows)</div>
+		  <div class="font-mono mt-1 text-[13px]">OpenCase(signal) · Escalate(caseId) · AwaitOperatorInput(caseId) · Block(caseId, reason) · Complete(caseId) · Cancel(caseId)</div>
+		</div>
+		<div class="flex justify-center">
+		  <svg width="60" height="26"><line x1="30" y1="0" x2="30" y2="20" stroke="#0f172a" stroke-width="2.5"/></svg>
+		</div>
+		<div class="deep rounded-xl border-4 border-slate-900 p-3 text-white">
+		  <div class="modulelbl font-semibold text-white">Case Flow Engine</div>
+		  <div class="faded text-xs mt-1">transition table · validation · persistence · initial status · signal mapping</div>
+		</div>
+		<div class="text-center text-xs text-slate-500">verbs speak Case Status vocabulary; arbitrary targets cannot be written</div>
+	  </div>
+	</div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+	<p><span class="font-semibold">Problem:</span> the Case Flow Engine is already deep, but its claim to single ownership leaks — initial status is written by mappers and entity extensions, and callers still choose any target status, so the interface asks callers to know the lifecycle.</p>
+	<p><span class="font-semibold">Solution:</span> intent-based transitions named after Case Status vocabulary, with initialization routed through the engine; every status write concentrates behind one interface.</p>
+  </div>
+  <ul class="grid md:grid-cols-2 gap-x-8 gap-y-1 text-sm list-disc list-inside text-slate-700">
+	<li>locality: illegal transitions concentrate in the engine</li>
+	<li>interface shrinks from free-choice to intents</li>
+	<li>glossary verbs match the code surface</li>
+	<li>state-writer invariant provable by test</li>
+  </ul>
+</article>
+
+<!-- ============ CANDIDATE 5 ============ -->
+<article id="c5" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+  <div class="flex items-start justify-between gap-4">
+	<h2 class="font-serif text-xl font-semibold">5 · Fail-closed trust behind one entry-policy module</h2>
+	<div class="flex gap-2 shrink-0">
+	  <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+	  <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">ports &amp; adapters</span>
+	</div>
+  </div>
+  <p class="font-mono text-sm text-slate-700 leading-relaxed">
+	Security/SentinelSecurityService.cs:131–243 · Security/ISentinelSecurityService.cs · Security/Quarantine/IQuarantineStore.cs · Orchestrations/Workflows/Executors/ProvenanceGateExecutor.cs:57–78 · SecurityGate.cs:68–78 · SentinelCore.Tests (no coverage of these seams)
+  </p>
+
+  <div class="grid grid-cols-2 gap-4">
+	<!-- BEFORE: mermaid -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">Before — quarantine is a per-entry-path obligation</p>
+	  <pre class="mermaid" style="max-height:320px">
+flowchart TB
+  MSG["Inbound Message"] --> PGE["ProvenanceGateExecutor"]
+  MSG --> SG["SecurityGate"]
+  PGE -->|"Validate"| SEC["SentinelSecurityService"]
+  SG -->|"VerifyIntegrity"| SEC
+  PGE -.->|"caller must remember"| QN["Quarantine"]
+  SG -.->|"caller must remember"| QN
+  PGE -->|"if forgotten: red hole"| G["graph continues — trust leak"]
+	  </pre>
+	</div>
+	<!-- AFTER: mermaid -->
+	<div class="rounded-lg border border-slate-200 p-3 bg-white">
+	  <p class="modulelbl text-slate-500 mb-1">After — the policy is the module</p>
+	  <pre class="mermaid" style="max-height:320px">
+flowchart TB
+  MSG["Inbound Message"] --> EP["Entry policy · deep"]
+  PGE["ProvenanceGateExecutor"] -->|"adapter"| EP
+  SG["SecurityGate re-check"] -->|"adapter"| EP
+  EP -->|"validate outcomes"| SEC["SentinelSecurityService"]
+  EP -->|"invalid ⇒ quarantine, always"| QN["Quarantine"]
+  EP -->|"valid only"| G["graph"]
+	  </pre>
+	</div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+	<p><span class="font-semibold">Problem:</span> Provenance validation is cohesive, but the fail-closed stance — invalid means Quarantine, never continue — is a caller-side obligation repeated at every entry path, and nothing in the test suite demonstrates it.</p>
+	<p><span class="font-semibold">Solution:</span> an entry-policy module consumes validation outcomes and owns quarantine; the existing gates become thin adapters at that one seam, exercised by good/bad/replayed Message tests through the interface.</p>
+  </div>
+  <ul class="grid md:grid-cols-2 gap-x-8 gap-y-1 text-sm list-disc list-inside text-slate-700">
+	<li>fail-closed enforced in one module</li>
+	<li>locality: trust bugs have one address</li>
+	<li>quarantine reachable by test, not belief</li>
+	<li>replay + tampering cases become natural tests</li>
+	<li>gaps stay gaps: new entry paths cannot forget</li>
+  </ul>
+</article>
+
+</section>
+
+<!-- ===================== SOUND MODULES ===================== -->
+<section class="rounded-xl border border-slate-200 bg-stone-100 p-5">
+  <h3 class="font-serif text-lg font-semibold mb-2">Working as designed — leave these deep</h3>
+  <ul class="text-sm text-slate-700 space-y-1 list-disc list-inside">
+	<li><span class="font-semibold">SentinelAgentFactory</span> — deep: callers ask by Preset; model profiles, instruction composition and tool wiring are absorbed. Deleting it would push all of that onto callers.</li>
+	<li><span class="font-semibold">Safety Rule engine</span> — real <span class="font-mono">ISafetyRule</span> seam with central fail-closed aggregation. One adapter exists so far; tests would make the seam real rather than hypothetical.</li>
+	<li><span class="font-semibold">SubWorkflowExecutor</span> — substantive boundary, not a pass-through: owns the nested Case-bound Investigation Team run and event projection.</li>
+	<li><span class="font-mono">PatternCheckExecutor</span> / <span class="font-mono">PersistReport</span> pass-throughs are documented known gaps, not new friction.</li>
+  </ul>
+</section>
+
+<!-- ===================== TOP RECOMMENDATION ===================== -->
+<section id="top-recommendation" class="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-6 space-y-2">
+  <h3 class="font-serif text-xl font-semibold text-emerald-900">Top recommendation · Candidate 1 — Make the workflow graph compose in one place</h3>
+  <p class="text-sm text-emerald-950">The hot spot is unambiguous: 10 of the 25 most-changed files in the last 150 commits are workflow, executor, factory, and registration code, and recent commits show routing defects (double dispatch, prose routed as work) already being fought at multiple seams. Deepening the graph-composition module concentrates routing knowledge into one interface, passes the deletion test cleanly — the three parallel lists are pure pass-through inventory — and every later change to the The Core graph, plus the Interface tests that follow, gets easier from the same seam. <a href="#c1" class="underline font-semibold">Go to candidate 1</a></p>
+</section>
+
+<header class="pt-2 pb-6 text-xs text-slate-400">Report generated by the improve-codebase-architecture command. Files at absolute repo paths under F:\Solutions\SentinelCore\SentinelCore. Nothing written to the repository.</header>
+
+</main>
+</body>
+</html>

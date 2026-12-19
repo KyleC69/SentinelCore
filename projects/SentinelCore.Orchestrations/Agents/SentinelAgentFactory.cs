@@ -564,20 +564,27 @@ public sealed class SentinelAgentFactory : ISentinelAgentFactory
 
 
     /// <summary>
-    ///     Resolves the tools that are bound to an agent for the supplied preset and selection.
+    /// Resolves the tools associated with an agent based on the provided preset and tool selection.
     /// </summary>
-    /// <param name="preset">The preset whose default tool groups apply when no selection is supplied.</param>
-    /// <param name="toolSelection">The call-site tool selection, or <c>null</c> to bind the preset's default tool groups.</param>
-    /// <returns>The tools to bind to the agent. Never <c>null</c>; possibly empty.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the selection kind is not supported.</exception>
+    /// <param name="preset">
+    /// The <see cref="AgentPresetDefinition"/> that defines the default tool groups to apply when no specific selection is provided.
+    /// </param>
+    /// <param name="toolSelection">
+    /// The <see cref="AgentToolSelection"/> specifying the tools to bind to the agent, or <c>null</c> to use the default tool groups from the preset.
+    /// </param>
+    /// <returns>
+    /// A read-only list of <see cref="AITool"/> representing the tools to bind to the agent. 
+    /// The returned list is never <c>null</c>, though it may be empty.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the kind of tool selection specified in <paramref name="toolSelection"/> is not supported.
+    /// </exception>
     private IReadOnlyList<AITool> ResolveTools(AgentPresetDefinition preset, AgentToolSelection? toolSelection)
     {
         ArgumentNullException.ThrowIfNull(preset);
 
         if (toolSelection is null)
         {
-            // No selection passed: the preset decides the toolset. An empty group list binds nothing silently,
-            // which is how tool-free roles such as the Manager are expressed.
             IReadOnlyList<string> presetGroups = preset.ToolGroups;
 
             return presetGroups.Count == 0 ? [] : ResolveGroupTools(presetGroups);

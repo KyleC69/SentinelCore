@@ -27,8 +27,8 @@ namespace SentinelCore.Security.Quarantine;
 ///     File-backed quarantine store. Every quarantined message is written as a JSON
 ///     record into the secure quarantine directory configured via
 ///     <see cref="SentinelSecurityOptions.QuarantineDirectory" />. The directory is
-///     locked with a Windows ACL that grants access only to the process identity —
-///     no other user or process can read or modify quarantined content.
+///     locked with a Windows ACL that grants access only to the account the program
+///     runs as, so accounts other than that one cannot read or modify quarantined content.
 /// </summary>
 /// <remarks>
 ///     Nothing is retained in memory beyond the write itself; records are read back
@@ -52,7 +52,7 @@ public sealed class SecureQuarantineStore : IQuarantineStore
 
     /// <summary>
     ///     Initializes the store, creating the quarantine directory if needed and
-    ///     restricting it to the process identity.
+    ///     restricting it to the account the program runs as.
     /// </summary>
     /// <param name="logger">The logger used to record quarantine events.</param>
     /// <param name="options">Optional configuration; defaults are used when <c>null</c>.</param>
@@ -195,9 +195,8 @@ public sealed class SecureQuarantineStore : IQuarantineStore
 
 
     /// <summary>
-    ///     Locks the quarantine directory down to the process identity: inheritance is
-    ///     disabled, inherited rules are removed, and a single FullControl rule is
-    ///     granted to the account the program runs as.
+    ///     Locks the quarantine directory down to the account the program runs as: inheritance is
+    ///     disabled, inherited rules are removed, and a single FullControl rule is granted to that account.
     /// </summary>
     private static void RestrictToProgramIdentity(string directory)
     {

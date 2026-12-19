@@ -73,7 +73,11 @@ public sealed class DomainKnowledgeStore : IDomainKnowledgeStore
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Counts the pages currently indexed in the knowledge table.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The total row count.</returns>
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
         await using SentinelRAGDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -88,7 +92,13 @@ public sealed class DomainKnowledgeStore : IDomainKnowledgeStore
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Deletes the page at the given retrieval URL. A blank or whitespace URL asks for nothing and
+    ///     deletes nothing.
+    /// </summary>
+    /// <param name="pageUrl">The absolute page URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true" /> when a row was deleted; otherwise <see langword="false" />.</returns>
     public async Task<bool> DeleteByUrlAsync(string pageUrl, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(pageUrl))
@@ -115,7 +125,13 @@ public sealed class DomainKnowledgeStore : IDomainKnowledgeStore
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Retrieves the stored page at the given retrieval URL — the index lookup, not a document fetch:
+    ///     the store holds identity, timestamps and vectors, never the page body.
+    /// </summary>
+    /// <param name="pageUrl">The absolute page URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The stored page, or <see langword="null" /> when no row carries that URL.</returns>
     public async Task<DomainKnowledgePage?> GetByUrlAsync(string pageUrl, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(pageUrl))
@@ -137,7 +153,19 @@ public sealed class DomainKnowledgeStore : IDomainKnowledgeStore
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Ranks stored pages by cosine similarity to the query embedding, reading each page's three
+    ///     vectors in a projection and scoring the page by its best vector. Only pages with a positive
+    ///     score are returned, ordered by score descending and then by URL.
+    /// </summary>
+    /// <param name="embedding">The query embedding vector.</param>
+    /// <param name="maxResults">The maximum number of results to return; non-positive returns none.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Matching pages ordered by relevance descending, then by URL for a stable order.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="embedding" /> is not <see cref="DomainKnowledgeVector.Dimensions" />
+    ///     components long.
+    /// </exception>
     public async Task<IReadOnlyList<DomainKnowledgeMatch>> SearchAsync(float[] embedding, int maxResults = 5, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(embedding);
@@ -205,7 +233,19 @@ public sealed class DomainKnowledgeStore : IDomainKnowledgeStore
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Inserts or updates the page keyed by its retrieval URL, so re-ingesting the same page is
+    ///     idempotent: an existing row's values are overwritten in place and its identity is kept. Every
+    ///     supplied vector is dimension-checked before it reaches SQL Server.
+    /// </summary>
+    /// <param name="page">The page to write; its <see cref="DomainKnowledgePage.DocumentId" /> is ignored on insert.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The stored page with its assigned <see cref="DomainKnowledgePage.DocumentId" />.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the page carries no URL or any supplied embedding is present but not
+    ///     <see cref="DomainKnowledgeVector.Dimensions" /> components long.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page" /> is <see langword="null" />.</exception>
     public async Task<DomainKnowledgePage> UpsertAsync(DomainKnowledgePage page, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);

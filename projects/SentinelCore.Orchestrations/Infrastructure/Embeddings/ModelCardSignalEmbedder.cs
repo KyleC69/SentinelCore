@@ -76,7 +76,10 @@ public sealed class ModelCardSignalEmbedder : ISignalEmbedder
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     The identifier of the embedding model producing the current vectors, or an empty string while
+    ///     no generator exists.
+    /// </summary>
     public string ModelId
     {
         get { lock (_generatorLock) { return _generator is null ? string.Empty : _activeModelId; } }
@@ -86,7 +89,14 @@ public sealed class ModelCardSignalEmbedder : ISignalEmbedder
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Produces the vector for the signal text through the platform's embedding card. Returns
+    ///     <c>null</c>, with the reason recorded on the card health, when there is no usable card, the
+    ///     vector is empty or the wrong width, or the provider fails; caller cancellation propagates.
+    /// </summary>
+    /// <param name="signalText">The signal text exactly as received from its source.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The embedding vector, or <c>null</c> when no vector could be produced.</returns>
     public async Task<float[]?> TryEmbedAsync(string signalText, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(signalText))

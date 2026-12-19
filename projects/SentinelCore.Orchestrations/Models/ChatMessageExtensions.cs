@@ -346,7 +346,9 @@ public static class ChatMessageExtensions
     /// </summary>
     /// <param name="message">The message to stamp. Must not be <see langword="null" />.</param>
     /// <param name="source">
-    ///     A source from the fixed <see cref="SentinelSources" /> registry. The source pair cannot be supplied ad hoc.
+    ///     A source intended to come from the fixed <see cref="SentinelSources" /> registry. This extension stamps
+    ///     the pair it is given; the security module verifies the pair against the registry when the stamp is
+    ///     signed and validated.
     /// </param>
     /// <returns>The same message instance, now stamped.</returns>
     /// <remarks>

@@ -40,8 +40,8 @@ namespace SentinelCore.Orchestrations.Workflows;
 ///     Represents the core workflow of the SentinelCore application, serving as the procedural heart of the system.
 ///     This workflow is designed to handle complex scenarios through a structured, multi-agent and non-agent approach.
 ///     It begins with a set of safeties, classifies incoming signals, and routes them to the appropriate executor
-///     based on the classification result. The workflow ensures efficient management of tasks such as investigation,
-///     direct answers, safety concerns, and escalation to human operators.
+///     based on the classification result. Executors for investigation, direct answers, safety review, and
+///     escalation to human operators are selected by that classification.
 /// </summary>
 /// <remarks>
 ///     TheCoreWorkflow integrates various components such as system reporters, case flow engines, agent factories,

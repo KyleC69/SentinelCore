@@ -6,8 +6,9 @@
 
 
 
-using System.Diagnostics;
+using System.Text;
 
+using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
 using Microsoft.Extensions.Options;
 
 using Newtonsoft.Json;
@@ -32,10 +33,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [YieldsOutput(typeof(InvestigationObjective))]
 public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISystemReporter reporter, IWorkflowEventProcessor eventProcessor, IOptionsMonitor<OrchestrationOptions> orchestration) : Executor<ChatMessage, ChatMessage>("SubWorkflowExecutor", declareCrossRunShareable: true)
 {
-
-
-
-    private WorkflowEventTraceRenderer _eventProcessor = new();
 
 
 
@@ -66,7 +63,6 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
         if (ReferenceEquals(objective, null))
         {
             reporter.ReportError("Investigation objective is null.");
-            reporter.StatusUpdate("Investigation objective is null.");
             return null!;
         }
 
@@ -79,7 +75,6 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
         if (finalReport is not null && objectivemsg is not null)
         {
             objectivemsg.CaseReport = finalReport;
-            Debug.WriteLine(finalReport);
 
             // The typed base dispatches the returned message, so the report has to be written onto it. Text is
             // read-only, so the content list is replaced; every other member (role, author, id, provenance
@@ -134,8 +129,8 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
     ///         The sub-run is driven directly instead of through a workflow-hosting agent: the Magentic orchestrator
     ///         yields the team's final answer exactly once, at termination, as a terminal
     ///         <see cref="List{ChatMessage}" /> output, and that payload is what a hosting agent's merged response
-    ///         does not carry. Participant turns are <see cref="AgentResponseUpdateEvent" /> chunks - progress the
-    ///         manager already sees - so they are skipped rather than collected.
+    ///         does not carry. <see cref="ProcessOutgoingEvents" /> reassembles the team's transcript from the
+    ///         sub-run's outgoing events afterward, in emission order, and extracts the terminal report.
     ///     </para>
     ///     <para>
     ///         The run is bounded by <see cref="OrchestrationOptions.SubWorkflowTimeout" /> so a stalled team fails as
@@ -174,46 +169,30 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
 
         using CancellationTokenSource runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         runCts.CancelAfter(budget);
-
+        string? transcript = null;
+        string? responses = null;
         string? report = null;
-
         try
         {
-            await using StreamingRun run = await InProcessExecution.RunStreamingAsync(workflow, inbound, cancellationToken: runCts.Token).ConfigureAwait(false);
+            await using Run run = await InProcessExecution.RunAsync(workflow, inbound, cancellationToken: runCts.Token).ConfigureAwait(false);
 
-            // The Magentic orchestrator disables its automatic turn token, so the team stays idle until one arrives.
-            if (!await run.TrySendMessageAsync(new TurnToken(true)).ConfigureAwait(false))
-            {
-                reporter.ReportError("The evidence-gathering team rejected the turn token, so the sub-workflow never started.");
-                return null;
-            }
-
-            await foreach (WorkflowEvent evt in run.WatchStreamAsync(false, runCts.Token).ConfigureAwait(false))
-            {
-                // Participant payloads derive from WorkflowOutputEvent, so they are classified before it.
-                if (evt is AgentResponseUpdateEvent or AgentResponseEvent)
-                {
-                    continue;
-                }
-
-                if (evt is WorkflowOutputEvent output)
-                {
-                    // Intermediate-tagged payloads are progress, never the team's final answer.
-                    if (!output.HasTag(OutputTag.Intermediate) && output.Is<List<ChatMessage>>(out List<ChatMessage>? messages))
-                    {
-                        report = ExtractReportText(messages) ?? report;
-                    }
-
-                    continue;
-                }
-
-                // Errors, warnings, and pending-input pauses keep the parent run's severity and formatting rules.
-                eventProcessor.ProcessEvent(evt);
-            }
+            (transcript, responses, report) = ProcessOutgoingEvents(run.OutgoingEvents);
         }
         catch (OperationCanceledException) when (runCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"The evidence-gathering team did not finish within its {budget.TotalMinutes:0.#}-minute sub-workflow budget and was cancelled.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(responses))
+        {
+            // The gathered responses are the material a narrative final report is authored from; publish them
+            // on the visible channel. The full transcript with coordination context stays on the debug channel.
+            reporter.ReportInfo(responses);
+        }
+
+        if (!string.IsNullOrWhiteSpace(transcript))
+        {
+            reporter.ReportDebug(transcript);
         }
 
         if (report is null)
@@ -222,5 +201,301 @@ public sealed partial class SubWorkflowExecutor(Workflow? evidenceGather, ISyste
         }
 
         return report;
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Reassembles the sub-run's outgoing events, in emission order, into the ordered transcript of the
+    ///     investigation team's group operations, gathers the participants' responses on their own as
+    ///     report-authoring material, and extracts the team's terminal report.
+    /// </summary>
+    /// <param name="outgoingEvents">The events the sub-run emitted, in emission order.</param>
+    /// <returns>
+    ///     The transcript formatted for model ingestion; the participants' gathered responses as plain
+    ///     speaker-labelled text (or <see langword="null" /> when the team said nothing); and the terminal
+    ///     report text, or <see langword="null" /> when the team yielded none.
+    /// </returns>
+    /// <remarks>
+    ///     <para>
+    ///         Event coverage is verified against Microsoft.Agents.AI.Workflows 1.29.0, the pinned version here.
+    ///         The Magentic builder binds every participant host without setting <c>EmitAgentResponseEvents</c>
+    ///         (default <see langword="false" />), so <see cref="AgentResponseEvent" /> never fires on this run;
+    ///         the per-turn signal is the <see cref="AgentResponseUpdateEvent" /> chunk sequence (a non-streaming
+    ///         run of a chat-protocol workflow seeds the first turn with <c>TurnToken(true)</c>, and the Magentic
+    ///         orchestrator forwards a turn token per participant turn). Both agent event types derive from
+    ///         <see cref="WorkflowOutputEvent" /> in 1.29.0, so they are routed ahead of it in the switch.
+    ///     </para>
+    ///     <para>
+    ///         The manager's operations are recorded from <see cref="MagenticPlanCreatedEvent" />,
+    ///         <see cref="MagenticReplannedEvent" />, and per-round <see cref="MagenticProgressLedgerUpdatedEvent" />;
+    ///         the terminal report is the untagged <see cref="WorkflowOutputEvent" /> carrying the orchestrator's
+    ///         single-element <see cref="List{ChatMessage}" /> output. Turn segments are captured in emission
+    ///         order; regrouping by executor would lose the chronology the transcript exists to keep.
+    ///     </para>
+    ///     <para>
+    ///         Failure, warning, pending-input, and halt-marker events keep the parent run's severity rules
+    ///         through <see cref="IWorkflowEventProcessor.ProcessEvent" /> and are marked inside the transcript,
+    ///         because they explain interrupted or restarted group operations. Super-step, executor lifecycle,
+    ///         and workflow-start events carry no team content and are excluded.
+    ///     </para>
+    ///     <para>
+    ///         The responses digest mirrors only the participants' turns - no manager plans, progress ledgers,
+    ///         run issues, or terminal report - so a narrative final report can be authored from the team's
+    ///         own words without coordination noise.
+    ///     </para>
+    /// </remarks>
+    private (string? Transcript, string? Responses, string? FinalReport) ProcessOutgoingEvents(IEnumerable<WorkflowEvent> outgoingEvents)
+    {
+        StringBuilder transcriptBuilder = new("# Investigation Team Transcript");
+        StringBuilder responsesBuilder = new();
+        string? report = null;
+        int turnNumber = 0;
+        int roundNumber = 0;
+        string currentStreamKey = string.Empty;
+
+        foreach (WorkflowEvent evt in outgoingEvents)
+        {
+            // MAF keeps the halt-request type internal to its assembly, so its resolved marker is routed ahead
+            // of the public type patterns by the component's single resolver.
+            if (WorkflowEventTypes.IsRequestHaltEvent(evt))
+            {
+                AppendRunIssue(transcriptBuilder, evt);
+                eventProcessor.ProcessEvent(evt);
+                continue;
+            }
+
+            switch (evt)
+            {
+                // Aggregated per-turn responses cannot happen on this run (see the remarks above). They are
+                // processed defensively so a future host configuration cannot silently drop a completed turn.
+                case AgentResponseEvent responseEvent:
+                    if (!string.IsNullOrWhiteSpace(responseEvent.Response.Text))
+                    {
+                        string responseSpeaker = !string.IsNullOrWhiteSpace(responseEvent.Response.AgentId) ? responseEvent.Response.AgentId : responseEvent.ExecutorId;
+                        responsesBuilder.AppendLine().AppendLine($"{responseSpeaker}:").Append(responseEvent.Response.Text);
+                    }
+
+                    eventProcessor.ProcessEvent(responseEvent);
+                    break;
+
+                // The running transcript: contiguous streaming chunks for one participant response stream.
+                case AgentResponseUpdateEvent updateEvent:
+                    AppendTurnSegment(transcriptBuilder, responsesBuilder, updateEvent, ref turnNumber, ref currentStreamKey);
+                    break;
+
+                case MagenticPlanCreatedEvent planCreated:
+                    AppendTranscriptSection(transcriptBuilder, "## Manager Plan", planCreated.FullTaskLedger.Text);
+                    break;
+
+                case MagenticReplannedEvent replanned:
+                    AppendTranscriptSection(transcriptBuilder, "## Manager Plan (replaced after a stall or reset)", replanned.FullTaskLedger.Text);
+                    break;
+
+                case MagenticProgressLedgerUpdatedEvent ledgerUpdated:
+                    roundNumber++;
+                    AppendProgressLedger(transcriptBuilder, ledgerUpdated.ProgressLedger, roundNumber);
+                    break;
+
+                // Failure, warning, and pending-input markers keep the parent run's severity rules and are
+                // recorded as run issues inside the transcript.
+                case WorkflowErrorEvent or WorkflowWarningEvent or ExecutorFailedEvent or RequestInfoEvent:
+                    AppendRunIssue(transcriptBuilder, evt);
+                    eventProcessor.ProcessEvent(evt);
+                    break;
+
+                case WorkflowOutputEvent output:
+                    ProcessRunOutput(transcriptBuilder, output, ref report);
+                    break;
+
+                default:
+                    // Super-step, executor lifecycle, and workflow-start events carry no team content.
+                    break;
+            }
+        }
+
+        string? transcript = transcriptBuilder.ToString().TrimEnd();
+        string? responses = responsesBuilder.Length == 0 ? null : responsesBuilder.ToString().Trim();
+        return (transcript, responses, report);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Records one workflow output in the transcript; the team's terminal message-list output also
+    ///     supplies the final report.
+    /// </summary>
+    /// <param name="transcriptBuilder">The transcript under assembly.</param>
+    /// <param name="output">The output event to record.</param>
+    /// <param name="report">The terminal report extracted from the team's message-list output.</param>
+    private static void ProcessRunOutput(StringBuilder transcriptBuilder, WorkflowOutputEvent output, ref string? report)
+    {
+        // A typed executor's auto-egress forwards its inbound message (role User) as workflow output; that is
+        // internal routing traffic, not team content.
+        if (output.Data is ChatMessage message && message.Role == ChatRole.User)
+        {
+            return;
+        }
+
+        // Intermediate payloads are progress, never the team's terminal output; the designation never reaches
+        // this run (the Magentic builder applies none), but it must stay progress-only either way.
+        if (output.HasTag(OutputTag.Intermediate))
+        {
+            return;
+        }
+
+        if (output.Data is List<ChatMessage> messages && ExtractReportText(messages) is string reportText && !string.IsNullOrWhiteSpace(reportText))
+        {
+            report ??= reportText;
+            AppendTranscriptSection(transcriptBuilder, "## Final Report", reportText);
+            return;
+        }
+
+        if (output.Data is List<ChatMessage>)
+        {
+            return;
+        }
+
+        AppendTranscriptSection(transcriptBuilder, $"## Workflow output from {output.ExecutorId}", output.Data?.ToString());
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Appends one participant streaming chunk to its contiguous turn segment, opening a speaker-tagged
+    ///     turn whenever the chunk belongs to a different participant response stream, and mirrors the turn
+    ///     into the gathered responses without the transcript's markers.
+    /// </summary>
+    /// <param name="transcriptBuilder">The transcript under assembly.</param>
+    /// <param name="responsesBuilder">The gathered participant responses under assembly.</param>
+    /// <param name="updateEvent">The chunk event to append.</param>
+    /// <param name="turnNumber">The running turn counter.</param>
+    /// <param name="currentStreamKey">The response stream of the currently open turn segment.</param>
+    private static void AppendTurnSegment(StringBuilder transcriptBuilder, StringBuilder responsesBuilder, AgentResponseUpdateEvent updateEvent, ref int turnNumber, ref string currentStreamKey)
+    {
+        AgentResponseUpdate update = updateEvent.Update;
+        if (string.IsNullOrWhiteSpace(update.Text))
+        {
+            return;
+        }
+
+        string streamId = !string.IsNullOrWhiteSpace(update.ResponseId) ? update.ResponseId
+            : !string.IsNullOrWhiteSpace(update.MessageId) ? update.MessageId
+            : updateEvent.ExecutorId;
+        string streamKey = $"{updateEvent.ExecutorId}:{streamId}";
+
+        if (!string.Equals(streamKey, currentStreamKey, StringComparison.Ordinal))
+        {
+            // Same speaker chain as the parent's event processor: the agent author name, then agent id, then
+            // the hosting executor id.
+            string speaker = !string.IsNullOrWhiteSpace(update.AuthorName) ? update.AuthorName
+                : !string.IsNullOrWhiteSpace(update.AgentId) ? update.AgentId
+                : updateEvent.ExecutorId;
+
+            currentStreamKey = streamKey;
+            turnNumber++;
+            transcriptBuilder.AppendLine().AppendLine($"### Turn {turnNumber} - [{speaker}]").AppendLine();
+            responsesBuilder.AppendLine().AppendLine($"{speaker}:");
+        }
+
+        transcriptBuilder.Append(update.Text);
+        responsesBuilder.Append(update.Text);
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Appends one manager coordination round: the state the manager recorded in its progress ledger
+    ///     before dispatching the next participant.
+    /// </summary>
+    /// <param name="transcriptBuilder">The transcript under assembly.</param>
+    /// <param name="progressLedger">The ledger state carried by the round's event.</param>
+    /// <param name="roundNumber">The one-based number of the coordination round.</param>
+    private static void AppendProgressLedger(StringBuilder transcriptBuilder, MagenticProgressLedger progressLedger, int roundNumber)
+    {
+        StringBuilder roundBuilder = new();
+        roundBuilder.AppendLine($"- Request satisfied: {progressLedger.IsRequestSatisfied}; progress being made: {progressLedger.IsProgressBeingMade}; in loop: {progressLedger.IsInLoop}");
+        roundBuilder.AppendLine($"- Next speaker: {progressLedger.NextSpeaker}");
+        if (!string.IsNullOrWhiteSpace(progressLedger.InstructionOrQuestion))
+        {
+            roundBuilder.AppendLine($"- Instruction or question: {progressLedger.InstructionOrQuestion}");
+        }
+
+        AppendTranscriptSection(transcriptBuilder, $"### Round {roundNumber} - Manager Progress Ledger", roundBuilder.ToString().TrimEnd());
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Appends a compact run-issue marker so an interrupted or restarted group operation stays visible in
+    ///     the transcript.
+    /// </summary>
+    /// <param name="transcriptBuilder">The transcript under assembly.</param>
+    /// <param name="evt">The failure, warning, pending-input, or halt-marker event.</param>
+    private static void AppendRunIssue(StringBuilder transcriptBuilder, WorkflowEvent evt)
+    {
+        string detail = evt switch
+        {
+            SubworkflowErrorEvent subworkflowError => $"sub-workflow {subworkflowError.SubworkflowId}: {subworkflowError.Exception?.Message ?? "(no exception details)"}",
+            SubworkflowWarningEvent subworkflowWarning => $"sub-workflow {subworkflowWarning.SubWorkflowId}: {subworkflowWarning.Data}",
+            WorkflowErrorEvent errorEvent => errorEvent.Exception?.Message ?? "(no exception details)",
+            ExecutorFailedEvent failedEvent => $"executor {failedEvent.ExecutorId}: {failedEvent.Data?.Message ?? "(no error details)"}",
+            WorkflowWarningEvent warningEvent => warningEvent.Data?.ToString() ?? "(no warning details)",
+            RequestInfoEvent requestInfoEvent => $"pending external request {requestInfoEvent.Request.RequestId} (data: {requestInfoEvent.Request.Data})",
+            _ => evt.ToString()
+        };
+
+        StringBuilder issueBuilder = new();
+        issueBuilder.AppendLine($"- {evt.GetType().Name}: {detail}");
+
+        AppendTranscriptSection(transcriptBuilder, "### Run Issue", issueBuilder.ToString().TrimEnd());
+    }
+
+
+
+
+
+
+
+
+    /// <summary>
+    ///     Appends one titled transcript section when its text is not blank.
+    /// </summary>
+    /// <param name="transcriptBuilder">The transcript under assembly.</param>
+    /// <param name="sectionHeading">The full heading line, including its marker characters.</param>
+    /// <param name="sectionText">The section body, or the section's fallback text.</param>
+    private static void AppendTranscriptSection(StringBuilder transcriptBuilder, string sectionHeading, string? sectionText)
+    {
+        if (string.IsNullOrWhiteSpace(sectionText))
+        {
+            return;
+        }
+
+        transcriptBuilder.AppendLine().AppendLine(sectionHeading).AppendLine().AppendLine(sectionText).AppendLine();
     }
 }

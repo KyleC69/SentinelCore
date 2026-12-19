@@ -36,7 +36,9 @@ public sealed class LogViewerLoggerProvider : ILoggerProvider
 
 
 
-    /// <inheritdoc />
+    /// <summary>Creates or reuses the viewer's logger for a category; one instance per category.</summary>
+    /// <param name="categoryName">The logger's category name.</param>
+    /// <returns>The logger for the category.</returns>
     public ILogger CreateLogger(string categoryName)
     {
         return _loggers.GetOrAdd(categoryName, name => new(name));
@@ -49,7 +51,7 @@ public sealed class LogViewerLoggerProvider : ILoggerProvider
 
 
 
-    /// <inheritdoc />
+    /// <summary>Clears the cached loggers; the provider holds no unmanaged resources.</summary>
     public void Dispose()
     {
         _loggers.Clear();
@@ -97,7 +99,7 @@ public sealed class LogViewerLoggerProvider : ILoggerProvider
 
 
 
-        /// <inheritdoc />
+        /// <summary>Scopes are not supported; every scope request returns <c>null</c>.</summary>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
 
@@ -107,7 +109,7 @@ public sealed class LogViewerLoggerProvider : ILoggerProvider
 
 
 
-        /// <inheritdoc />
+        /// <summary>Every level except <see cref="LogLevel.None" /> is enabled.</summary>
         public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
 
@@ -117,7 +119,10 @@ public sealed class LogViewerLoggerProvider : ILoggerProvider
 
 
 
-        /// <inheritdoc />
+        /// <summary>
+        ///     Renders the record as raw markdown — timestamp, category, level, message, and the exception
+        ///     in a fenced block — and passes it unmutated to the viewer.
+        /// </summary>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel))

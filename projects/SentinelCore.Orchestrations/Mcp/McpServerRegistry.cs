@@ -82,7 +82,9 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Disposes the registry synchronously: runs the shared dispose path and suppresses finalization.
+    /// </summary>
     public void Dispose()
     {
         Dispose(disposing: true);
@@ -96,7 +98,10 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Disposes the registry asynchronously: disposes each connected server's client, clears the
+    ///     entries and the tool cache, then runs the shared dispose path.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         await DisposeAsyncCore().ConfigureAwait(false);
@@ -111,7 +116,13 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Lists the tools of every connected server, wrapping each tool in a per-tool timeout. A server
+    ///     whose listing fails or exceeds the listing timeout is logged and skipped, so the returned
+    ///     catalog carries the tools of the servers that did respond.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token to cancel the operation.</param>
+    /// <returns>A read-only list of the connected servers' wrapped tools.</returns>
     public async Task<IReadOnlyList<AITool>> GetAllToolsAsync(CancellationToken cancellationToken = default)
     {
         var tools = new List<AITool>();
@@ -154,7 +165,13 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Looks up one registered server by id in the in-memory registry, without contacting the server.
+    /// </summary>
+    /// <param name="id">The server definition identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The server's current info, or <c>null</c> when no server with that id is registered.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="id" /> is null or whitespace.</exception>
     public Task<McpServerInfo?> GetAsync(string id, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -174,7 +191,11 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Builds the synchronous point-in-time snapshot of every registered server's definition and
+    ///     connection state, without contacting the servers.
+    /// </summary>
+    /// <returns>A read-only snapshot of the current server states.</returns>
     public IReadOnlyList<McpServerInfo> GetServersSnapshot()
     {
         return [.. _entries.Values.Select(e => e.ToInfo())];
@@ -187,7 +208,11 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Returns the current wrapped-tool cache under the cache lock: the low-latency read the agent
+    ///     factory consumes at construction, populated on every connect, stop, and refresh.
+    /// </summary>
+    /// <returns>A read-only snapshot of the current tool cache.</returns>
     public IReadOnlyList<AITool> GetToolsFromCache()
     {
         lock (_aiToolCache)
@@ -203,7 +228,12 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Lists every registered server, connected or not, as the point-in-time snapshot the interface
+    ///     documents: the list is not updated after the call.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A read-only snapshot of the registered servers.</returns>
     public Task<IReadOnlyList<McpServerInfo>> ListAsync(CancellationToken cancellationToken = default)
     {
         List<McpServerInfo> infos = _entries.Values.Select(e => e.ToInfo()).ToList();
@@ -217,7 +247,13 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Loads persisted definitions into the in-memory registry without starting connections: each
+    ///     definition is validated as it is entered, the load raises <c>ServersChanged</c>, and a failure
+    ///     is logged and rethrown rather than silently producing a partial registry.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that represents the asynchronous load operation.</returns>
     public async Task LoadPersistedAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -255,7 +291,14 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Validates and registers a definition, persists it to the store, and raises <c>ServersChanged</c>.
+    ///     A failed persistence removes the entry again so the registry and the store stay in agreement;
+    ///     an id that is already registered fails.
+    /// </summary>
+    /// <param name="definition">The server definition to register.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the id is already registered.</exception>
     public async Task RegisterAsync(McpServerDefinition definition, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -296,7 +339,12 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Removes the definition by id: stops its connection if it had one, persists the removal, and
+    ///     raises <c>ServersChanged</c>. An unknown id logs and returns without changing anything.
+    /// </summary>
+    /// <param name="id">The server definition identifier to remove.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     public async Task RemoveAsync(string id, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -342,7 +390,16 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Connects the server within the start budget, lists its tools, marks it Connected, and refreshes
+    ///     the wrapped-tool cache (raising <c>ToolCacheChanged</c>). A start that times out or fails marks
+    ///     the entry in Error with the reason and rethrows; caller cancellation is not a timeout. A server
+    ///     already in a connected or starting state skips the start.
+    /// </summary>
+    /// <param name="id">The server definition identifier to start.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the id is not registered.</exception>
+    /// <exception cref="TimeoutException">Thrown when the connection exceeds the start budget.</exception>
     public async Task StartAsync(string id, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -419,7 +476,12 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Disposes the server's client, marks it Stopped, clears its tool names, and refreshes the tool
+    ///     cache. An unknown id logs and returns; disposal errors are logged, not propagated.
+    /// </summary>
+    /// <param name="id">Server identifier.</param>
+    /// <param name="cancellationToken">Cancellation token to observe while stopping the server.</param>
     public async Task StopAsync(string id, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -474,7 +536,9 @@ public sealed class McpServerRegistry : IMcpServerRegistry, IDisposable, IAsyncD
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Gets the number of wrapped tools currently in the cache, read under the cache lock.
+    /// </summary>
     public int ToolCount
     {
         get

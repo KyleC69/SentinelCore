@@ -59,7 +59,14 @@ public sealed class SignalEmbeddingBackfillService : ISignalEmbeddingBackfillSer
 
 
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Lists the next batch of signals that have no vector — oldest first, within the supplied
+    ///     bound — embeds each from its verbatim text, writes the vector back, and reports every skipped
+    ///     record in the returned report. A non-positive bound processes nothing.
+    /// </summary>
+    /// <param name="maxResults">The maximum number of missing embeddings the run may process.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A report of what the run scanned, generated, and skipped, and of the model that produced the vectors.</returns>
     public async Task<SignalEmbeddingBackfillReport> BackfillSignalEmbeddingsAsync(int maxResults = 250, CancellationToken cancellationToken = default)
     {
         if (maxResults <= 0)

@@ -10,10 +10,8 @@ document is reached by following the links below, and following them is required
 1. **Before naming any domain concept in code, issues, tests, or reports** — read `GLOSSARY.md` and use
    its vocabulary. The `_Avoid_` entries are prohibited terms. A missing term is reported for
    `/domain-modeling`; it is never invented.
-2. **Before citing any component document as authority** — read `docs/Documentation-Manifest.md`. It is
-   the index and the authority register: design documents state intent, protocol documents state
-   invariants, reference documents describe current behavior, and ADRs are read by their status
-   (rejected and withdrawn records are history only). A document the manifest indexes but the
+2. **Before citing any component document as authority** — read `architectural-conflict-protocol.instructions.md`. It contains authority heirarchy.
+1. **Documentation Manifest** - Read  'documentation-manifest.md' The document manifest indexes but the
    repository lacks is a defect to report, not a source to cite.
 3. **Before working in a governed area** — read the related `<Component>-Design.md` and
    `<Component>-Protocol.md`. If the task conflicts with any of them, stop and report the conflict to
@@ -38,6 +36,7 @@ alert the user that proceeding as requested would cause drift, present the confl
 user decide: proceed as documented, amend the doc via explicit instruction, or re-scope the work.
 Silently adjusting the documentation to fit a refactor is prohibited: the user must see the drift
 before it is recorded as accepted design.
+
 - Use of git commands are strictly forbidden unless explicitly requested by the user. Agents must never make changes to the repository without explicit user instruction.
 
 

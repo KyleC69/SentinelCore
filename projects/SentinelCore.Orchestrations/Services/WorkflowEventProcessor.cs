@@ -6,6 +6,7 @@
 
 
 
+using System.Diagnostics;
 using System.Text;
 
 using Microsoft.Agents.AI.Workflows.Specialized.Magentic;
@@ -78,6 +79,7 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
     ///     agent response events are reported to loggers only and are never surfaced as UI chat
     ///     messages.
     /// </returns>
+    /// <example>Console.WriteLine(eventProcessor.ProcessEvent(evt));</example>
     public string ProcessEvent(WorkflowEvent evt)
     {
         Throw.IfNull(evt);
@@ -98,7 +100,8 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             if (eventDetails is null)
             {
                 // Events projected out (internal routing traffic) still leave a breadcrumb on the diagnostic channel.
-                _reporter.ReportDebug($"Projected out workflow event '{evt.GetType().Name}': internal routing traffic; no UI text emitted.");
+                _reporter.ReportDebug($"{evt.GetType().Name} projected out (internal routing traffic); no info or UI output.");
+
                 return string.Empty;
             }
 
@@ -122,18 +125,21 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
 
             // Return formatted text for UI display ONLY for intentionally yielded workflow output.
             // Agent response and executor lifecycle events stay on the log/reporting channel above.
-            if (evt is WorkflowOutputEvent)
-            {
-                return eventDetails;
-            }
-
-            return string.Empty;
+            return evt is WorkflowOutputEvent ? eventDetails : string.Empty;
         }
         catch (Exception ex)
         {
             // A throwing formatter must never take down the run; report the failure and continue with an
             // empty result so the event stream keeps flowing.
-            _reporter.ReportError($"Failed to process workflow event '{evt.GetType().Name}': {ex.Message}", ex);
+            try
+            {
+                _reporter.ReportError("Workflow event formatting failed; this event's output is skipped.", ex);
+            }
+            catch
+            {
+                // A failing reporter must not take down the run either; drop this event's output.
+            }
+
             return string.Empty;
         }
     }
@@ -231,10 +237,10 @@ public sealed class WorkflowEventProcessor : IWorkflowEventProcessor
             return null;
         }
 
-        _reporter.ReportDebug("\n\n=== Final Conversation Transcript ===\n");
+      Debug.WriteLine("\n\n=== Final Conversation Transcript ===\n");
         foreach (ChatMessage message in transcript)
         {
-            _reporter.ReportDebug($"{message.AuthorName ?? message.Role.ToString()}: {message.Text}");
+           Debug.Print($"{message.AuthorName ?? message.Role.ToString()}: {message.Text}");
         }
 
         for (int index = transcript.Count - 1; index >= 0; index--)

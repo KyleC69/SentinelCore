@@ -34,12 +34,14 @@ public interface IModelConfigGate
 
 
     /// <summary>
-    ///     Gets a value indicating whether every registered MCP server is connected.
+    ///     Gets a value indicating whether every SentinelCore-owned MCP server is connected.
     /// </summary>
     /// <remarks>
-    ///     A disconnected server leaves the agent toolsets incomplete, so this blocks agent execution the
+    ///     A disconnected own server leaves the agent toolsets incomplete, so this blocks agent execution the
     ///     same way an unreachable model service does. It is never terminal: repairing the server clears
-    ///     the gate on the next evaluation.
+    ///     the gate on the next evaluation. External HTTP servers are not counted: a failed or unreachable
+    ///     remote server is a capability the operator can live without, so it must never freeze chat
+    ///     (fail-open, like every non-trust component).
     /// </remarks>
     bool AreMcpServersHealthy
     {
@@ -65,8 +67,12 @@ public interface IModelConfigGate
     bool IsOllamaAvailable { get; }
 
     /// <summary>
-    ///     Gets the display names of the MCP servers that are not connected.
+    ///     Gets the display names of the SentinelCore-owned MCP servers that are not connected.
     /// </summary>
+    /// <remarks>
+    ///     Only locally launched (stdio) servers count as gate owners. External HTTP servers are excluded:
+    ///     their failure is reported nowhere through this list and never blocks execution.
+    /// </remarks>
     IReadOnlyList<string> UnhealthyMcpServers
     {
         get => [];
@@ -77,7 +83,7 @@ public interface IModelConfigGate
 
 
     /// <summary>
-    ///     Builds the blocking banner message: the model service failure first, then the disconnected MCP
+    ///     Builds the blocking banner message: the model service failure first, then our own disconnected MCP
     ///     servers, then the presets without a card. Send stays disabled while any blocking condition holds.
     /// </summary>
     /// <returns>The message to display, or an empty string when every blocking condition is satisfied.</returns>
@@ -302,8 +308,13 @@ public sealed class ModelConfigGate : IModelConfigGate
 
 
     /// <summary>
-    ///     Gets the display names of the MCP servers that are not connected.
+    ///     Gets the display names of the SentinelCore-owned MCP servers that are not connected.
     /// </summary>
+    /// <remarks>
+    ///     Only locally launched (stdio) servers gate execution: SentinelCore spawns them, so their loss
+    ///     empties the toolsets. External HTTP servers are fail-open and are never listed here, so an
+    ///     unreachable third-party endpoint cannot hold the gate.
+    /// </remarks>
     public IReadOnlyList<string> UnhealthyMcpServers
     {
         get
@@ -315,7 +326,10 @@ public sealed class ModelConfigGate : IModelConfigGate
 
             return
             [
-                    .. _mcpServerRegistry.GetServersSnapshot().Where(server => server.Status is not McpServerStatus.Connected).Select(server => server.Definition.DisplayName)
+                    .. _mcpServerRegistry.GetServersSnapshot()
+                                         .Where(server => server.Definition.TransportType is McpServerTransportType.Stdio)
+                                         .Where(server => server.Status is not McpServerStatus.Connected)
+                                         .Select(server => server.Definition.DisplayName)
             ];
         }
     }
