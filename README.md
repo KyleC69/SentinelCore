@@ -12,7 +12,7 @@
 </div>
 
 ### Actual Reports
-[OpenSSH Service Termination]('assets/SSHD-termination-report.md')
+[OpenSSH Service Termination](assets/SSHD-termination-report.md)
 ---
 
 ## The problem
@@ -161,7 +161,7 @@ Sentinel Core is a **working early-stage platform**, not a finished commercial p
 - Breadth across local and cloud model providers
 - A tool ecosystem built on MCP, with runtime registration and management
 - A deterministic case lifecycle, where every state change is validated
-- A safety layer with 13 built-in rules covering prompt injection, code injection, data exfiltration, PII, role escalation, system-prompt extraction, and more — extensible with your own
+- A safety layer with 14 built-in rules covering prompt injection, code injection, data exfiltration, PII, role escalation, system-prompt extraction, URL blocking, and more — extensible with your own
 - A full event and audit stream for UI integration and record-keeping
 - 33 distinct expert perspectives that produce genuine disagreement and better reasoning
 
@@ -197,13 +197,14 @@ Authors Note: I have spent nearly 40 years in the IT industry, and I have seen t
 
 ## For engineers
 
-Sentinel Core is a .NET 10 solution with a WPF host, built on the Microsoft Agent Framework. The architecture is deliberately layered: a zero-dependency contracts layer, a case-flow engine that owns state, an orchestration layer that assembles agents and workflows, an independent security module, and a UI that acts purely as composition root.
+Sentinel Core is a .NET 10 solution with a WPF host, built on the Microsoft Agent Framework. The architecture is deliberately layered: a zero-dependency contracts layer, a case-flow engine that owns state, an orchestration layer that assembles agents and workflows, an independent safety rule engine, an independent security module, and a UI that acts purely as composition root.
 
 ```
 projects/
 ├── SentinelCore.Contracts/        # Zero-dependency shared abstractions
 ├── SentinelCore.CaseFlowEngine/   # Case lifecycle, persistence, pattern memory
-├── SentinelCore.Orchestrations/   # Agents, workflows, safety, RAG, MCP, DI
+├── SentinelCore.Orchestrations/   # Agents, workflows, RAG, MCP, DI
+├── SentinelCore.Safety/           # Deterministic safety rule engine
 ├── SentinelCore.Security/         # Provenance stamps, signatures, quarantine store
 └── SentinelCore.UI/               # WPF host application (composition root)
 ```
@@ -224,7 +225,7 @@ Full setup, dependency-injection wiring, model tier configuration, MCP server re
 | [docs/McpServerRegistryComponent.md](docs/McpServerRegistryComponent.md) | MCP server registry |
 | [docs/MemoryLayerComponent.md](docs/MemoryLayerComponent.md) | Pattern memory |
 | [docs/ToolingComponent.md](docs/ToolingComponent.md) | Tool groups, selection, and assignments |
-| [docs/ProjectTerminology.md](docs/ProjectTerminology.md) | Canonical terminology |
+| [GLOSSARY.md](GLOSSARY.md) | Canonical terminology |
 
 See also the [Mission Statement](MissionStatement.md) for the principles the platform is built on.
 

@@ -207,9 +207,6 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             DomainKnowledgeMaxResults = document.DomainKnowledge.MaxResults;
             DomainKnowledgeRelevanceThreshold = document.DomainKnowledge.RelevanceThreshold;
 
-            WhitelistEnabled = document.SignalWhitelist.Enabled;
-            WhitelistOperatorIdentity = document.SignalWhitelist.OperatorIdentity;
-            WhitelistSimilarityThreshold = document.SignalWhitelist.SimilarityThreshold;
 
             ChatClientLoggingEnabled = document.Diagnostics.ChatClientLoggingEnabled;
             OpenTelemetryTracingEnabled = document.Diagnostics.OpenTelemetryTracingEnabled;
@@ -271,9 +268,6 @@ public sealed partial class SettingsViewModel : ObservableObject, INavigationAwa
             document.DomainKnowledge.MaxResults = DomainKnowledgeMaxResults;
             document.DomainKnowledge.RelevanceThreshold = DomainKnowledgeRelevanceThreshold;
 
-            document.SignalWhitelist.Enabled = WhitelistEnabled;
-            document.SignalWhitelist.OperatorIdentity = WhitelistOperatorIdentity;
-            document.SignalWhitelist.SimilarityThreshold = WhitelistSimilarityThreshold;
 
             document.Diagnostics.ChatClientLoggingEnabled = ChatClientLoggingEnabled;
             document.Diagnostics.OpenTelemetryTracingEnabled = OpenTelemetryTracingEnabled;

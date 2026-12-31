@@ -264,69 +264,6 @@ public abstract class WorkflowBase
 
 
 
-        static string GetSpeaker(ChatMessage message)
-        {
-            return message.AuthorName ?? message.Role.Value ?? "Unknown";
-        }
-
-
-
-        static string GetAgentName(string? agentId)
-        {
-            return string.IsNullOrWhiteSpace(agentId) ? "Agent" : agentId;
-        }
-
-
-
-        static string ExtractTextFromContents(IEnumerable<AIContent>? contents)
-        {
-            if (contents is null)
-            {
-                return string.Empty;
-            }
-
-            StringBuilder builder = new();
-
-            foreach (AIContent content in contents)
-            {
-                switch (content)
-                {
-                    case TextContent textContent:
-                        builder.Append(textContent.Text);
-                        break;
-
-                    // Streaming updates carry reasoning chunks as their own content type, so they are
-                    // collected alongside text instead of being dropped when update.Text is empty.
-                    case TextReasoningContent reasoningContent:
-                        builder.Append(reasoningContent.Text);
-                        break;
-
-                }
-            }
-
-            return builder.ToString();
-        }
-
-
-
-        void AppendUpdateText(string responseId, string agent, string? text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return;
-            }
-
-            if (!responseBuffers.TryGetValue(responseId, out (string Agent, StringBuilder Text) entry))
-            {
-                entry = (agent, new());
-                responseBuffers[responseId] = entry;
-            }
-
-            entry.Text.Append(text);
-        }
-
-
-
         Console.WriteLine("");
         Console.WriteLine("============================================================");
         Console.WriteLine("WORKFLOW TRACE");
@@ -480,6 +417,70 @@ public abstract class WorkflowBase
         Console.WriteLine("============================================================");
         Console.WriteLine("END OF RUN");
         Console.WriteLine("============================================================");
+        return;
+
+
+
+        void AppendUpdateText(string responseId, string agent, string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            if (!responseBuffers.TryGetValue(responseId, out (string Agent, StringBuilder Text) entry))
+            {
+                entry = (agent, new());
+                responseBuffers[responseId] = entry;
+            }
+
+            entry.Text.Append(text);
+        }
+
+
+
+        static string GetAgentName(string? agentId)
+        {
+            return string.IsNullOrWhiteSpace(agentId) ? "Agent" : agentId;
+        }
+
+
+
+        static string GetSpeaker(ChatMessage message)
+        {
+            return message.AuthorName ?? message.Role.Value ?? "Unknown";
+        }
+
+
+
+        static string ExtractTextFromContents(IEnumerable<AIContent>? contents)
+        {
+            if (contents is null)
+            {
+                return string.Empty;
+            }
+
+            StringBuilder builder = new();
+
+            foreach (AIContent content in contents)
+            {
+                switch (content)
+                {
+                    case TextContent textContent:
+                        builder.Append(textContent.Text);
+                        break;
+
+                    // Streaming updates carry reasoning chunks as their own content type, so they are
+                    // collected alongside text instead of being dropped when update.Text is empty.
+                    case TextReasoningContent reasoningContent:
+                        builder.Append(reasoningContent.Text);
+                        break;
+
+                }
+            }
+
+            return builder.ToString();
+        }
     }
 
 

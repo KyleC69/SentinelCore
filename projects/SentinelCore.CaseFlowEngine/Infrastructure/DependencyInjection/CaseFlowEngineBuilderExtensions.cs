@@ -14,7 +14,6 @@ using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.CaseFlowEngine.Persistence;
-using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Abstractions;
 
 
@@ -71,33 +70,15 @@ public static class CaseFlowEngineBuilderExtensions
         // the stores so the persistence graph can never be partially wired.
         services.AddDbContextFactory<SentinelCoreDBContext>(options => options.UseSqlServer(connectionString));
 
-        // The gateway is what the workflow's evidence executor resolves; it follows the same
-        // short-lived-context convention as the stores rather than capturing a context.
-        services.RemoveAll<ICaseDataGateway>();
-        services.AddScoped<ICaseDataGateway, CaseDataGateway>();
-
-        // The schema is script-owned, not migration-owned: the host runs this before any store touches
-        // the database, so the shape is repaired in place on startup.
-        services.RemoveAll<ICaseFlowSchemaInitializer>();
-        services.AddTransient<ICaseFlowSchemaInitializer, CaseFlowSchemaInitializer>();
+        // The Case File is what the workflow's report sink, the agent's report tool and the report reader
+        // resolve; it follows the short-lived-context convention rather than capturing a context.
+        services.RemoveAll<ICaseFile>();
+        services.AddScoped<ICaseFile, CaseFile>();
 
         services.RemoveAll<ICaseFlowEngine>();
         services.AddTransient<ICaseFlowEngine, Lifecycle.CaseFlowEngine>();
 
-        services.RemoveAll<IEvidenceStore>();
-        services.AddTransient<IEvidenceStore, EvidenceStore>();
 
-        services.RemoveAll<IPatternMemoryStore>();
-        services.AddTransient<IPatternMemoryStore, PatternMemoryStore>();
-
-        services.RemoveAll<ISignalRepository>();
-        services.AddTransient<ISignalRepository, SignalRepository>();
-
-        // The whitelist store is always registered: enablement of the workflow gate is a runtime
-        // option, not a registration decision, and the operator must be able to curate the list
-        // even when the gate is switched off.
-        services.RemoveAll<IWhitelistStore>();
-        services.AddTransient<IWhitelistStore, WhitelistStore>();
 
         return services;
     }

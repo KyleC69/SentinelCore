@@ -36,16 +36,16 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 ///     yielded; the body yields failure notices only, so a case cannot end up with no report and no explanation.
 /// </remarks>
 /// <param name="reporter">The system reporter for logging.</param>
-/// <param name="caseData">The case data gateway for accessing case data.</param>
+/// <param name="caseFile">The case file that owns the case's report.</param>
 /// <exception cref="ArgumentNullException">
-///     Thrown when <paramref name="reporter" /> or <paramref name="caseData" /> is
+///     Thrown when <paramref name="reporter" /> or <paramref name="caseFile" /> is
 ///     <see langword="null" />.
 /// </exception>
 [YieldsOutput(typeof(ChatMessage))]
-public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGateway caseData) : Executor<ChatMessage>("PersistReport")
+public sealed partial class PersistReport(ISystemReporter reporter, ICaseFile caseFile) : Executor<ChatMessage>("PersistReport")
 {
 
-    private readonly ICaseDataGateway _caseData = caseData ?? throw new ArgumentNullException(nameof(caseData));
+    private readonly ICaseFile _caseFile = caseFile ?? throw new ArgumentNullException(nameof(caseFile));
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
 
 
@@ -118,8 +118,11 @@ public sealed partial class PersistReport(ISystemReporter reporter, ICaseDataGat
 
         try
         {
-            await _caseData.UpsertCaseReportAsync(new UploadReport(caseId.Value, objective.CaseReport), cancellationToken).ConfigureAwait(false);
-            _reporter.ReportInfo($"[{Id}] Persisted the case report for case {caseId.Value} ({objective.CaseReport.Length:N0} characters).");
+            // The Case File owns the write, its audit stamp, and the refusal of a case that does not exist;
+            // this executor only decides which case the run is bound to.
+            int stored = await _caseFile.RecordReportAsync(caseId.Value, objective.CaseReport, cancellationToken).ConfigureAwait(false);
+
+            _reporter.ReportInfo($"[{Id}] Persisted the case report for case {caseId.Value} ({stored:N0} characters).");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

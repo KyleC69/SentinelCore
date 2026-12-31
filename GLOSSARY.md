@@ -47,6 +47,16 @@ _Avoid_: result, output
 Ending an executor's branch without sending anything. The operator may still see a notice; nothing crosses the graph. Replaces the old convention of returning `null`.
 _Avoid_: null return, no-op
 
+**Pattern Check Executor**:
+The MAF Executor that compares incoming **Signals** to known patterns in the database to determine if they are new, duplicates, or whitelisted as benign. It helps prevent alerting on known benign signals and serves as a duplicate case filter.
+_Avoid_: matcher, filter
+
+**Patterns**: Used to reference vector columns used throughout the platform for semantic similarity checks. These include Signals, Summaries and other key fields that may be stored as vectors.
+
+
+
+
+
 ## Cases and Lifecycle
 
 **Case**:
@@ -118,6 +128,10 @@ _Avoid_: failure, unresolved
 The running record of everything said and done on a **Case**; the basis for auditing how a conclusion was reached.
 _Avoid_: log, history
 
+**Case File**:
+The accumulated contents of a **Case**: its **Report**, the notes appended to its **Case Transcript**, its **Evidence**, and its **Remediation**. One module owns it, and it never changes **Case Status** — that belongs to the **Case Flow Engine** alone. Distinct from the **Case Transcript** (the running conversational record) and from the **Audit Record** (the append-only fact log): the Case File holds what a case *has*, not what was *said* about it or what *happened* to it.
+_Avoid_: case data, case record, case contents
+
 ## Attention and Record
 
 The terms in this section describe the current design. The components that implement them are marked design-only in their component documents and in `docs/Documentation-Manifest.md`; they are vocabulary, not shipped behaviour.
@@ -145,7 +159,7 @@ _Avoid_: parent case, clone, copy
 ## Evidence and Findings
 
 **Evidence**:
-An observed item recorded on a **Case** — what was observed, where it came from, which agent collected it, and when. Always linked to its case.
+An observed item recorded on a **Case** — what was looked at, what was found, how reliable the observation is, how it is classified, how it bears on the **Investigation Objective**, and how strongly it affects the assessment; stamped with when it was collected and always linked to its case. Evidence is append-only: a correction is a new observation, never an edit of the one already recorded.
 _Avoid_: log, data, artifact
 
 **Hypothesis**:

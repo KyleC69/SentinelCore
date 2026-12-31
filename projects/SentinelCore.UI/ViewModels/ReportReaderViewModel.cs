@@ -7,11 +7,13 @@
 
 
 using System.Collections.ObjectModel;
+using System.IO;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 
 using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.UI.Models;
@@ -39,7 +41,7 @@ namespace SentinelCore.UI.ViewModels;
 public sealed partial class ReportReaderViewModel : ObservableObject, INavigationAware
 {
 
-    private readonly ICaseDataGateway _caseDataGateway;
+    private readonly ICaseFile _caseFile;
 
     [ObservableProperty] private string _caseNumberText = string.Empty;
 
@@ -85,15 +87,14 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
     /// <summary>
     ///     Creates the report reader view-model with its required dependencies.
     /// </summary>
-    /// <param name="caseDataGateway">The case data gateway for reading case summaries and reports.</param>
+    /// <param name="caseFile">The case file that owns case summaries and reports.</param>
     /// <param name="logger">The logger for this view-model.</param>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="caseDataGateway" /> or <paramref name="logger" />
-    ///     is <see langword="null" />.
+    ///     Thrown when <paramref name="caseFile" /> or <paramref name="logger" /> is <see langword="null" />.
     /// </exception>
-    public ReportReaderViewModel(ICaseDataGateway caseDataGateway, ILogger<ReportReaderViewModel> logger)
+    public ReportReaderViewModel(ICaseFile caseFile, ILogger<ReportReaderViewModel> logger)
     {
-        _caseDataGateway = caseDataGateway ?? throw new ArgumentNullException(nameof(caseDataGateway));
+        _caseFile = caseFile ?? throw new ArgumentNullException(nameof(caseFile));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -165,7 +166,7 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
         try
         {
-            IReadOnlyList<CaseReportSummary> summaries = await _caseDataGateway.SearchCaseReportsAsync(string.IsNullOrWhiteSpace(SearchText) ? null : SearchText, string.IsNullOrWhiteSpace(CaseNumberText) ? null : CaseNumberText).ConfigureAwait(true);
+            IReadOnlyList<CaseReportSummary> summaries = await _caseFile.SearchReportsAsync(string.IsNullOrWhiteSpace(SearchText) ? null : SearchText, string.IsNullOrWhiteSpace(CaseNumberText) ? null : CaseNumberText).ConfigureAwait(true);
 
             if (token != _listLoadToken)
             {
@@ -225,7 +226,7 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
 
         try
         {
-            string? report = await _caseDataGateway.GetCaseReportAsync(selected.CaseId).ConfigureAwait(true);
+            string? report = await _caseFile.GetReportAsync(selected.CaseId).ConfigureAwait(true);
 
             if (token != _reportLoadToken)
             {
@@ -297,4 +298,50 @@ public sealed partial class ReportReaderViewModel : ObservableObject, INavigatio
     /// </summary>
     [RelayCommand]
     private Task SearchAsync() => LoadCasesAsync();
+
+    /// <summary>
+    ///     Exports the currently displayed report to a markdown file.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportReport))]
+    private async Task ExportReportAsync()
+    {
+        if (!CanExportReport())
+        {
+            return;
+        }
+
+        var saveFileDialog = new SaveFileDialog
+        {
+            Filter = "Markdown files (*.md)|*.md|All files (*.*)|*.*",
+            DefaultExt = "md",
+            FileName = $"CaseReport_{(SelectedCase?.CaseId)?.ToString() ?? "unknown"}.md"
+        };
+
+        if (saveFileDialog.ShowDialog() == true)
+        {
+            try
+            {
+                await File.WriteAllTextAsync(saveFileDialog.FileName, ReportMarkdown);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to export report to {Path}", saveFileDialog.FileName);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Reports whether the currently displayed report can be exported.
+    /// </summary>
+    /// <returns><see langword="true" /> when a report is displayed; otherwise <see langword="false" />.</returns>
+    private bool CanExportReport() => HasReport && !string.IsNullOrWhiteSpace(ReportMarkdown);
+
+    /// <summary>
+    ///     Refreshes the export command's enabled state when a report starts or stops being displayed.
+    /// </summary>
+    /// <param name="value">The new report-availability flag.</param>
+    partial void OnHasReportChanged(bool value)
+    {
+        ExportReportCommand.NotifyCanExecuteChanged();
+    }
 }

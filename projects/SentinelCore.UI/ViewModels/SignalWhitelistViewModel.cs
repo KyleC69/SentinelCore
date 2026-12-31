@@ -7,6 +7,7 @@
 
 
 using System.Collections.ObjectModel;
+using System.Linq;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -43,7 +44,7 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
     /// <summary>
     ///     The previously recorded signals the operator may whitelist.
     /// </summary>
-    [ObservableProperty] private ObservableCollection<SignalRow> _candidates = [];
+    [ObservableProperty] private ObservableCollection<SignalRow> _recordedSignals = [];
 
     private readonly IDialogService _dialogService;
 
@@ -52,7 +53,7 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
     /// <summary>
     ///     The current whitelist entries.
     /// </summary>
-    [ObservableProperty] private ObservableCollection<SignalRow> _entries = [];
+    [ObservableProperty] private ObservableCollection<WhitelistEntryItem> _entries = [];
 
     [ObservableProperty] private string _errorMessage = string.Empty;
 
@@ -64,7 +65,15 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
     [ObservableProperty] private string _notes = string.Empty;
 
-    [ObservableProperty] private SignalRow? _selectedRow;
+    /// <summary>
+    ///     The recorded signal selected in the signals grid.
+    /// </summary>
+    [ObservableProperty] private SignalRow? _selectedSignal;
+
+    /// <summary>
+    ///     The whitelist entry selected in the entries grid.
+    /// </summary>
+    [ObservableProperty] private WhitelistEntryItem? _selectedEntry;
 
     private readonly IWhitelistAdminService _whitelistService;
 
@@ -119,12 +128,12 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
     /// <summary>
-    ///     Adds the selected candidate signal to the whitelist.
+    ///     Adds the selected recorded signal to the whitelist.
     /// </summary>
     [RelayCommand]
     private async Task AddToWhitelistAsync()
     {
-        if (SelectedRow is null || SelectedRow.IsWhitelisted)
+        if (SelectedSignal is null || Entries.Any(e => e.SignalId == SelectedSignal.Id))
         {
             return;
         }
@@ -135,22 +144,13 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
         try
         {
-            WhitelistCandidate candidate = new()
-            {
-                    SignalEntityId = SelectedRow.SignalEntityId,
-                    SignalId = SelectedRow.SignalId,
-                    SignalText = SelectedRow.SignalText,
-                    Source = SelectedRow.Source,
-                    FirstSeen = SelectedRow.FirstSeen,
-                    IsWhitelisted = false
-            };
+            // The whitelist entry is created by the service: the caller supplies only the signal to
+            // whitelist and the reason; identity and timestamps are recorded server-side.
+            WhitelistEntryItem entry = await _whitelistService.WhitelistSignalAsync(SelectedSignal.Id, Notes);
 
-            SignalWhitelistEntry entry = await _whitelistService.WhitelistSignalAsync(candidate, Notes);
-
-            SelectedRow.IsWhitelisted = true;
             Notes = string.Empty;
 
-            _logger.LogInformation("Signal {SignalId} whitelisted as entry {WhitelistId}.", candidate.SignalEntityId, entry.SignalWhitelistId);
+            _logger.LogInformation("Signal record {SignalId} whitelisted as entry {WhitelistId}.", entry.SignalId, entry.Id);
 
             await LoadAsync();
         }
@@ -173,9 +173,7 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
-    private bool CanAddToWhitelist() => !IsLoading && SelectedRow is { IsWhitelisted: false };
-
-
+    private bool CanAddToWhitelist() => !IsLoading && SelectedSignal is not null && Entries.All(e => e.SignalId != SelectedSignal.Id);
 
 
 
@@ -183,7 +181,7 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
     /// <summary>
-    ///     Reloads the candidate and entry lists from the store.
+    ///     Loads the recorded signals and the whitelist entries.
     /// </summary>
     [RelayCommand]
     private async Task LoadAsync()
@@ -194,22 +192,22 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
         try
         {
-            IReadOnlyList<WhitelistCandidate> candidates = await _whitelistService.GetCandidatesAsync();
-            IReadOnlyList<SignalWhitelistEntry> entries = await _whitelistService.GetEntriesAsync();
+            IReadOnlyList<Signal> signals = await _whitelistService.GetSignalsAsync();
+            IReadOnlyList<WhitelistEntryItem> entries = await _whitelistService.GetEntriesAsync();
 
-            Candidates.Clear();
-            foreach (WhitelistCandidate candidate in candidates)
+            RecordedSignals.Clear();
+            foreach (Signal signal in signals)
             {
-                Candidates.Add(SignalRow.FromCandidate(candidate));
+                RecordedSignals.Add(SignalRow.FromSignal(signal));
             }
 
             Entries.Clear();
-            foreach (SignalWhitelistEntry entry in entries)
+            foreach (WhitelistEntryItem entry in entries)
             {
-                Entries.Add(SignalRow.FromEntry(entry));
+                Entries.Add(entry);
             }
 
-            _logger.LogTrace("Whitelist loaded — {CandidateCount} candidates, {EntryCount} entries", Candidates.Count, Entries.Count);
+            _logger.LogTrace("Whitelist loaded — {SignalCount} signals, {EntryCount} entries", RecordedSignals.Count, Entries.Count);
         }
         catch (Exception ex)
         {
@@ -231,9 +229,19 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
 
 
 
-    partial void OnSelectedRowChanged(SignalRow? value)
+    partial void OnSelectedSignalChanged(SignalRow? value)
     {
         AddToWhitelistCommand.NotifyCanExecuteChanged();
+    }
+
+
+
+
+
+
+
+    partial void OnSelectedEntryChanged(WhitelistEntryItem? value)
+    {
         RemoveFromWhitelistCommand.NotifyCanExecuteChanged();
     }
 
@@ -250,10 +258,12 @@ public sealed partial class SignalWhitelistViewModel : ObservableObject, INaviga
     [RelayCommand]
     private async Task RemoveFromWhitelistAsync()
     {
-        if (SelectedRow?.SignalWhitelistId is not int whitelistId)
+        if (SelectedEntry is null)
         {
             return;
         }
+
+        int whitelistId = SelectedEntry.Id;
 
         bool confirmed = _dialogService.Confirm("Remove from whitelist", "Removing this entry means the signal will open a new investigation the next time it is detected. Continue?", "Remove", true);
 

@@ -23,8 +23,19 @@ This document records where the repository root actually is, so that agents and 
 
 Use this document when determining where to run commands, where to create or edit files, or where documentation and version-controlled artifacts belong.
 
+## Outside the repository
+
+The workspace folder contains items the repository deliberately does not track. They belong to the solution that is open in the IDE, but they are outside version control and have no review or diff trail:
+
+- `Intelligence/` — the private, Native AOT skills-infrastructure library (`SentinelCore.Intelligence`), intentionally in its own repository; the host consumes it over a narrow C ABI. See its own README for the ABI contract.
+- `Intelligence.Tests/` — the private test suite that validates the Intelligence catalogue at build time.
+- `SentinelCore.slnx`, `SentinelCore.code-workspace`, `global.json`, dot-settings files, `.vs/`, and `Diagrams/` — workspace-level tooling state.
+
+Everything an agent creates as repository content (code, docs, ADRs, configuration) belongs inside `F:\Solutions\SentinelCore\SentinelCore`, not here.
+
 ## Change table
 
 | Version | Date | Author | Change summary |
 | ------- | ---- | ------ | -------------- |
-| 1.0.0 | 12/12/26 | KyleC69 | Initial version |
+| 1.0.0 | 2026-12-12 | KyleC69 | Initial version |
+| 1.1.0 | unknown | KyleC69 |Added the outside-the-repository section recording the private Intelligence binary and workspace-level tooling state |

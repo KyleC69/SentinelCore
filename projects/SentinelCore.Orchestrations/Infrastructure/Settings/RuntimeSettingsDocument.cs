@@ -45,5 +45,4 @@ public sealed class RuntimeSettingsDocument
 
     public SafetyEngineOptions Safety { get; set; } = new();
 
-    public SignalWhitelistOptions SignalWhitelist { get; set; } = new();
 }

@@ -18,8 +18,9 @@ namespace SentinelCore.UI.Models;
 
 
 /// <summary>
-///     Represents one signal in the whitelist page: either a previously recorded signal the operator may
-///     whitelist, or an existing whitelist entry.
+///     A row of the Signal table as the whitelist page shows it: the few fields that tell the
+///     operator where the signal came from, when it was first seen, and how many times it has
+///     itself been seen.
 /// </summary>
 public sealed class SignalRow
 {
@@ -32,34 +33,14 @@ public sealed class SignalRow
     }
 
     /// <summary>
-    ///     When the signal was first seen or the entry was added.
+    ///     The identifier of the persisted Signal record.
+    /// </summary>
+    public int Id { get; init; }
+
+    /// <summary>
+    ///     When the signal was first seen.
     /// </summary>
     public DateTime FirstSeen { get; init; }
-
-    /// <summary>
-    ///     The number of times the whitelist suppressed this signal.
-    /// </summary>
-    public int HitCount { get; init; }
-
-    /// <summary>
-    ///     Whether the signal is currently on the whitelist.
-    /// </summary>
-    public bool IsWhitelisted { get; set; }
-
-    /// <summary>
-    ///     The operator-supplied reason the signal is benign.
-    /// </summary>
-    public string Notes { get; set; } = string.Empty;
-
-    /// <summary>
-    ///     The database record identifier of the persisted signal, or zero for a whitelist-only row.
-    /// </summary>
-    public int SignalEntityId { get; init; }
-
-    /// <summary>
-    ///     The operator-facing sequence number of the persisted signal.
-    /// </summary>
-    public int SignalId { get; init; }
 
     /// <summary>
     ///     The signal text exactly as received from its source.
@@ -67,43 +48,22 @@ public sealed class SignalRow
     public string SignalText { get; init; } = string.Empty;
 
     /// <summary>
-    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matching whitelist entry, or
-    ///     <c>null</c> when the signal is not whitelisted.
-    /// </summary>
-    public int? SignalWhitelistId { get; init; }
-
-    /// <summary>
-    ///     The registered origin of the signal.
+    ///     The registered origin the signal was received from.
     /// </summary>
     public string Source { get; init; } = string.Empty;
 
-
-
-
-
-
-
-
     /// <summary>
-    ///     Projects a whitelist candidate into a grid row.
+    ///     The Signal record's own hit count: how many times this signal has been seen. This is the
+    ///     Signal table's statistic — the whitelist entry's suppression count is a different number
+    ///     and is never joined onto this row.
     /// </summary>
-    /// <param name="candidate">The candidate to project.</param>
-    /// <returns>A grid row for the candidate.</returns>
-    public static SignalRow FromCandidate(WhitelistCandidate candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
+    public int HitCount { get; init; }
 
-        return new()
-        {
-                SignalEntityId = candidate.SignalEntityId,
-                SignalId = candidate.SignalId,
-                SignalText = candidate.SignalText,
-                Source = candidate.Source,
-                FirstSeen = candidate.FirstSeen,
-                IsWhitelisted = candidate.IsWhitelisted,
-                SignalWhitelistId = candidate.SignalWhitelistId
-        };
-    }
+
+
+
+
+
 
 
 
@@ -113,23 +73,22 @@ public sealed class SignalRow
 
 
     /// <summary>
-    ///     Projects a whitelist entry into a grid row.
+    ///     Projects a previously recorded signal into a grid row.
     /// </summary>
-    /// <param name="entry">The entry to project.</param>
-    /// <returns>A grid row for the entry.</returns>
-    public static SignalRow FromEntry(SignalWhitelistEntry entry)
+    /// <param name="signal">The recorded signal to project.</param>
+    /// <returns>A grid row for the signal.</returns>
+    public static SignalRow FromSignal(Signal signal)
     {
-        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(signal);
 
         return new()
         {
-                SignalText = entry.SignalText,
-                Source = entry.Source,
-                Notes = entry.Notes,
-                FirstSeen = entry.AddedAt,
-                IsWhitelisted = true,
-                HitCount = entry.HitCount,
-                SignalWhitelistId = entry.SignalWhitelistId
+                Id = signal.Id,
+                SignalText = signal.SignalText,
+                Source = signal.Source,
+                // The contract calls the table's FirstSeen field "Timestamp".
+                FirstSeen = signal.FirstSeen,
+                HitCount = signal.HitCount
         };
     }
 }

@@ -6,6 +6,7 @@
 
 
 
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 using SentinelCore.Contracts.CaseFlow;
 
 
@@ -17,18 +18,20 @@ namespace SentinelCore.CaseFlowEngine.Persistence;
 
 
 
+/// <summary>
+///     Maps between the <see cref="Case" /> contract and its <see cref="CaseEntity" /> persistence object.
+/// </summary>
+/// <remarks>
+///     This is the persistence boundary in both directions: callers outside this project never see an EF entity,
+///     and an entity never adopts a navigation it was not given by a mapping.
+/// </remarks>
 public static class CaseEntityExtensions
 {
-
-
-
     /// <summary>
     ///     Maps an EF <see cref="CaseEntity" /> to its contract representation.
-    ///     This is the outbound half of the persistence boundary: callers outside this
-    ///     project must never see an EF entity.
     /// </summary>
     /// <param name="entity">The persistence entity to map from.</param>
-    /// <returns>A new <see cref="Case" /> contract object populated from <paramref name="entity" />.</returns>
+    /// <returns>A new <see cref="Case" /> populated from <paramref name="entity" />.</returns>
     public static Case ToContract(this CaseEntity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -40,8 +43,8 @@ public static class CaseEntityExtensions
                 UpdatedAt = entity.UpdatedAt,
                 OpenedAt = entity.CreatedAt,
                 CaseTranscript = entity.CaseTranscript ?? string.Empty,
-                Status = entity.CaseStatus,
-                Signal = entity.SignalEntity is null ? new Signal() : entity.SignalEntity.ToContract()
+                Status = (CaseStatus)entity.CaseStatus,
+                Signal = entity.Signal is null ? new Signal() : entity.Signal.ToContract()
         };
     }
 
@@ -49,28 +52,27 @@ public static class CaseEntityExtensions
 
 
 
-
-
-
     /// <summary>
-    ///     Maps a DTO (Case) to its EF Entity representation.
-    ///     This must be used by the CaseFlowEngine service layer.
+    ///     Maps a <see cref="Case" /> contract object to a new <see cref="CaseEntity" />.
     /// </summary>
-    public static CaseEntity ToEntity(this Case dto) =>
-            // Implementation to map DTO properties to CaseEntity structure.
-            new()
-            {
+    /// <param name="dto">The contract object to map from.</param>
+    /// <returns>A new <see cref="CaseEntity" /> populated from <paramref name="dto" />.</returns>
+    /// <remarks>
+    ///     The child collections the entity constructor seeds stay empty: evidence and remediation are appended
+    ///     through the Case File, never carried in on the case itself.
+    /// </remarks>
+    public static CaseEntity ToEntity(this Case dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
 
-                    // Example mapping:
-                    Id = dto.Id,
-                    //SignalEntity
-                    CaseStatus = 0,
-                    UpdatedAt = DateTime.Now,
-                    PatternMemory = null,
-                    CaseTranscript = dto.CaseTranscript,
-                    EvidenceEntities = null,
-                    RemediationEntities = null,
-                    Notes = null
-                    // ... other properties ...
-            };
+        return new()
+        {
+                Id = dto.Id,
+                CaseStatus = (int)dto.Status,
+                UpdatedAt = DateTime.Now,
+                CaseTranscript = dto.CaseTranscript,
+                // The case is created with the signal that started it.
+                Signal = dto.Signal is null ? null! : dto.Signal.ToEntity()
+        };
+    }
 }

@@ -73,7 +73,6 @@ public sealed class RuntimeSettingsService(string settingsFilePath, IConfigurati
 
         _configuration.GetSection("Rag").Bind(document.Rag);
         _configuration.GetSection("DomainKnowledge").Bind(document.DomainKnowledge);
-        _configuration.GetSection("SignalWhitelist").Bind(document.SignalWhitelist);
         _configuration.GetSection("Safety").Bind(document.Safety);
         _configuration.GetSection("Provenance").Bind(document.Provenance);
 
@@ -103,7 +102,6 @@ public sealed class RuntimeSettingsService(string settingsFilePath, IConfigurati
         Validate(_services, candidate.Notifications, "Notifications", failures);
         Validate(_services, candidate.Rag, "Rag", failures);
         Validate(_services, candidate.DomainKnowledge, "DomainKnowledge", failures);
-        Validate(_services, candidate.SignalWhitelist, "SignalWhitelist", failures);
         Validate(_services, candidate.Safety, "Safety", failures);
         Validate(_services, candidate.Provenance, "Provenance", failures);
 

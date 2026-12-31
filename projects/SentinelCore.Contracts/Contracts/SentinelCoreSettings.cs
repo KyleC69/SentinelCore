@@ -34,17 +34,7 @@ public sealed class SentinelCoreSettings
     /// </summary>
     public SafetyEngineSettings SafetyEngine { get; set; } = new();
 
-    /// <summary>
-    ///     Signal whitelist configuration. When <see cref="SignalWhitelistOptions.Enabled" /> is <c>false</c>
-    ///     the whitelist component is inert and every signal flows to normal investigation.
-    /// </summary>
-    public SignalWhitelistOptions SignalWhitelist { get; set; } = new();
 
-    /// <summary>
-    ///     Directory containing skill definitions. Deprecated in the new implementation;
-    ///     skills are now strongly-typed configuration classes.
-    /// </summary>
-    public string SkillsDirectory { get; set; } = string.Empty;
 
     /// <summary>
     ///     SQL Server connection string for persistence.

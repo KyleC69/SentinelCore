@@ -67,7 +67,6 @@ public static class RuntimeSettingsServiceExtensions
         services.AddSingleton<IValidateOptions<DomainKnowledgeOptions>, DomainKnowledgeOptionsValidator>();
         services.AddSingleton<IValidateOptions<SafetyEngineOptions>, SafetyEngineOptionsValidator>();
         services.AddSingleton<IValidateOptions<SentinelSecurityOptions>, SentinelSecurityOptionsValidator>();
-        services.AddSingleton<IValidateOptions<SignalWhitelistOptions>, SignalWhitelistOptionsValidator>();
 
         return services;
     }

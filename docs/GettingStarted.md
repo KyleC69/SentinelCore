@@ -22,13 +22,13 @@ Optional:
 
 Use strong secrets and do not place connection strings or `SENTINEL_KEY` in source control.
 
-The current host validates `REMOTEKB` but does not show a complete remote knowledge-base wiring path. Treat it as a required deployment setting rather than evidence that the RAG store is persistent or remote.
+`REMOTEKB` is the SQL Server connection string of the remote knowledge base. The host registers it with `AddRemoteKb(...)` and brings its schema to the shape its stores expect before any work starts, using embedded SQL scripts; a database that is missing or has drifted is repaired in place, and a shape that cannot be repaired fails startup.
 
 ## Database readiness
 
-The Case Flow Engine is registered by `AddSentinelCore(...)` itself — it is a required part of the platform, not an opt-in module. A SQL Server database and the modelled tables/sequences must exist before case creation or querying.
+The Case Flow Engine is registered by `AddSentinelCore(...)` itself — it is a required part of the platform, not an opt-in module. A SQL Server database and the modelled tables/sequences must exist before case creation or querying; the engine validates and persists but does not provision schema on first run. Schema deployment is therefore an external prerequisite in the current codebase.
 
-`projects/SentinelCore.CaseFlowEngine/migration.sql` currently contains only EF migration-history setup; it does not provision the complete SentinelCore schema. Schema deployment is therefore an external prerequisite in the current codebase.
+No complete database provisioning script ships in the repository. The remote knowledge base is the counter-example: its schema is initialized at startup from embedded SQL scripts.
 
 ## Start the model provider
 
@@ -38,9 +38,15 @@ Model profiles are persisted under:
 %LOCALAPPDATA%\SentinelCore\model-configuration.json
 ```
 
-The UI starts with a model card for every tier, configured to use Ollama's `gpt-oss:120b-cloud` model at the local Ollama endpoint. Saved profiles override these defaults tier by tier, so a first-run profile file is not required. The Model Configuration page can be used to review or change the defaults and save them. The selected `AgentPresetDefinition` supplies the tier; `ModelResolver` requires a matching profile, which the UI host provides.
+Runtime settings — including the settings sections consumed by the host — are persisted under:
 
-Supported provider values are implemented in `SentinelChatClientFactory`:
+```text
+%LOCALAPPDATA%\SentinelCore\runtime-settings.json
+```
+
+`SentinelCoreSettings` is registered by `AddSentinelCore` itself and overlaid by the persisted model configuration document. Nothing is seeded and nothing falls back: model cards are keyed by the alias each preset binds through, a card entry is a decision, and a preset without a card is a gate condition. The Model Configuration page is where cards are reviewed and saved; `ModelResolver` requires a matching profile.
+
+Supported provider values are implemented in `ModelProviderFactory` (behind `IChatClientFactory`):
 
 - Ollama
 - OpenAI
@@ -51,7 +57,7 @@ Supported provider values are implemented in `SentinelChatClientFactory`:
 - Azure AI inference endpoint
 - ONNX Runtime GenAI
 
-For Ollama, the default chat and embedding endpoint is `http://127.0.0.1:11434`. The whitelist defaults to the `nomic-embed-text` embedding model. The default chat model is an Ollama cloud model; Ollama must be running, signed in to an account with cloud access, and able to reach the cloud service.
+For Ollama, the conventional local endpoint is `http://127.0.0.1:11434`. The single embedding card (`SentinelCoreSettings.EmbeddingModel`) warrants the platform embedding dimension and serves every vector consumer; unset or unusable, vector capabilities suspend and investigation continues. If a card names an Ollama cloud model, Ollama must be running, signed in to an account with cloud access, and able to reach the cloud service.
 
 ## Build and run
 
@@ -70,36 +76,32 @@ The WPF host is the current runnable application. It requires Windows and a usab
 The following mirrors the current UI composition boundary:
 
 ```csharp
-SentinelCoreSettings settings = new()
-{
-    SqlConnectionString = caseFlowConnectionString,
-    OrchestrationType = OrchestrationType.TheCore,
-    TierModels = loadedTierModels
-};
-
-services.AddSentinelCore(settings);
+services.AddSentinelCore(hostConfiguration); // reads SENTINEL_CORE from the environment and registers the Case Flow Engine
+services.AddRemoteKb(remoteKbConnectionString);
 services.AddSentinelCoreUi();
 ```
 
 Other hosts should preserve the same separation:
 
-- `AddSentinelCore(...)` for the platform **and** the required Case Flow Engine (`SqlConnectionString` must be set).
+- `AddSentinelCore(IConfiguration)` for the platform **and** the required Case Flow Engine; connection strings are environment material read inside the registration, never persisted.
+- `AddRemoteKb(...)` for the remote knowledge base, if the host uses one.
 - Host-owned presentation services only in the host.
 
 ## Startup order
 
 1. Generic host starts.
-2. Persisted MCP definitions are loaded.
-3. Each persisted MCP server is started best-effort.
-4. The WPF main window is shown.
-5. `AISystemsInitialization` starts/validates MCP servers again and initializes the selected orchestration.
-6. Agent construction resolves each required model tier and builds the workflow.
+2. The remote knowledge-base schema is brought up to the shape its stores expect; an unrepairable shape fails startup.
+3. Persisted MCP definitions are loaded.
+4. Each persisted MCP server is started best-effort.
+5. The WPF main window is shown.
+6. `AISystemsInitialization` starts/validates MCP servers again and initializes the selected orchestration.
+7. Agent construction resolves each preset's model card and builds the workflow.
 
-An MCP server failure is logged; it does not prevent the rest of the host from starting. A missing required model tier can prevent orchestration initialization because an agent cannot be constructed without its tier profile.
+An MCP server failure is logged; it does not prevent the rest of the host from starting. A preset without a bound model card is a gate condition: agent construction fails rather than falling back, and that can prevent orchestration initialization.
 
 ## First operator action
 
-1. Review the prefilled profiles on **Model Configuration** and save any changes. Ensure the local Ollama service and cloud access are available.
+1. Configure the model cards on **Model Configuration** and save. Every preset that agent construction needs must resolve to a card; a missing card is a gate condition. Ensure the endpoint a card names is reachable.
 2. Configure MCP servers on the **MCP Servers** page.
 3. Use **Chat** mode for a direct answer.
 4. Use **Investigation** mode to create a case and invoke the investigation graph.
@@ -108,8 +110,15 @@ The UI stamps every outbound operator message with the fixed `CoreUi` source and
 
 ## Known setup gaps
 
-- No complete database provisioning script is present.
+- No complete database provisioning script for the case database is present.
 - Installer/deployment packaging is not present.
-- `REMOTEKB` is required but the current RAG index is in memory.
+- Whitelist storage exists, but its match and retrieval methods are unimplemented seams and the whitelist executor is not wired into the connected workflow graph.
 - Some hosts or non-WPF entry points may require the same registrations to be added explicitly.
 - Agent initialization depends on external model endpoints being available.
+
+## Change table
+
+| Version | Date | Author | Change summary |
+| ------- | ---- | ------ | -------------- |
+| 1.0.0 | unknown | KyleC69 | Initial version |
+| 1.1.0 | unknown | KyleC69 | Documented the AddRemoteKb seam and startup schema initialization; removed the stale migration.sql and default-model claims; updated the composition example to AddSentinelCore(IConfiguration); added the runtime settings document path; refreshed known gaps |

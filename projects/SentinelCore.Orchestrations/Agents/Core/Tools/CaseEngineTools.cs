@@ -13,6 +13,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
+using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.CaseFlow;
 
@@ -33,6 +34,7 @@ public class CaseEngineTools
 
 {
 
+    private readonly ICaseFile _caseFile;
     private readonly ICaseFlowEngine _engine;
 
 
@@ -42,9 +44,18 @@ public class CaseEngineTools
 
 
 
-    public CaseEngineTools(ICaseFlowEngine engine)
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="CaseEngineTools" /> class.
+    /// </summary>
+    /// <param name="engine">The engine that owns case creation and lifecycle.</param>
+    /// <param name="caseFile">The case file that owns the case's report.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="engine" /> or <paramref name="caseFile" /> is <see langword="null" />.
+    /// </exception>
+    public CaseEngineTools(ICaseFlowEngine engine, ICaseFile caseFile)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _caseFile = caseFile ?? throw new ArgumentNullException(nameof(caseFile));
     }
 
 
@@ -92,20 +103,31 @@ public class CaseEngineTools
     /// <summary>
     ///     Inserts the final investigation report for a case into the database.
     /// </summary>
-    /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCase" />.</param>
+    /// <param name="caseID">The numeric case id to insert into, as returned by <see cref="CreateCaseAsync" />.</param>
     /// <param name="finalReport">The final investigation report text.</param>
     /// <returns>A result describing the outcome of the insert.</returns>
     [Description("Inserts the final investigation report for a case")]
-    public Task<ToolResult> InsertReport([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("The final investigation report text")] string finalReport)
+    [AIFunctionName("sc_internal_insert_report")]
+    public async Task<ToolResult> InsertReport([Description("The numeric case id to insert into, as returned by CreateCase")] string caseID, [Description("The final investigation report text")] string finalReport)
     {
+        // A malformed id is a recoverable tool failure, not an exception that fails the agent's turn.
         if (!TryValidateCaseId(caseID, out string failureDetails))
         {
-
+            return ToolResult.Fail(failureDetails);
         }
 
-        // Persistence for the final report is not implemented yet; the tool reports a no-op result
-        // so that an agent can call it without failing.
-        return Task.FromResult(ToolResult.Ok("No results"));
+        int caseId = int.Parse(caseID.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+
+        try
+        {
+            int stored = await _caseFile.RecordReportAsync(caseId, finalReport).ConfigureAwait(false);
+
+            return ToolResult.Ok($"Stored {stored} characters of report for case {caseId}.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return ToolResult.Fail($"The report was not stored for case {caseId}: {ex.Message}");
+        }
     }
 
 
@@ -134,7 +156,6 @@ public class CaseEngineTools
         failureDetails = $"'{caseID}' is not a valid case id. The case id must be the numeric id returned by CreateCase (for example '12').";
         return false;
     }
-
 
 
 

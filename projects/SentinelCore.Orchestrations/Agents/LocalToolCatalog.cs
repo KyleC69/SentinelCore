@@ -6,11 +6,11 @@
 
 
 
+using SentinelCore.Orchestrations.Abstractions;
 
 
 namespace SentinelCore.Orchestrations.Agents;
 
-using SentinelCore.Orchestrations.Abstractions;
 
 
 

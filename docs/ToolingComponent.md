@@ -70,18 +70,20 @@ A call-site selection replaces a preset's default groups; it does not add to the
 
 ## Preset defaults
 
-| Preset | Default tier | Default tool groups |
+Model cards are bound by alias. `ModelResolver` resolves a preset's own explicit profile first, then the card bound by the preset's `ModelCardAlias` (its canonical name when the alias is unset); an unconfigured preset resolves to nothing — a gate condition, never a fallback. Aliases are bound on the Model Configuration page.
+
+| Preset | Model card alias | Default tool groups |
 | --- | --- | --- |
-| Core | Core | Internal, Knowledge, Utilities |
-| Manager | Manager | None |
-| Classifier | Utility | Utilities (overridden to None by the active workflow call) |
-| Safety | Utility | Hardening, Identity, Configuration, Utilities |
-| Evidence collector | Worker | Forensics, Persistence, Execution, MemoryInspection, Identity, NetworkAccess, Cryptography, Utilities |
-| Worker/researcher | Worker | Same forensic/tool breadth as Evidence collector |
-| Adversarial | Worker | Same forensic/tool breadth as Evidence collector |
-| Report writer | Utility | Internal, Utilities |
-| Utility | Utility | Utilities |
-| Aggregator | Utility | Internal, Utilities |
+| Core | `TheCore` | Internal, Knowledge, Utilities |
+| Manager | `ManagerAgent` | None |
+| Classifier | `ClassifierAgent` | Utilities (overridden to None by the active workflow call) |
+| Safety | `SafetyAgent` | Hardening, Identity, Configuration, Utilities |
+| Evidence collector | `EvidenceCollectorAgent` | Forensics, Persistence, Execution, MemoryInspection, Identity, NetworkAccess, Cryptography, Utilities |
+| Worker/researcher | `GenericWorkerAgent` | Same forensic/tool breadth as Evidence collector |
+| Adversarial | `AdversarialAgent` | Same forensic/tool breadth as Evidence collector |
+| Report writer | `ReportWriterAgent` | Internal, Utilities |
+| Utility | `UtilityAgent` | Utilities |
+| Aggregator | `AggregatorAgent` | Internal, Utilities |
 
 
 
@@ -116,4 +118,11 @@ New destructive/remediating capabilities require a separate human-approval desig
 For an MCP tool:
 
 Tools are dynamically discovered at startup from the MCP Server.
+
+## Change table
+
+| Version | Date | Author | Change summary |
+| ------- | ---- | ------ | -------------- |
+| 1.0.0 | unknown | KyleC69 | Initial version |
+| 1.1.0 | unknown | KyleC69 | Replaced the obsolete model-tier column with the model card alias each preset binds through, documenting that an unconfigured preset is a gate condition rather than a fallback |
 

@@ -13,7 +13,7 @@ namespace SentinelCore.Contracts.CaseFlow;
 
 
 /// <summary>
-///     Describes why a signal was judged to be on the operator's whitelist.
+///   Returns a match result with some details on the pattern and the whitelist entry that matched it.
 /// </summary>
 /// <remarks>
 ///     A match is a decision, not a transformation: the inbound signal is unchanged by it. Callers use the
@@ -23,32 +23,26 @@ public sealed class WhitelistMatch
 {
 
     /// <summary>
-    ///     The database record identifier of the matched whitelist entry.
+    ///     The database record identifier of the matched Signal entry.
+    ///     <see cref="Signal.Id" />
     /// </summary>
-    public int Id { get; init; }
+    public int SignalId { get; init; }
 
     /// <summary>
-    ///     How the match was determined.
-    /// </summary>
-    public WhitelistMatchKind MatchKind { get; init; }
-
-    /// <summary>
-    ///     The similarity score of the match, or <c>1.0</c> when the match was an exact text match.
-    /// </summary>
-    public double Score { get; init; }
-
-    /// <summary>
-    ///     The whitelisted signal text that the inbound signal matched.
-    /// </summary>
-    public string SignalText { get; init; } = string.Empty;
-
-    /// <summary>
-    ///     The <see cref="SignalWhitelistEntry.SignalWhitelistId" /> of the matched entry.
+    ///     The database record identifier of the matched whitelist entry. If whitelisted.
+    ///     The <see cref="WhitelistEntryItem.Id" /> of the matched entry.
     /// </summary>
     public int SignalWhitelistId { get; init; }
 
     /// <summary>
-    ///     The registered origin recorded on the matched whitelist entry.
+    ///     The similarity score of the match.
     /// </summary>
-    public string Source { get; init; } = string.Empty;
+    public double Score { get; init; }
+
+
+
+
+
+public string Source { get; init; }
+
 }

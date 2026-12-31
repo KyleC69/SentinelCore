@@ -140,36 +140,55 @@
                 BorderThickness="1"
                 CornerRadius="8">
                 <Grid>
-                    <markdown:MarkdownView
-                        Markdown="{Binding ReportMarkdown}"
-                        WordWrap="True"
-                        Padding="16"
-                        VerticalScrollBarVisibility="Auto"
-                        HorizontalScrollBarVisibility="Disabled">
-                        <markdown:MarkdownView.ThemeResources>
-                            <!-- Scopes the library's shipped dark theme to the report pane. -->
-                            <ResourceDictionary
-                                Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
-                        </markdown:MarkdownView.ThemeResources>
-                    </markdown:MarkdownView>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <!-- Empty state: nothing selected, or the selected case carries no report -->
-                    <StackPanel
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        MaxWidth="480"
-                        Visibility="{Binding HasReport, Converter={StaticResource InvertBoolToVisibility}}">
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            Style="{StaticResource SubtitleText}"
-                            Margin="0,0,0,8"
-                            Text="{Binding EmptyReportHeading}" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            TextAlignment="Center"
-                            Style="{StaticResource BodyText}"
-                            Text="{Binding EmptyReportMessage}" />
+                    <!-- Toolbar -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,8">
+                        <Button
+                            Command="{Binding ExportReportCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            Content="Export Report"
+                            ToolTip="Export the current report to a markdown file" />
                     </StackPanel>
+
+                    <!-- Content: MarkdownView and empty state -->
+                    <Grid Grid.Row="1">
+                        <markdown:MarkdownView
+                            Markdown="{Binding ReportMarkdown}"
+                            WordWrap="True"
+                            Padding="16" IsSelectable="True"
+                            VerticalScrollBarVisibility="Auto"
+                            Background="DarkSlateGray"
+                            HorizontalScrollBarVisibility="Disabled">
+                            <markdown:MarkdownView.ThemeResources>
+                                <!-- Scopes the library's shipped dark theme to the report pane. -->
+                                <ResourceDictionary
+                                    Source="pack://application:,,,/MarkdownViewer.Wpf;component/Themes/DarkTheme.xaml" />
+                            </markdown:MarkdownView.ThemeResources>
+                        </markdown:MarkdownView>
+
+                        <!-- Empty state: nothing selected, or the selected case carries no report -->
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="480"
+                            Visibility="{Binding HasReport, Converter={StaticResource InvertBoolToVisibility}}">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource SubtitleText}"
+                                Margin="0,0,0,8"
+                                Text="{Binding EmptyReportHeading}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                TextAlignment="Center"
+                                Style="{StaticResource BodyText}"
+                                Text="{Binding EmptyReportMessage}" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

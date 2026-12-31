@@ -13,6 +13,7 @@ using SentinelCore.CaseFlowEngine.DBEntities;
 using SentinelCore.CaseFlowEngine.Infrastructure;
 using SentinelCore.CaseFlowEngine.Persistence;
 using SentinelCore.Contracts.CaseFlow;
+using SentinelCore.Orchestrations.Exceptions;
 
 
 
@@ -123,22 +124,23 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
         {
             await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-            // 1. Retrieve the current case
-            CaseEntity? entity = await db.CaseEntities.FindAsync(new object[] { caseId }, cancellationToken);
+            // 1. Retrieve the current case; an absent case is refused with this method's documented failure.
+            CaseEntity? entity = await CaseRow.FindAsync(db, caseId, cancellationToken).ConfigureAwait(false);
 
             if (entity is null)
             {
-                throw new KeyNotFoundException($"Case with ID '{caseId}' not found.");
+                throw new SentinelCaseEngineException($"Case with ID '{caseId}' not found.");
+                
             }
 
-            CaseStatus currentStatus = entity.CaseStatus;
+            CaseStatus currentStatus = (CaseStatus)entity.CaseStatus;
 
             // 2. Validate the transition is allowed by the lifecycle
             ValidateTransition((int)currentStatus, (int)status);
 
             // 4. Apply the transition
-            entity.CaseStatus = status;
-            entity.UpdatedAt = DateTime.Now;
+            entity.CaseStatus = (int)status;
+            CaseRow.Stamp(entity);
 
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -150,7 +152,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
         {
             // In a real scenario, we would use IErrorReporter here.
             // For now, we wrap in a domain-specific exception if it's not already one.
-            throw new CaseFlowException($"Failed to advance case {caseId} to {status}.", ex);
+            throw new SentinelCaseEngineException($"Failed to advance case {caseId} to {status}.", ex);
         }
     }
 
@@ -236,7 +238,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
         try
         {
             await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-            CaseEntity? entity = await db.CaseEntities!.FirstOrDefaultAsync(c => c.Id == caseId, cancellationToken).ConfigureAwait(false);
+            CaseEntity? entity = await CaseRow.FindAsync(db, caseId, cancellationToken).ConfigureAwait(false);
 
             // Boundary conversion: the EF entity never leaves this project.
             return entity?.ToContract();
@@ -267,7 +269,7 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
     public async Task<int> GetCaseCountByStatusAsync(CaseStatus status, CancellationToken cancellationToken = default)
     {
         await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await db.CaseEntities!.Where(d => d.CaseStatus == status).CountAsync(cancellationToken);
+        return await db.Cases!.Where(d => d.CaseStatus == (int)status).CountAsync(cancellationToken);
     }
 
 
@@ -289,14 +291,14 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
         {
             await using SentinelCoreDBContext db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-            if (db.CaseEntities is null)
+            if (db.Cases is null)
             {
-                throw new InvalidOperationException("CaseEntities DbSet is not initialized in the database context.");
+                throw new InvalidOperationException("Cases DbSet is not initialized in the database context.");
             }
 
             Dictionary<CaseStatus, int> counts = Enum.GetValues<CaseStatus>().ToDictionary(status => status, _ => 0);
 
-            List<StatusCount> grouped = await db.CaseEntities.GroupBy(c => c.CaseStatus).Select(g => new StatusCount((int)g.Key, g.Count())).ToListAsync(cancellationToken).ConfigureAwait(false);
+            List<StatusCount> grouped = await db.Cases.GroupBy(c => c.CaseStatus).Select(g => new StatusCount(g.Key, g.Count())).ToListAsync(cancellationToken).ConfigureAwait(false);
 
             foreach (StatusCount group in grouped)
             {
@@ -359,10 +361,10 @@ public sealed class CaseFlowEngine : ICaseFlowEngine
             // A new case requires only its signal. Pattern memory is produced after the case
             // concludes, so the case is inserted with PatternMemoryEntityId left null.
             // See case status enum file for status definitions. The initial status is "Initialized" (0).
-            CaseEntity parent = new() { SignalEntity = signal, CaseStatus = (int)CaseStatus.Initialized, CreatedAt = DateTime.Now };
+            CaseEntity parent = new() { Signal = signal, CaseStatus = (int)CaseStatus.Initialized, CreatedAt = DateTime.Now };
 
             // Save the parent with the child attached
-            db.CaseEntities!.Add(parent);
+            db.Cases!.Add(parent);
 
 
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

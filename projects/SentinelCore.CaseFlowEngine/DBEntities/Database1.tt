@@ -13,7 +13,7 @@
     // The following entries are the only required settings.
     Settings.DatabaseType                 = DatabaseType.SqlServer; // SqlServer, SQLite, PostgreSQL, MySql, Oracle
     Settings.TemplateType                 = TemplateType.EfCore10; // Ef6, EfCore8-10
-    Settings.ConnectionString             = "Data Source=DESKTOP-NC01091;Initial Catalog=SentinelCore;Integrated Security=True;MultipleActiveResultSets=True;Encrypt=false;TrustServerCertificate=true"; // This is used by the generator to reverse engineer your database
+    Settings.ConnectionString             = "Data Source=DESKTOP-NC01091;Initial Catalog=SentinelCore;Integrated Security=True;MultipleActiveResultSets=True;Encrypt=false;TrustServerCertificate=true"; // This is used by the gener
     Settings.ConnectionStringActions      = ""; // EFCore only. Additional method chain to append to the database provider setup in OnConfiguring. e.g. ".EnableRetryOnFailure(maxRetryCount: 10, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null)"
     Settings.ConnectionStringName         = "SentinelCoreDBContext"; // ConnectionString key as specified in your app.config/web.config/appsettings.json. Not used by the generator, but is placed into the generated DbContext constructor.
     Settings.DbContextName                = "SentinelCoreDBContext"; // Class name for the DbContext to be generated.
@@ -21,8 +21,8 @@
     Settings.GenerateSeparateFiles        = true;
     Settings.Namespace                    = DefaultNamespace; // Override the default namespace here. Please use double quotes, example: "Accounts.Billing"
     Settings.UseFileScopedNamespaces      = true; // If true, uses C# 10 file-scoped namespace syntax (namespace X;) instead of block-scoped (namespace X { })
-    Settings.AddUnitTestingDbContext      = true;  // Will add a FakeDbContext and FakeDbSet for easy unit testing. Read https://github.com/ReversePOCO/EntityFramework-Reverse-POCO-Code-First-Generator/wiki/FakeDbContext
-    Settings.FakeDbContextInDebugOnlyMode = true; // If true, wraps Fake* classes in #if DEBUG / #endif so they are excluded from Release builds.
+    Settings.AddUnitTestingDbContext      = false;  // Will add a FakeDbContext and FakeDbSet for easy unit testing. Read https://github.com/ReversePOCO/EntityFramework-Reverse-POCO-Code-First-Generator/wiki/FakeDbContext
+    Settings.FakeDbContextInDebugOnlyMode = false; // If true, wraps Fake* classes in #if DEBUG / #endif so they are excluded from Release builds.
 
 
     // Filtering **************************************************************************************************************************
@@ -81,7 +81,7 @@
     Settings.OnConfiguration                        = OnConfiguration.ConnectionString; // Configuration, ConnectionString, Omit. EFCore only. Determines the code generated within DbContext.OnConfiguration(). Please read https://github.com/ReversePOCO/EntityFramework-Reverse-POCO-Code-First-Generator/wiki/Settings.OnConfiguration
     Settings.AddParameterlessConstructorToDbContext = true; // EF6 only. If true, then DbContext will have a default (parameter-less) constructor which automatically passes in the connection string name, if false then no parameter-less constructor will be created.
     Settings.ConfigurationClassName                 = "Configuration"; // Configuration, Mapping, Map, etc. This is appended to the Poco class name to configure the mappings.
-    Settings.TableSuffix                            = null; // Appended to every generated class name: "Dto" turns Order into OrderDto, "Entity" into OrderEntity. null adds nothing.
+    Settings.TableSuffix                            = "Entity"; // Appended to every generated class name: "Dto" turns Order into OrderDto, "Entity" into OrderEntity. null adds nothing.
     Settings.UseMappingTables                       = false; // If true, mapping will be used, and no mapping tables will be generated. If false, all tables will be generated.
 
     Settings.EntityClassesModifiers        = "public"; // "public partial";
@@ -104,13 +104,13 @@
     Settings.AddIDbContextFactory                   = true; // Will add a default IDbContextFactory<DbContextName> implementation for easy dependency injection
     Settings.UsePrivateSetterForComputedColumns     = true; // If the columns is computed, use a private setter.
     Settings.IncludeGeneratorVersionInCode          = false; // If true, will include the version number of the generator in the generated code (Settings.ShowLicenseInfo must also be true).
-    Settings.TrimCharFields                         = false; // EF Core option only. If true, will TrimEnd() 'char' fields when read from the database.
+    Settings.TrimCharFields                         = true; // EF Core option only. If true, will TrimEnd() 'char' fields when read from the database.
     Settings.IncludeFieldNameConstants              = false; // Will include public const string {{NameHumanCase}}Field = "{{NameHumanCase}}"; in the generated POCO class. It allows you to use a constant instead of magic strings.
     Settings.UsePropertiesForStoredProcResultSets   = true; // Stored procedure result set return models are rendered as fields (false) or properties (true).
     Settings.MergeMultipleStoredProcModelsIfAllSame = true; // Some stored procedures are reported as having multiple result sets when in fact there is only one. Set this to true to merge identical result sets.
-    Settings.AdditionalNamespaces                   = new List<string> { "SentinelCore.Contracts.Cfe", "SentinelCore.Contracts.CaseFlow" }; // To include extra namespaces, include them here. i.e. new List<string> { "Microsoft.AspNetCore.Identity.EntityFrameworkCore", "System.ComponentModel.DataAnnotations" };
+    Settings.AdditionalNamespaces                   = new List<string> { "SentinelCore.Contracts.CaseFlow" }; // To include extra namespaces, include them here. i.e. new List<string> { "Microsoft.AspNetCore.Identity.EntityFrameworkCore", "System.ComponentModel.DataAnnotations" };
     Settings.AdditionalContextInterfaceItems        = new List<string>(); // example: new List<string> { "void SetAutoDetectChangesEnabled(bool flag);" };
-    Settings.AdditionalFileHeaderText               = new List<string> { "global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;" }; // This will put additional lines verbatim at the top of each file under the comments, 1 line per entry
+    Settings.AdditionalFileHeaderText               = new List<string>(); // { "global using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;" }; // This will put additional lines verbatim at the top of each file under the comments, 1 line per entry
     Settings.AdditionalFileFooterText               = new List<string>(); // This will put additional lines verbatim at the end of each file above the // </auto-generated>, 1 line per entry
 
     // Language choices
@@ -124,7 +124,7 @@
     Settings.UseResharper                        = true;  // If true, will add a list of 'ReSharper disable' comments to the top of each file
     Settings.ShowLicenseInfo                     = false; // If true, will add the licence info comment to the top of each file
     Settings.IncludeConnectionSettingComments    = false; // Add comments describing connection settings used to generate file
-    Settings.IncludeCodeGeneratedAttribute       = false; // If true, will include the [GeneratedCode] attribute before classes, false to remove it.
+    Settings.IncludeCodeGeneratedAttribute       = true; // If true, will include the [GeneratedCode] attribute before classes, false to remove it.
     Settings.IncludeColumnsWithDefaults          = true;  // If true, will set properties to the default value from the database.
     Settings.GenerateHasDefaultValueSql          = true; // EFCore only. If true, will emit .HasDefaultValueSql() in the entity configuration for columns with a SQL default, making defaults queryable via EF model reflection.
 
@@ -429,8 +429,7 @@
         // Use this TableRename function to rename Treez to the plural (not singular) form, Trees:
         //if (name == "Treez") return "Trees";
 
-        if (name == "SignalWhitelist") return "SignalWhitelistEntity";
-        if (name == "SignalWhitelistHit") return "SignalWhitelistHitEntity";
+
 
         return name;
     };

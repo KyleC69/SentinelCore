@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -14,7 +14,6 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>SentinelCore.UI</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-
   </PropertyGroup>
 
   <ItemGroup>

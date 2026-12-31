@@ -6,6 +6,7 @@
 
 
 
+using SentinelCore.CaseFlowEngine.DBEntities.Data.Entities;
 using SentinelCore.Contracts.CaseFlow;
 
 
@@ -18,40 +19,66 @@ namespace SentinelCore.CaseFlowEngine.Persistence;
 
 
 /// <summary>
-///     Provides extension methods that map between <see cref="Evidence" /> contract
-///     objects and <see cref="EvidenceEntity" /> persistence objects.
+///     Maps the <see cref="Evidence" /> contract onto its <see cref="EvidenceEntity" /> persistence object.
 /// </summary>
 public static class EvidenceMappingExtensions
 {
+    /// <summary>
+    ///     Maps the contract object to a new EF entity.
+    /// </summary>
+    /// <param name="evidence">The evidence to map from.</param>
+    /// <returns>A new <see cref="EvidenceEntity" /> populated from <paramref name="evidence" />.</returns>
+    /// <remarks>
+    ///     The evidence number belongs to the report that cites the observation, so it is carried through as given
+    ///     and stored as the report's own identifier for it. The record identifier and the report record are the
+    ///     database's and the Case File's to assign, never the contract's. The parent navigations are never adopted
+    ///     from the contract: the report is scoped by the module, and a mapped navigation would graft a phantom
+    ///     report into the change graph.
+    /// </remarks>
+    public static EvidenceEntity ToEntity(this Evidence evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        return new()
+        {
+                ReportEvidenceId = evidence.ReportEvidenceId,
+                Source = evidence.Source,
+                Observation = evidence.Observation,
+                Reliability = evidence.Reliability,
+                Classification = evidence.Classification,
+                Relevance = evidence.Relevance,
+                Impact = evidence.Impact,
+                CollectionDate = evidence.CollectionDate,
+                Case = null!,
+                CaseReport = null!
+        };
+    }
+
+
 
 
 
     /// <summary>
-    ///     Maps the DTO instance to the corresponding EF Entity.
+    ///     Maps a stored entity back to its contract representation.
     /// </summary>
-    /// <returns>The mapped EF Entity.</returns>
-    public static EvidenceEntity ToEntity(this Evidence evidence)
+    /// <param name="entity">The persistence entity to map from.</param>
+    /// <returns>A new <see cref="Evidence" /> populated from <paramref name="entity" />.</returns>
+    public static Evidence ToContract(this EvidenceEntity entity)
     {
-        // Implementation logic will go here, mapping all public properties
-        // to the fields of the EvidenceToEntity structure.
+        ArgumentNullException.ThrowIfNull(entity);
+
         return new()
         {
-
-                // Example mapping:
-                Id = evidence.Id,
-                CollectorAgent = evidence.CollectorAgent,
-                SourcePath = evidence.SourcePath,
-                SourceType = evidence.SourceType,
-                Observation = evidence.Observation,
-                ObservedAt = evidence.ObservedAt,
-                CreatedAt = evidence.CreatedAt,
-                Confidence = evidence.Confidence,
-                CaseId = evidence.CaseId,
-                // A detached evidence DTO carries no parent case: mapping it must not throw and
-                // must not materialise a phantom CaseEntity graph. The gateway assigns the
-                // authoritative CaseId from its own parameter, never from the navigation.
-                CaseEntity = evidence.Case is null ? null : evidence.Case.ToEntity()
-                // Other properties...
+                Id = entity.Id,
+                // The stored column is fixed width, so its trailing padding is storage, not part of the label.
+                ReportEvidenceId = entity.ReportEvidenceId?.TrimEnd() ?? string.Empty,
+                Source = entity.Source ?? string.Empty,
+                Observation = entity.Observation ?? string.Empty,
+                Reliability = entity.Reliability ?? string.Empty,
+                Classification = entity.Classification ?? string.Empty,
+                Relevance = entity.Relevance ?? string.Empty,
+                Impact = entity.Impact ?? string.Empty,
+                CollectionDate = entity.CollectionDate
         };
     }
 }

@@ -8,6 +8,7 @@
 
 using Microsoft.Extensions.Options;
 
+using SentinelCore.CaseFlowEngine.Persistence;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
 using SentinelCore.Contracts.Contracts;
@@ -49,11 +50,10 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 /// <param name="options">The whitelist options that enable the gate and set the similarity threshold.</param>
 [YieldsOutput(typeof(ChatMessage))]
 [SendsMessage(typeof(ChatMessage))]
-public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder, IOptions<SignalWhitelistOptions> options) : Executor<ChatMessage, ChatMessage>("WhitelistExecutor", declareCrossRunShareable: true)
+public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhitelistStore store, ISignalEmbedder embedder) : Executor<ChatMessage, ChatMessage>("WhitelistExecutor", declareCrossRunShareable: true)
 {
 
     private readonly ISignalEmbedder _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
-    private readonly IOptions<SignalWhitelistOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
     private readonly ISystemReporter _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
     private readonly IWhitelistStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private const string DefaultSignalSource = "OperatorConsole";
@@ -118,13 +118,6 @@ public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhiteli
     /// </returns>
     private async ValueTask<ChatMessage?> ProcessMessageAsync(ChatMessage message, IWorkflowContext context, CancellationToken ct)
     {
-        SignalWhitelistOptions options = _options.Value;
-
-        if (!options.Enabled)
-        {
-            _reporter.ReportDebug($"[{Id}] Whitelist is disabled; passing the signal through.");
-            return message;
-        }
 
         // A conversational message is not a signal and must never be suppressed.
         if (!string.Equals(message.GetChatType(), InvestigationChatType, StringComparison.OrdinalIgnoreCase))
@@ -143,7 +136,7 @@ public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhiteli
         float[]? embedding = await _embedder.TryEmbedAsync(signalText, ct).ConfigureAwait(false);
         string modelId = embedding is null ? string.Empty : _embedder.ModelId;
 
-        WhitelistMatch? match = await _store.FindMatchAsync(signalText, embedding, modelId, options.SimilarityThreshold, ct).ConfigureAwait(false);
+        WhitelistMatch? match = await _store.FindMatchAsync(signalText, ct).ConfigureAwait(false);
 
         if (match is null)
         {
@@ -153,9 +146,8 @@ public sealed partial class WhiteListExecutor(ISystemReporter reporter, IWhiteli
         string source = string.IsNullOrWhiteSpace(match.Source) ? DefaultSignalSource : match.Source;
 
         // Audit first: the operator must be able to see the suppression even if the notice cannot be shown.
-        SignalWhitelistHit hit = await _store.RecordHitAsync(match, signalText, source, modelId, ct).ConfigureAwait(false);
 
-        _reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " + $"(match: {match.MatchKind}, score: {match.Score:0.###}, hit id: {hit.Id}, source: {source}).");
+        _reporter.ReportInfo($"[{Id}] Signal suppressed by whitelist entry {match.SignalWhitelistId} " + $"score: {match.Score:0.###}, source: {source}).");
 
         ChatMessage notice = new(ChatRole.Assistant, $"ℹ️ This signal matches whitelist entry #{match.SignalWhitelistId} and is benign by operator definition. " + "It has been logged for review and no investigation was opened.") { AuthorName = "Whitelist" };
 

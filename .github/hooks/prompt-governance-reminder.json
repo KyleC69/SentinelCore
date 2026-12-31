@@ -4,7 +4,9 @@
         "userPromptTransformed": [
             {
                 "type": "command",
-                "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/hooks/prompt-governance-reminder.ps1"
+                "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/hooks/prompt-governance-reminder.ps1",
+                "cwd": ".github/hooks",
+                "timeoutSec": 10
             }
         ]
     }

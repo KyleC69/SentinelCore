@@ -19,6 +19,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Authentication;
 
 using SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection;
+using SentinelCore.CaseFlowEngine.Persistence;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Events;
@@ -97,7 +98,6 @@ public static class SentinelCoreServiceExtensions
         services.Configure<NotificationOptions>(configuration.GetSection("Notifications"));
         services.Configure<RagSearchOptions>(configuration.GetSection("Rag"));
         services.Configure<DomainKnowledgeOptions>(configuration.GetSection("DomainKnowledge"));
-        services.Configure<SignalWhitelistOptions>(configuration.GetSection("SignalWhitelist"));
 
         // -- Runtime settings document: one store, one writer, one set of validators --
         services.AddRuntimeSettings();
@@ -113,14 +113,16 @@ public static class SentinelCoreServiceExtensions
         // gate condition the operator resolves on the Model Configuration page; the migrated configuration
         // document supplies the cards for an upgrade, not the code.
 
-        // -- Signal whitelist component --   nope broken by copilot
+        // -- Signal whitelist component -- //TODO: MUST verify that the whitelist is actually working and that the whitelist admin service is reachable from the UI
         // Entries stay with the whitelist facility; only its options share the settings document.
         // The embedder resolves the platform's single embedding card and reports card health, which the
         // model gate reads to raise system degradation.
         services.AddSingleton<EmbeddingCardHealthMonitor>();
         services.AddSingleton<IEmbeddingCardHealth>(sp => sp.GetRequiredService<EmbeddingCardHealthMonitor>());
         services.AddSingleton<ISignalEmbedder, ModelCardSignalEmbedder>();
+        services.AddSingleton<IWhitelistStore, WhitelistStore>();
         services.AddTransient<IWhitelistAdminService, WhitelistAdminService>();
+        
 
         // -- Signal embedding backfill utility --
         // One operator-invoked run fills the Embedding column of signals recorded without a vector. It
@@ -145,7 +147,7 @@ public static class SentinelCoreServiceExtensions
         // The provider factory is a single instance across both seams so the endpoint-keyed transport cache
         // actually outlives individual resolutions; it keeps no scoped state.
         services.AddSingleton<ModelProviderFactory>();
-        services.AddSingleton<IChatClientFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
+        services.AddSingleton<IChatClientFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());//<---- Why is this  GetService necessary??
         services.AddSingleton<IEmbeddingGeneratorFactory>(sp => sp.GetRequiredService<ModelProviderFactory>());
         services.AddSingleton<ISentinelCoreEvents, SentinelCoreEvents>();
         // The local tool catalog defers materialization until first use: the spawn-agent tool is

@@ -6,14 +6,11 @@
 
 
 
-using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using SentinelCore.CaseFlowEngine.DBEntities;
-using SentinelCore.CaseFlowEngine.Persistence.Schema;
 
 
 
@@ -26,9 +23,8 @@ namespace SentinelCore.Tests;
 
 
 /// <summary>
-///     A real LocalDB case-flow database the persistence tests run against: created once, schema brought
-///     to the model's shape by the live <see cref="CaseFlowSchemaInitializer" />, and cleared of signal
-///     rows between tests.
+///     A real LocalDB case-flow database the persistence tests run against: rebuilt from the live EF
+///     model once, and cleared of signal rows between tests.
 /// </summary>
 /// <remarks>
 ///     No in-memory provider and no fake context: the SQL Server vector columns, the sequence defaults,
@@ -53,8 +49,7 @@ internal static class TestSignalDatabase
     public static IDbContextFactory<SentinelCoreDBContext>? Factory { get; private set; }
 
     /// <summary>
-    ///     Set when the LocalDB build cannot express the vector column type; the schema initializer's
-    ///     failure.
+    ///     Set when the LocalDB build cannot express the model; the schema provisioning failure.
     /// </summary>
     public static Exception? EnvironmentFault { get; private set; }
 
@@ -63,7 +58,7 @@ internal static class TestSignalDatabase
 
 
     /// <summary>
-    ///     Creates the database once and runs the real schema initializer against it.
+    ///     Recreates the database from the live EF model once.
     /// </summary>
     public static async Task InitializeAsync()
     {
@@ -80,8 +75,6 @@ internal static class TestSignalDatabase
                 return;
             }
 
-            await CreateDatabaseIfMissingAsync().ConfigureAwait(false);
-
             ServiceCollection services = new();
             services.AddDbContextFactory<SentinelCoreDBContext>(options => options.UseSqlServer($"{Server};Database={DatabaseName};{ConnectionTail}"));
             _provider = services.BuildServiceProvider();
@@ -89,8 +82,12 @@ internal static class TestSignalDatabase
 
             try
             {
-                ICaseFlowSchemaInitializer initializer = new CaseFlowSchemaInitializer(factory, NullLogger<CaseFlowSchemaInitializer>.Instance);
-                await initializer.EnsureSchemaAsync().ConfigureAwait(false);
+                // The case-flow schema is provisioned outside the platform, so the harness rebuilds the
+                // database from the model the stores are mapped against. Dropping first keeps a database
+                // left behind by an earlier model from masking a mapping change.
+                await using SentinelCoreDBContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
+                await db.Database.EnsureDeletedAsync().ConfigureAwait(false);
+                await db.Database.EnsureCreatedAsync().ConfigureAwait(false);
                 Factory = factory;
             }
             catch (Exception ex)
@@ -121,7 +118,7 @@ internal static class TestSignalDatabase
         }
 
         await using SentinelCoreDBContext db = await Factory.CreateDbContextAsync().ConfigureAwait(false);
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM dbo.SignalEntity").ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM dbo.Signal").ConfigureAwait(false);
     }
 
 
@@ -148,28 +145,8 @@ internal static class TestSignalDatabase
                 Embedding = embedding
         };
 
-        db.SignalEntities.Add(entity);
+        db.Signals.Add(entity);
         await db.SaveChangesAsync().ConfigureAwait(false);
         return entity.Id;
-    }
-
-
-
-
-
-    private static async Task CreateDatabaseIfMissingAsync()
-    {
-        await using SqlConnection connection = new($"{Server};Database=master;{ConnectionTail}");
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        using SqlCommand exists = new("SELECT COUNT(*) FROM sys.databases WHERE name = @name", connection);
-        exists.Parameters.AddWithValue("@name", DatabaseName);
-        object? count = await exists.ExecuteScalarAsync().ConfigureAwait(false);
-
-        if (count is 0)
-        {
-            using SqlCommand create = new($"CREATE DATABASE [{DatabaseName}]", connection);
-            await create.ExecuteNonQueryAsync().ConfigureAwait(false);
-        }
     }
 }

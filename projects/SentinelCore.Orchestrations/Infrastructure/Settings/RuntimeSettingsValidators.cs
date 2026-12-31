@@ -266,28 +266,3 @@ public sealed class DomainKnowledgeOptionsValidator : IValidateOptions<DomainKno
 
 
 
-
-/// <summary>
-///     Validates the signal whitelist options used by the whitelist facility.
-/// </summary>
-public sealed class SignalWhitelistOptionsValidator : IValidateOptions<SignalWhitelistOptions>
-{
-    /// <summary>
-    ///     Confirms the whitelist similarity threshold stays within 0–1, the range a cosine score can
-    ///     produce.
-    /// </summary>
-    /// <param name="name">The options name being validated; not further inspected.</param>
-    /// <param name="options">The candidate options section.</param>
-    /// <returns>A failure result when the threshold is out of range, otherwise success.</returns>
-    public ValidateOptionsResult Validate(string? name, SignalWhitelistOptions options)
-    {
-        List<string> failures = [];
-
-        if (options.SimilarityThreshold is < 0 or > 1)
-        {
-            failures.Add("SimilarityThreshold must be between 0 and 1.");
-        }
-
-        return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
-    }
-}

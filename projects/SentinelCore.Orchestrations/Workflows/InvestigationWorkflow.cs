@@ -42,7 +42,7 @@ public class InvestigationWorkflow : WorkflowBase
     private readonly ISentinelAgentFactory _factory;
     private readonly IOptionsMonitor<OrchestrationOptions> _orchestrationOptions;
     private readonly IExecutorFactory _executorFactory;
-    private readonly ICaseDataGateway _caseData;
+    private readonly ICaseFile _caseFile;
 
 
 
@@ -51,10 +51,10 @@ public class InvestigationWorkflow : WorkflowBase
 
 
 
-    public InvestigationWorkflow(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor,ICaseDataGateway caseDataGateway, ISentinelAgentFactory sentinelAgentFactory, IOptionsMonitor<OrchestrationOptions> orchestrationOptions, ICaseFlowEngine caseEngine, IExecutorFactory executorFactory) : base(reporter, eventProcessor, orchestrationOptions.CurrentValue)
+    public InvestigationWorkflow(ISystemReporter reporter, IWorkflowEventProcessor eventProcessor,ICaseFile caseFile, ISentinelAgentFactory sentinelAgentFactory, IOptionsMonitor<OrchestrationOptions> orchestrationOptions, ICaseFlowEngine caseEngine, IExecutorFactory executorFactory) : base(reporter, eventProcessor, orchestrationOptions.CurrentValue)
     {
 
-        _caseData =caseDataGateway;
+        _caseFile = caseFile;
         _reporter = reporter;
         _cfe = caseEngine;
         _factory = sentinelAgentFactory;
@@ -90,11 +90,11 @@ public class InvestigationWorkflow : WorkflowBase
         SignalClassifierExecutor classifierExecutor = new SignalClassifierExecutor(agent, _reporter, _cfe);
         ExecutorCollection executors = _executorFactory.CreateAllExecutors();
         ReportWriterExec writerExec = new ReportWriterExec(caseReportWriter, _reporter, _orchestrationOptions);
-        PersistReport persistReportExec = new PersistReport(_reporter,_caseData);
+        PersistReport persistReportExec = new PersistReport(_reporter,_caseFile);
         
 
         // -------  SUB-WORKFLOW  MAGENTIC GROUP----------------
-        EvidenceGatheringSubWorkflowBuilder evidenceTeam = new EvidenceGatheringSubWorkflowBuilder(_factory);
+        EvidenceGatheringSubWorkflowBuilder evidenceTeam =  new EvidenceGatheringSubWorkflowBuilder(_factory);
         Workflow subWorkflow = await evidenceTeam.BuildEvidenceGatheringWorkflow().ConfigureAwait(false);
         ExecutorBinding subbinder = subWorkflow.BindAsExecutor("InvestigationSubWorkflow");
         QualityControl qcExec = new QualityControl(reviewerAIAgent, _cfe);

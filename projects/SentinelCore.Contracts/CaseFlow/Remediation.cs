@@ -1,4 +1,4 @@
-﻿// Solution: SentinelCore
+// Solution: SentinelCore
 // Project:   SentinelCore.Contracts
 // File:         Remediation.cs
 // Author: Kyle L. Crowder
@@ -24,10 +24,11 @@ public sealed class Remediation
     ///     The case data and metadata for the current case used by workflows and agents.
     /// </summary>
     /// <remarks>
-    ///     Required; must be non-null and initialized before use. Typically supplied by the caller to
-    ///     provide case context to processing components.
+    ///     Optional and never read: a remediation is always scoped to a case by the identifier its writer is
+    ///     handed, so requiring a caller to fabricate a <see cref="Case" /> here would be a lie about what the
+    ///     record needs. This file disables nullable annotations, so the type is nullable without an annotation.
     /// </remarks>
-    public required Case Case { get; set; }
+    public Case Case { get; set; }
 
     /// <summary>
     ///     Foreign key to the CaseEntity table, linking this remediation to a specific case.

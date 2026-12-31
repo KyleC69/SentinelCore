@@ -1,6 +1,16 @@
-## *Executor Component Protocol*
+# MAF Executor Protocol
 
+**Class:** Protocol (Invariant Authority)
+**Status:** Current
 
-### Security Protocol Compliance
+This document states behaviour that must remain true regardless of implementation.
 
-   -The original ChatMessage must be passed to the agent wherever possible to preserve the security tagging and provenance
+## Security protocol compliance
+
+- The original ChatMessage must be passed to the agent wherever possible to preserve the security tagging and provenance.
+
+## Change table
+
+| Version | Date | Author | Change summary |
+| ------- | ---- | ------ | -------------- |
+| 1.0.0 | unknown | KyleC69 | Initial version |

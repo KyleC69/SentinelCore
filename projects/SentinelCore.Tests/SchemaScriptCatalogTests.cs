@@ -6,8 +6,6 @@
 
 
 
-using SentinelCore.CaseFlowEngine.Persistence.Schema;
-
 using RemoteKbSchemaScriptCatalog = SentinelCore.RemoteKb.Persistence.Schema.SchemaScriptCatalog;
 
 
@@ -20,10 +18,10 @@ namespace SentinelCore.Tests;
 
 
 /// <summary>
-///     Verifies the embedded schema scripts that replaced EF migrations.
+///     Verifies the embedded remote knowledge schema scripts that replace EF migrations.
 /// </summary>
 /// <remarks>
-///     The schema is applied by these scripts at startup, so a script that stops being embedded, loses its
+///     That schema is applied by these scripts at startup, so a script that stops being embedded, loses its
 ///     numeric ordering, or keeps a <c>GO</c> separator would fail at first launch rather than at build time.
 ///     These tests move that failure to the test run.
 /// </remarks>
@@ -62,46 +60,8 @@ public sealed class SchemaScriptCatalogTests
 
 
     /// <summary>
-    ///     The case-flow catalog must carry the script that keeps the case-to-pattern-memory link optional
-    ///     and one-to-one. Without it an existing database keeps the old required shape.
-    /// </summary>
-    [TestMethod]
-    public void CaseFlowCatalog_DeclaresOptionalOneToOnePatternMemoryLink()
-    {
-        string sql = string.Join(Environment.NewLine, SchemaScriptCatalog.All.Where(script => script.Name.Contains("PatternMemory", StringComparison.OrdinalIgnoreCase)).SelectMany(script => script.Batches));
-
-        Assert.IsFalse(string.IsNullOrWhiteSpace(sql), "No case-flow script mentions the pattern-memory link.");
-        StringAssert.Contains(sql, "IS NOT NULL", "The unique index must be filtered so unlinked cases do not collide.");
-        StringAssert.Contains(sql, "UNIQUE INDEX", "The link is one-to-one, so the index must be unique.");
-        StringAssert.Contains(sql, "int NULL", "The link is optional, so the column must be nullable.");
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     The case-flow scripts must be embedded, numbered, and free of batch separators the ADO.NET
-    ///     provider cannot send.
-    /// </summary>
-    [TestMethod]
-    public void CaseFlowCatalog_IsEmbeddedOrderedAndBatchSafe()
-    {
-        AssertCatalogIsUsable([.. SchemaScriptCatalog.All.Select(script => (script.Name, script.Batches))]);
-    }
-
-
-
-
-
-
-
-
-    /// <summary>
-    ///     The remote knowledge scripts follow the same rules as the case-flow scripts.
+    ///     The remote knowledge scripts must be embedded, numbered, and free of batch separators the
+    ///     ADO.NET provider cannot send.
     /// </summary>
     [TestMethod]
     public void RemoteKbCatalog_IsEmbeddedOrderedAndBatchSafe()

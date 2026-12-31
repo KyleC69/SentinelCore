@@ -1,0 +1,13 @@
+{
+    "version": 1,
+    "hooks": {
+        "userPromptSubmitted": [
+            {
+                "type": "command",
+              "powershell": ".scripts/governance-reminder.ps1",
+              "cwd": "scripts",
+              "timeoutSec": 10
+            }
+        ]
+    }
+}

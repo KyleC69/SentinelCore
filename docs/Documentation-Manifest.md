@@ -41,7 +41,7 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 
 - [Solution Architecture](SolutionArchitecture.md) — system boundaries, dependency direction, runtime topology, and principal data flows.
 - [Getting Started](GettingStarted.md) — host prerequisites, required environment variables, persistence, model configuration, and MCP startup.
-- [Project Terminology](ProjectTerminology.md) — the compact design vocabulary; the canonical glossary is [`GLOSSARY.md`](../GLOSSARY.md).
+- [Project Terminology](../GLOSSARY.md) — the design vocabulary. The canonical glossary is [`GLOSSARY.md`](../GLOSSARY.md).
 
 ## Design
 
@@ -51,6 +51,7 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 | [Safety Engine](SafetyEngineComponent-Design.md) | Why the platform screens inbound input, and what it refuses to trade away to do it |
 | [Operator Attention](OperatorAttention-Design.md) | Making a case that needs a human reach that human, accountably — design only |
 | [MCP Server Registry](McpServerRegistryComponent-Design.md) | MCP definitions, transports, lifecycle, and persistence ownership |
+| [Whitelist](WhiteList-Design.md) | Operator-declared benign signals: pattern check, whitelist storage, and alerting intent |
 
 ## Protocol
 
@@ -60,6 +61,7 @@ A document whose name carries no authority suffix makes no authority claim. Rena
 | [Case Flow Engine](CaseFlowEngine-Protocol.md) | Ownership, transition, integrity, persistence, and UI invariants |
 | [MCP Server Registry](McpServerRegistry-Protocol.md) | Separation, lifecycle, failure, persistence, and agent-binding invariants |
 | [Operator Attention](OperatorAttention-Protocol.md) | Urgency, acknowledgement, snooze, discovery, and presentation invariants — design only |
+| [MAF Executor](MAFExecutor-Protocol.md) | ChatMessage provenance fidelity when executors hand messages to agents |
 
 ## Reference
 
@@ -80,6 +82,8 @@ Lowest authority. Captured reasoning and observations, not decisions. Only commi
 | Document | Scope |
 | --- | --- |
 | [Input Guard Rail](InputGuardRail.md) | Working notes and diagram fragments for input screening |
+| [Safety Flow](SafetyFlow.md) | Early working note: detectors, facts, rule engine, and policy decision for input screening |
+| [Operator Notification](Operator-notification-design.md) | Early working fragment on operator attention signals; superseded by the Operator Attention Design and Protocol |
 
 ## ADRs
 
@@ -87,8 +91,27 @@ Architecture decision records live in `docs/ADR/`, numbered `NNNN-title.md`, and
 
 | Record | Status | Decision |
 | --- | --- | --- |
+| [0001 Explicit executor egress](ADR/0001-explicit-executor-egress.md) | REJECTED-REVOKED | Handler egress through a StepOutcome envelope; rejected because the reported defect could not be verified; history only, never cited as active authority |
 
 
 ## Evidence convention
 
 Design and Protocol documents are authoritative for intent and invariants respectively; they are not evidence of current behaviour. Code is the authority for what the system does today, and tests are the authority for what is protected. A TODO, a pass-through executor, or an unimplemented design is never treated as a completed feature.
+
+## Omitted documentation sections
+
+The following standard documentation sections are deliberately absent from this repository. Each omission is a decision, not an oversight.
+
+| Section | Reason omitted |
+| --- | --- |
+| Operational runbook | The platform is pre-release with no deployed installation to operate; startup behaviour is covered by [Getting Started](GettingStarted.md) |
+| Deployment and release process | No installer, packaging, or release pipeline exists yet; deployment is an external prerequisite documented in [Getting Started](GettingStarted.md) |
+| Testing strategy | Testing rules are governed by `.github/instructions/unit-testing.instructions.md`, which is written for the agents and contributors who run tests |
+| Configuration reference | Configuration is documented as part of [Getting Started](GettingStarted.md); runtime settings are a governed design area without a standalone reference yet |
+
+## Change table
+
+| Version | Date | Author | Change summary |
+| ------- | ---- | ------ | -------------- |
+| 1.0.0 | unknown | KyleC69 | Initial version |
+| 1.1.0 | unknown | KyleC69 | Replaced the deleted ProjectTerminology reference with GLOSSARY.md; indexed ADR-0001 and the unindexed Whitelist, MAF Executor, Safety Flow, and Operator Notification documents; recorded omitted core documentation sections |

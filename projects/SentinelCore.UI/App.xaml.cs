@@ -24,7 +24,6 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 
 using SentinelCore.CaseFlowEngine.Infrastructure;
-using SentinelCore.CaseFlowEngine.Persistence.Schema;
 using SentinelCore.Contracts.Contracts;
 using SentinelCore.Contracts.Mcp;
 using SentinelCore.Orchestrations.Application;
@@ -131,7 +130,7 @@ public sealed partial class App
         // persisted here.
         services.AddSentinelCore(context.Configuration);
         // The remote knowledge base is a second, independent database. It is registered here so the
-        // host owns both persistence seams and can bring both schemas up before any work starts.
+        // host owns the seam and can bring its schema up before any work starts.
         services.AddRemoteKb(Environment.GetEnvironmentVariable("REMOTEKB") ?? throw new InvalidOperationException("The REMOTEKB connection string is required: the remote knowledge base is registered at startup."));
 
         // UI layer — services, ViewModels, Views, and navigation
@@ -182,20 +181,17 @@ public sealed partial class App
 
 
     /// <summary>
-    ///     Brings both databases to the shape the EF model expects before any store runs a query.
+    ///     Brings the remote knowledge database to the shape its stores expect before any query runs.
     /// </summary>
     /// <remarks>
-    ///     The schema is owned by embedded SQL scripts rather than migrations. Running them here — before
+    ///     That schema is owned by embedded SQL scripts rather than migrations. Running them here — before
     ///     the host starts its services — means a database that is missing or has drifted is repaired in
     ///     place, and a shape that cannot be repaired fails startup instead of the first write.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that represents the asynchronous initialization.</returns>
-    private async Task EnsureDatabaseSchemasAsync(CancellationToken cancellationToken)
+    private async Task EnsureRemoteKbSchemaAsync(CancellationToken cancellationToken)
     {
-        ICaseFlowSchemaInitializer caseFlowSchema = Services.GetRequiredService<ICaseFlowSchemaInitializer>();
-        await caseFlowSchema.EnsureSchemaAsync(cancellationToken);
-
         IRemoteKbSchemaInitializer remoteKbSchema = Services.GetRequiredService<IRemoteKbSchemaInitializer>();
         await remoteKbSchema.EnsureSchemaAsync(cancellationToken);
     }
@@ -593,7 +589,7 @@ public sealed partial class App
                 .Build();
 
 
-        await EnsureDatabaseSchemasAsync(ShutdownToken);
+        await EnsureRemoteKbSchemaAsync(ShutdownToken);
 
         await StartHostOnceAsync(ShutdownToken);
 

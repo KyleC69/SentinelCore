@@ -17,14 +17,8 @@
 	<InternalsVisibleTo Include="SentinelCore.Tests" />
   </ItemGroup>
 
-  <!-- The schema is owned by numbered SQL scripts rather than EF migrations; embedding them keeps
-	   the deployed assembly self-sufficient. -->
   <ItemGroup>
-	<EmbeddedResource Include="Persistence\Schema\Scripts\*.sql" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
@@ -66,6 +60,7 @@
   <ItemGroup>
     <Folder Include="DBEntities\Configuration\" />
     <Folder Include="DBEntities\Interface\" />
+    <Folder Include="Scripts\" />
   </ItemGroup>
 
   </Project>

@@ -5,133 +5,97 @@
 
 This document describes how the Case Flow Engine is implemented today. It is not authority for intent (see [Case Flow Engine Design](CaseFlowEngineComponent-Design.md)) or for invariants (see [Case Flow Engine Protocol](CaseFlowEngine-Protocol.md)).
 
-## Responsibility
+## Projects and namespaces
 
-The Case Flow Engine (CFE) is the deterministic owner of case lifecycle state. Every workflow status mutation crosses its `ICaseFlowEngine` boundary.
+All of the engine's code is in `projects/SentinelCore.CaseFlowEngine`. The project depends only on `SentinelCore.Contracts`.
 
-The CFE project also owns the EF Core implementation of:
+| Folder | Namespace | Contents |
+| --- | --- | --- |
+| `Lifecycle/` | `SentinelCore.CaseFlowEngine.Lifecycle` | `ICaseFlowEngine`, `CaseFlowEngine` (implementation and transition map), `CaseFlowException` |
+| `Contracts/` | `SentinelCore.CaseFlowEngine.Contracts` | `ICaseFile` interface |
+| `Infrastructure/` | `SentinelCore.CaseFlowEngine.Infrastructure` | `CaseFile` (implementation), `DependencyInjection/CaseFlowEngineBuilderExtensions` |
+| `DBEntities/` | `SentinelCore.CaseFlowEngine.DBEntities` | `SentinelCoreDBContext`, its factory, reverse-engineered `Data/Entities` and `Data/Config` files, and the T4 template that emits them |
+| `Persistence/` | `SentinelCore.CaseFlowEngine.Persistence` | `WhitelistStore`, mapping extensions, and case-row helpers |
 
-- `IEvidenceStore`
-- `IPatternMemoryStore`
-- `ISignalRepository`
-- `IWhitelistStore`
-
-## Namespaces
-
-Every CFE type lives in a namespace whose name differs from every type it contains, so a type name never shadows the segment it sits in:
-
-| Namespace | Contents |
-| --- | --- |
-| `SentinelCore.CaseFlowEngine.Lifecycle` | `ICaseFlowEngine`, `CaseFlowEngine`, `CaseFlowException` |
-| `SentinelCore.CaseFlowEngine.Persistence` | The EF-backed stores, mapping extensions, and design-time factory |
-| `SentinelCore.CaseFlowEngine.DBEntities` | The generated entities and `SentinelCoreDBContext` |
-| `SentinelCore.CaseFlowEngine.Infrastructure` | `Throw` |
-| `SentinelCore.CaseFlowEngine.Infrastructure.DependencyInjection` | `AddCaseFlowEngine` |
-
-The lifecycle namespace was previously `SentinelCore.CaseFlowEngine.CaseFlow`, which made the type `CaseFlowEngine` share a name with its own namespace segment — `namespace SentinelCore.CaseFlowEngine.CaseFlow` contained `class CaseFlowEngine`, and a `using SentinelCore.CaseFlowEngine.CaseFlow;` in a file that also referenced `CaseFlowEngine` resolved ambiguously. Type and namespace names are now disjoint.
-
-## Two databases
-
-The solution targets **two separate databases**, one per project:
-
-| Connection setting | Purpose | Project | Status |
-| --- | --- | --- | --- |
-| `SENTINEL_CORE` | Case Flow Engine and internal case data | `SentinelCore.CaseFlowEngine` | Wired end to end |
-| `REMOTEKB` | Remote knowledge source, locally indexed; entity types stay external to minimise local overhead | `SentinelCore.RemoteKb` | Scaffolded, not yet wired to callers |
-
-The databases are deliberately kept in **separate projects**. Knowledge retrieval references `SentinelCore.RemoteKb` only; it never takes a transitive dependency on the case lifecycle engine, and Power Tools regeneration for the RemoteKB database is scoped to its own project and its own `efpt.config.json`.
-
-`SentinelCore.RemoteKb` mirrors the CFE pattern on purpose: its own context (`SentinelRAGDBContext`), its own design-time factory, and its own registration seam (`AddRemoteKb(connectionString)`), which registers `IDbContextFactory<SentinelRAGDBContext>` together with the stores it feeds — the same "register the factory with its stores" rule `AddCaseFlowEngine` follows.
-
-Because the contexts are per-project, `DbContextExtensions` and `OutputParameter<TValue>` exist twice, once in each project. That duplication is intentional: each is generated for its own database. Do not consolidate them.
-
-`REMOTEKB` is a **required** startup setting, so its persistence scaffolding is planned-work seed, not dead code.
-
-## Aggregate
-
-The current contract aggregate is:
-
-```text
-Case
-├── Signal
-├── EvidenceItems[]
-├── RemediationItems[]
-├── CaseTranscript
-├── Status
-└── timestamps
-```
-
-Each case starts in `Open`. The investigation output also has an `InvestigationObjective` design model, but the contract `Case` currently does not expose a dedicated objective/outcome property.
-
-## Lifecycle
-
-The permitted transitions are defined in the [Case Flow Engine Protocol](CaseFlowEngine-Protocol.md#transition-invariants) and hard-coded in `CaseFlowEngine`.
-
-`AdvanceCaseAsync` loads the case, validates the proposed edge, updates status/timestamp, and saves. Invalid transitions fail with a domain-specific wrapped error at the public boundary.
-
-## Case creation
-
-`CreateCaseAsync(Signal)` maps the contract signal to an EF entity, starts a transaction, adds the case and signal graph, saves, commits, and returns the numeric database id. Synchronous creation is also exposed for compatibility and uses a transaction.
-
-`NewCaseExecutor` supplies the operator prompt as a `Signal` with source `UIPrompt`. The UI **Create Case** page supplies the operator's explicit description and source.
-
-## Persistence model
-
-`SentinelCoreDBContext` includes:
-
-- cases
-- signals
-- artifacts
-- evidence
-- remediations
-- investigation objectives
-- pattern memory
-- whitelist entries/hits
-
-Signal and pattern-memory sequences are declared in EF model configuration. A partial model file owns whitelist mappings so generated CFE files do not erase them.
-
-Every store uses `IDbContextFactory<SentinelCoreDBContext>` and creates a short-lived context. The context is never stored across asynchronous operations.
+Domain vocabulary lives in `SentinelCore.Contracts.CaseFlow`: `Case`, `Signal`, `Evidence`, `PatternMemory`, `Remediation`, `CaseStatus`, `WhitelistMatch`, and `WhitelistEntryItem`.
 
 ## Registration
 
-`AddCaseFlowEngine(connectionString)`:
+`CaseFlowEngineBuilderExtensions.AddCaseFlowEngine(IServiceCollection, string)`:
 
-1. registers `IDbContextFactory<SentinelCoreDBContext>` with SQL Server;
-2. removes any existing registration for the CFE interfaces;
-3. registers transient EF-backed implementations.
+1. validates the service collection and rejects an empty or whitespace connection string;
+2. registers `IDbContextFactory<SentinelCoreDBContext>` with the SQL Server provider;
+3. registers `ICaseFile → CaseFile` (scoped);
+4. registers `ICaseFlowEngine → CaseFlowEngine` (transient).
 
-The CFE is **required**, not optional. `AddSentinelCore(...)` reads the `SENTINEL_CORE` connection string from the environment and calls this method with it, so a host that registers the platform in one call gets a complete, resolvable service graph.
+`AddSentinelCore` reads the `SENTINEL_CORE` connection string from the environment and calls this registration with it, so the CFE is required, not optional. A missing variable throws in `AddSentinelCore`; an empty value is rejected by the engine registration. `AddSentinelCore` also registers `IWhitelistStore → WhitelistStore`, whose implementation lives beside the engine.
 
-The seam lives in this project rather than in `AddSentinelCore` because the CFE owns its own EF model, context factory, and stores; keeping it here means the dependency direction stays CFE → Contracts and EF types never appear in the orchestration layer's registration.
+## Database model
 
-## Evidence and reports
+`SentinelCoreDBContext` (SQL Server) exposes these sets:
 
-`IEvidenceStore` supports appending and retrieving evidence by case id, and its implementation exists. The active orchestration does not yet call it: report persistence is an incomplete integration boundary.
+| DbSet | Table |
+| --- | --- |
+| `Artifacts` | Artifacts |
+| `Cases` | Cases |
+| `CaseReports` | CaseReports |
+| `Contradictions` | Contradictions |
+| `Evidences` | Evidences |
+| `PatternMemories` | PatternMemories |
+| `Remediations` | Remediations |
+| `Signals` | Signals |
+| `SignalWhitelists` | SignalWhitelists |
+| `SupportingCorrelations` | SupportingCorrelations |
 
-## Whitelist storage
+Notable schema facts:
 
-Whitelist persistence is part of the CFE:
+- `Case.Id` is an integer identity key; case ids throughout the facade are `int`.
+- `SignalEntity.Embedding` is a SQL `vector(1024)` column; the pattern-memory entity carries four `vector(1024)` columns (signal, summary, conclusion, finding) and draws its identity from the dedicated SQL sequence `dbo.PatternMem_seq` (start 234, increment 1, cycle, min 1, max 999999).
+- Whitelist storage is the `SignalWhitelists` table only: integer id, integer `SignalId` foreign key into `Signals`, entry/editor audit columns (`Created`/`CreatedBy`, `Updated`/`UpdatedBy`), `HitCount`, `LastHit`, `IsActive`, and `Notes`. There is no separate whitelist-hit table; hit statistics are recorded on the entry itself.
+- No provisioning script ships in the repository: the engine validates and persists but does not create its schema. Deploying the tables and the sequence is an external prerequisite.
 
-- exact text matching uses `SignalTextFingerprint`;
-- failed embedding generation does not prevent an exact-text match;
-- semantic matching compares only vectors from the same embedding model;
-- adding an existing fingerprint is idempotent and can refresh notes;
-- every suppression can be recorded as `SignalWhitelistHit`;
-- adding/removing an entry updates matching persisted signal flags.
+## Lifecycle implementation
 
-## UI interaction
+`ICaseFlowEngine` is the public facade:
 
-The Case pages depend only on `ICaseFlowEngine`:
+| Member | Behaviour |
+| --- | --- |
+| `CreateCaseAsync(Signal, CancellationToken)` | Creates the case record for a signal |
+| `AdvanceCaseAsync(int, CaseStatus, CancellationToken)` | Validates and applies a status transition |
+| `GetAllowedTransitions(int)` | Returns the permitted targets for a status; an unmapped status yields an empty list |
+| `GetCaseByIdAsync(int, CancellationToken)` | Reads one case |
+| `GetCaseCountByStatusAsync(CaseStatus, CancellationToken)` | Counts cases in one status |
+| `GetCaseStatusCountsAsync(CancellationToken)` | Counts cases per status |
 
-- **Create Case** constructs a `Signal`;
-- **Case List** reads grouped status counts;
-- **Case Detail** loads one case and exposes only transitions returned by `GetAllowedTransitions`.
+The permitted transition edges are exactly the map in the [protocol document](CaseFlowEngine-Protocol.md); the engine refuses an invalid transition with `CaseFlowException` at the public boundary rather than repairing it. `CaseStatus` values are `Initialized`, `Open`, `Analysis`, `Investigation`, `Review`, `AwaitingInput`, `Escalated`, `Alerted`, `Blocked`, `Complete`, `Cancelled`, `Closed`.
 
-The Case List drill-down data population is currently incomplete; summary counts are implemented.
+Every operation uses a short-lived `SentinelCoreDBContext` from the injected `IDbContextFactory`; the engine never holds a context across calls.
+
+## Case File
+
+`ICaseFile` (implemented by `CaseFile`) owns the contents of a case — the report writes in the current surface. It owns the write, its stamp, and the refusal of a case that does not exist; `PersistReportExecutor` in the orchestration layer resolves the run's case id from shared workflow state and delegates the report write to it. The case record is additive by design: entries are recorded, never mutated.
+
+## Callers
+
+| Caller | Facade use |
+| --- | --- |
+| `NewCaseExecutor` (orchestrations) | `CreateCaseAsync` |
+| `CaseEngineTools` (The Core's local tools) | `CreateCaseAsync` |
+| `CaseStatusRouterExecutor` (orchestrations) | `AdvanceCaseAsync` |
+| `CaseDetailViewModel` (UI) | `GetAllowedTransitions` |
+| `PersistReportExecutor` (orchestrations) | `ICaseFile.RecordReportAsync` |
 
 ## Current limits
 
-- The checked-in `migration.sql` does not provision the complete schema.
-- Only `CaseFlowEngine` status transition methods enforce workflow progression; the active graph currently creates cases but has no implemented transitions through all statuses.
-- No durable workflow checkpoint/resume model is present.
-- Pattern-memory and evidence stores exist but are not fully wired into the active investigation graph.
+These are facts about the current code, reported so they are not mistaken for completed features:
+
+- The whitelist store's `FindMatchAsync` (matching) and `GetEntriesAsync` (listing) are unimplemented seams; only deactivation is implemented.
+- A durable audit-trail/history mechanism is not implemented; the case record is additive by intent, and the file logger records activity, but the engine has no dedicated history store.
+- Persistence capability is separate from adoption: a store may exist and be correct while the workflow does not yet call it.
+- No dedicated lifecycle tests are present in the test projects at present; the engine's invariants are pinned by the protocol document rather than by an executed suite.
+
+## Change table
+
+| Version | Date | Author | Change summary |
+| ------- | ---- | ------ | -------------- |
+| 1.0.0 | unknown | KyleC69 | Initial version: namespaces, database model, lifecycle facade, registration, case file, callers, and current limits, verified against the codebase |

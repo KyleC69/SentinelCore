@@ -6,7 +6,6 @@
 
 
 
-using SentinelCore.CaseFlowEngine.Contracts;
 using SentinelCore.CaseFlowEngine.Lifecycle;
 using SentinelCore.Contracts.Abstractions;
 using SentinelCore.Contracts.CaseFlow;
@@ -30,7 +29,6 @@ namespace SentinelCore.Orchestrations.Workflows.Executors;
 [SendsMessage(typeof(ChatMessage))]
 public sealed partial class NewCaseExecutor : Executor<ChatMessage, ChatMessage>
 {
-    private readonly ICaseDataGateway _caseEng;
     private readonly ICaseFlowEngine _engine;
     private readonly ISystemReporter _reporter;
 
@@ -44,11 +42,10 @@ public sealed partial class NewCaseExecutor : Executor<ChatMessage, ChatMessage>
     /// <summary>
     ///     Initializes a new instance of the <see cref="NewCaseExecutor" /> class.
     /// </summary>
-    /// <param name="caseEng">The case flow engine for case lifecycle operations.</param>
     /// <param name="reporter">The system reporter for logging.</param>
-    public NewCaseExecutor(ICaseDataGateway caseEng, ISystemReporter reporter, ICaseFlowEngine engine) : base("CreateNewCase")
+    /// <param name="engine">The case flow engine that owns case creation and lifecycle.</param>
+    public NewCaseExecutor(ISystemReporter reporter, ICaseFlowEngine engine) : base("CreateNewCase")
     {
-        _caseEng = caseEng ?? throw new ArgumentNullException(nameof(caseEng));
         _reporter = reporter;
         _engine = engine;
     }

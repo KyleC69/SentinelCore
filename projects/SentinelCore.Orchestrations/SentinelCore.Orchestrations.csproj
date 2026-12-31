@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<!-- Windows 10 (build 17763) and above is the ONLY supported platform.
@@ -8,6 +8,10 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<RootNamespace>SentinelCore.Orchestrations</RootNamespace>
+		<!-- The skills ABI port passes raw pointers across the Native AOT binary's C ABI;
+			 LibraryImport source generation also refuses to emit without it (SYSLIB1062). -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	
 	</PropertyGroup>
 
 
